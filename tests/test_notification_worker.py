@@ -69,3 +69,65 @@ def test_notification_config_requires_tls_credentials_as_a_pair():
             smtp_host="smtp.example.test", smtp_from="security@example.test",
             smtp_username="username",
         )
+
+
+
+def test_notification_worker_exports_queue_and_database_metrics():
+    from contextlib import nullcontext
+    from prometheus_client import generate_latest
+
+    class Pool:
+        def connection(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self):
+            return self
+
+        def execute(self, *_args):
+            pass
+
+        def fetchone(self):
+            return (3, 2, 1)
+
+        def close(self):
+            pass
+
+    worker = OperatorNotificationWorker(pool=Pool(), config=_config())
+    worker.refresh_metrics()
+    output = generate_latest(worker.registry).decode()
+    assert 'isp_radius_notification_worker_up 1.0' in output
+    assert 'isp_radius_notification_database_up 1.0' in output
+    assert 'isp_radius_notification_queue_depth{state="pending"} 3.0' in output
+    assert 'isp_radius_notification_queue_depth{state="processing"} 2.0' in output
+    assert 'isp_radius_notification_queue_depth{state="dead_letter"} 1.0' in output
+
+
+def test_notification_worker_metrics_mark_database_unhealthy():
+    from prometheus_client import generate_latest
+
+    class BrokenPool:
+        def connection(self):
+            raise RuntimeError("database unavailable")
+
+    worker = OperatorNotificationWorker(pool=BrokenPool(), config=_config())
+    worker.refresh_metrics()
+    output = generate_latest(worker.registry).decode()
+    assert 'isp_radius_notification_database_up 0.0' in output
+    assert 'reason="metrics_database_query_failed"' in output
+
+
+def test_notification_metrics_bind_configuration_is_validated():
+    import pytest
+
+    with pytest.raises(ValueError):
+        NotificationWorkerConfig(
+            database_url="postgresql://localhost/test",
+            smtp_host="smtp.example.test", smtp_from="security@example.test",
+            metrics_port=70000,
+        )

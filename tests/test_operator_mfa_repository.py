@@ -563,3 +563,66 @@ def test_notification_retry_requires_bounded_delay():
             FakeConnection(cursor), notification_id="notification-id",
             lease_token="lease-token", outcome="retry", retry_after_seconds=0,
         )
+
+
+
+def test_provisioning_webauthn_challenge_is_bound_to_session_and_tenant():
+    from isp_radius.persistence.operator_repository import (
+        create_operator_provisioning_webauthn_challenge,
+    )
+
+    cursor = FakeCursor(rowcount=1)
+    create_operator_provisioning_webauthn_challenge(
+        FakeConnection(cursor), challenge_id="challenge-id", session_id="session-id",
+        tenant_id="tenant-id", user_id="user-id", challenge_hash="a" * 64,
+        origin="https://console.example.test", rp_id="example.test",
+        expires_at="2030-01-01T00:00:00Z",
+    )
+    assert "session.tenant_id = %s" in cursor.query
+    assert "session.user_id = %s" in cursor.query
+    assert "session.completed_at IS NULL" in cursor.query
+    assert cursor.params == (
+        "challenge-id", "tenant-id", "user-id", "a" * 64,
+        "https://console.example.test", "example.test", "2030-01-01T00:00:00Z",
+        "session-id", "tenant-id", "user-id",
+    )
+
+
+def test_provisioning_webauthn_challenge_rejects_invalid_hash():
+    from isp_radius.persistence.operator_repository import (
+        create_operator_provisioning_webauthn_challenge,
+    )
+
+    with pytest.raises(ValueError):
+        create_operator_provisioning_webauthn_challenge(
+            FakeConnection(FakeCursor()), challenge_id="challenge-id",
+            session_id="session-id", tenant_id="tenant-id", user_id="user-id",
+            challenge_hash="not-a-digest", origin="https://console.example.test",
+            rp_id="example.test", expires_at="2030-01-01T00:00:00Z",
+        )
+
+
+def test_provisioning_webauthn_challenge_consumption_is_one_time_and_fully_bound():
+    from isp_radius.persistence.operator_repository import (
+        consume_operator_provisioning_webauthn_challenge,
+    )
+
+    cursor = FakeCursor(rowcount=1)
+    assert consume_operator_provisioning_webauthn_challenge(
+        FakeConnection(cursor), challenge_hash="b" * 64, session_id="session-id",
+        tenant_id="tenant-id", user_id="user-id", origin="https://console.example.test",
+        rp_id="example.test",
+    )
+    assert "consumed_at IS NULL" in cursor.query
+    assert "failed_attempts < 5" in cursor.query
+    assert cursor.params == (
+        "b" * 64, "session-id", "tenant-id", "user-id",
+        "https://console.example.test", "example.test",
+    )
+
+
+def test_notification_queue_counts_are_returned_as_integers():
+    from isp_radius.persistence.operator_repository import get_operator_notification_queue_counts
+
+    cursor = FakeCursor(row=(3, 2, 1))
+    assert get_operator_notification_queue_counts(FakeConnection(cursor)) == (3, 2, 1)

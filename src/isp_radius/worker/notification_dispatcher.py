@@ -15,8 +15,8 @@ from psycopg_pool import ConnectionPool
 
 from isp_radius.persistence.operator_repository import (
     finish_operator_security_notification,
-    lease_operator_security_notifications,
     get_operator_notification_queue_counts,
+    lease_operator_security_notifications,
 )
 
 logger = logging.getLogger("isp_radius.notification_worker")
