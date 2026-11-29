@@ -358,3 +358,78 @@ def test_reset_approval_requires_approver_distinct_from_target_and_requester():
     assert cursor.params == (
         "admin-id", "request-id", "tenant-id", "admin-id", "admin-id", "admin-id",
     )
+
+
+def test_provisioning_invitation_issuance_requires_distinct_admin_and_factorless_staff():
+    from isp_radius.persistence.operator_repository import issue_operator_provisioning_invitation
+
+    cursor = FakeCursor(rowcount=1)
+    assert issue_operator_provisioning_invitation(
+        FakeConnection(cursor), invitation_id="invite-id", tenant_id="tenant-id",
+        target_user_id="target-id", issuer_user_id="issuer-id",
+        token_hash="a" * 64, expires_at="expires",
+    )
+    assert "issuer.role IN ('owner', 'admin')" in cursor.query
+    assert "target.role NOT IN ('owner', 'admin')" in cursor.query
+    assert "status = 'active'" in cursor.query
+    assert "operator_totp_factors" in cursor.query
+    assert "operator_webauthn_credentials" in cursor.query
+    assert cursor.params == (
+        "invite-id", "tenant-id", "target-id", "issuer-id", "a" * 64,
+        "expires", "tenant-id", "issuer-id", "tenant-id", "target-id",
+        "target-id", "target-id",
+    )
+
+
+def test_provisioning_invitation_rejects_self_issue_without_database_access():
+    from isp_radius.persistence.operator_repository import issue_operator_provisioning_invitation
+
+    cursor = FakeCursor(rowcount=1)
+    assert not issue_operator_provisioning_invitation(
+        FakeConnection(cursor), invitation_id="invite-id", tenant_id="tenant-id",
+        target_user_id="same-id", issuer_user_id="same-id",
+        token_hash="a" * 64, expires_at="expires",
+    )
+    assert cursor.query == ""
+
+
+def test_provisioning_invitation_redemption_is_expiring_single_use_and_factorless():
+    from isp_radius.persistence.operator_repository import consume_operator_provisioning_invitation
+
+    cursor = FakeCursor(row=("invite-id", "tenant-id", "user-id", "user@example.test", "viewer"))
+    result = consume_operator_provisioning_invitation(
+        FakeConnection(cursor), token_hash="b" * 64,
+    )
+    assert result == ("invite-id", "tenant-id", "user-id", "user@example.test", "viewer")
+    assert "SET consumed_at = now()" in cursor.query
+    assert "consumed_at IS NULL" in cursor.query
+    assert "revoked_at IS NULL" in cursor.query
+    assert "expires_at > now()" in cursor.query
+    assert "operator_totp_factors" in cursor.query
+    assert "operator_webauthn_credentials" in cursor.query
+
+
+def test_restricted_provisioning_session_resolution_never_returns_completed_sessions():
+    from isp_radius.persistence.operator_repository import resolve_operator_provisioning_session
+
+    cursor = FakeCursor(row=("session-id", "invite-id", "tenant-id", "user-id", "user@example.test", "viewer"))
+    result = resolve_operator_provisioning_session(
+        FakeConnection(cursor), token_hash="c" * 64,
+    )
+    assert result == ("session-id", "invite-id", "tenant-id", "user-id", "user@example.test", "viewer")
+    assert "completed_at IS NULL" in cursor.query
+    assert "revoked_at IS NULL" in cursor.query
+    assert "expires_at > now()" in cursor.query
+    assert "membership.status = 'active'" in cursor.query
+
+
+def test_restricted_provisioning_session_completion_is_one_time():
+    from isp_radius.persistence.operator_repository import complete_operator_provisioning_session
+
+    cursor = FakeCursor(rowcount=1)
+    assert complete_operator_provisioning_session(
+        FakeConnection(cursor), session_id="session-id", user_id="user-id",
+    )
+    assert "completed_at IS NULL" in cursor.query
+    assert "revoked_at IS NULL" in cursor.query
+    assert cursor.params == ("session-id", "user-id")
