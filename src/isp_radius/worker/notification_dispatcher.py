@@ -1,0 +1,264 @@
+"""Durable SMTP delivery worker for non-secret operator security notifications."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import signal
+import smtplib
+import ssl
+import time
+from dataclasses import dataclass
+from email.message import EmailMessage
+
+from psycopg_pool import ConnectionPool
+
+from isp_radius.persistence.operator_repository import (
+    finish_operator_security_notification,
+    lease_operator_security_notifications,
+)
+
+logger = logging.getLogger("isp_radius.notification_worker")
+
+_EVENT_TEXT = {
+    "mfa.recovery_code.redeemed": (
+        "A recovery code was used to sign in to your ISP RADIUS operator account.",
+        "If this was not you, contact your system administrator immediately.",
+    ),
+    "mfa.factor_reset.requested": (
+        "A multi-factor authentication reset was requested for your operator account.",
+        "If you did not request this, contact your system administrator.",
+    ),
+    "mfa.factor_reset.completed": (
+        "Your multi-factor authentication factors were reset by an authorized administrator.",
+        "Sign in and enroll a new factor. Existing sessions may have been revoked.",
+    ),
+    "mfa.privileged_provisioning.pending_approval": (
+        "A privileged MFA enrollment invitation is awaiting a second administrator's approval.",
+        "No enrollment token or authentication secret is included in this message.",
+    ),
+    "mfa.privileged_provisioning.approved": (
+        "A privileged MFA enrollment invitation was approved by a second administrator.",
+        "Complete enrollment using the secure invitation flow provided by your administrator.",
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class NotificationWorkerConfig:
+    database_url: str
+    smtp_host: str
+    smtp_from: str
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_ssl: bool = False
+    batch_size: int = 10
+    poll_interval: float = 2.0
+    lease_seconds: int = 60
+    max_attempts: int = 8
+    retry_base_seconds: int = 5
+    retry_max_seconds: int = 900
+
+    def __post_init__(self) -> None:
+        if not self.database_url or not self.smtp_host or not self.smtp_from:
+            raise ValueError("DATABASE_URL, SMTP_HOST and SMTP_FROM are required")
+        if not 1 <= self.smtp_port <= 65535:
+            raise ValueError("SMTP_PORT is invalid")
+        if not 1 <= self.batch_size <= 100 or not 5 <= self.lease_seconds <= 300:
+            raise ValueError("worker batch or lease bounds are invalid")
+        if not 1 <= self.max_attempts <= 20:
+            raise ValueError("max_attempts must be between 1 and 20")
+        if not 0.1 <= self.poll_interval <= 60:
+            raise ValueError("poll_interval must be between 0.1 and 60 seconds")
+        if not 1 <= self.retry_base_seconds <= self.retry_max_seconds <= 3600:
+            raise ValueError("retry backoff bounds are invalid")
+        if bool(self.smtp_username) != bool(self.smtp_password):
+            raise ValueError("SMTP username and password must be configured together")
+
+
+def config_from_environment() -> NotificationWorkerConfig:
+    def integer(name: str, default: int) -> int:
+        try:
+            return int(os.environ.get(name, str(default)))
+        except ValueError as exc:
+            raise RuntimeError(f"{name} must be an integer") from exc
+
+    return NotificationWorkerConfig(
+        database_url=os.environ.get("DATABASE_URL", ""),
+        smtp_host=os.environ.get("SMTP_HOST", ""),
+        smtp_from=os.environ.get("SMTP_FROM", ""),
+        smtp_port=integer("SMTP_PORT", 587),
+        smtp_username=os.environ.get("SMTP_USERNAME") or None,
+        smtp_password=os.environ.get("SMTP_PASSWORD") or None,
+        smtp_ssl=os.environ.get("SMTP_USE_SSL", "false").lower() == "true",
+        batch_size=integer("OPERATOR_NOTIFICATION_BATCH_SIZE", 10),
+        poll_interval=float(os.environ.get("OPERATOR_NOTIFICATION_POLL_INTERVAL", "2")),
+        lease_seconds=integer("OPERATOR_NOTIFICATION_LEASE_SECONDS", 60),
+        max_attempts=integer("OPERATOR_NOTIFICATION_MAX_ATTEMPTS", 8),
+        retry_base_seconds=integer("OPERATOR_NOTIFICATION_RETRY_BASE_SECONDS", 5),
+        retry_max_seconds=integer("OPERATOR_NOTIFICATION_RETRY_MAX_SECONDS", 900),
+    )
+
+
+def retry_delay(attempt: int, *, base: int, maximum: int) -> int:
+    if attempt < 1:
+        raise ValueError("attempt must be positive")
+    return min(maximum, base * (2 ** min(attempt - 1, 20)))
+
+
+class SMTPNotificationSender:
+    def __init__(self, config: NotificationWorkerConfig) -> None:
+        self.config = config
+
+    def send(self, recipient: str, event_type: str) -> None:
+        if event_type not in _EVENT_TEXT:
+            raise ValueError("unsupported notification event")
+        subject, detail = _EVENT_TEXT[event_type]
+        message = EmailMessage()
+        message["From"] = self.config.smtp_from
+        message["To"] = recipient
+        message["Subject"] = f"ISP RADIUS security alert: {subject}"
+        message.set_content(
+            f"{subject}\n\n{detail}\n\n"
+            "This is an automated security notification. Do not reply."
+        )
+        context = ssl.create_default_context()
+        if self.config.smtp_ssl:
+            with smtplib.SMTP_SSL(
+                self.config.smtp_host, self.config.smtp_port, timeout=10,
+                context=context,
+            ) as client:
+                self._authenticate(client)
+                client.send_message(message)
+        else:
+            with smtplib.SMTP(self.config.smtp_host, self.config.smtp_port, timeout=10) as client:
+                client.ehlo()
+                client.starttls(context=context)
+                client.ehlo()
+                self._authenticate(client)
+                client.send_message(message)
+
+    def _authenticate(self, client: smtplib.SMTP) -> None:
+        if self.config.smtp_username:
+            client.login(self.config.smtp_username, self.config.smtp_password or "")
+
+
+class OperatorNotificationWorker:
+    def __init__(self, *, pool: ConnectionPool, config: NotificationWorkerConfig, sender=None):
+        self.pool = pool
+        self.config = config
+        self.sender = sender or SMTPNotificationSender(config)
+
+    def _lease(self):
+        with self.pool.connection() as connection, connection.transaction():
+            return lease_operator_security_notifications(
+                connection, limit=self.config.batch_size,
+                lease_seconds=self.config.lease_seconds,
+                max_attempts=self.config.max_attempts,
+            )
+
+    def _finish(self, row, outcome: str, *, delay: int | None = None, error: str | None = None):
+        notification_id, _tenant_id, _recipient_id, _event, _payload, _attempts, lease = row
+        with self.pool.connection() as connection, connection.transaction():
+            return finish_operator_security_notification(
+                connection, notification_id=str(notification_id), lease_token=str(lease),
+                outcome=outcome, retry_after_seconds=delay, error_code=error,
+            )
+
+    def _deliver_one(self, row) -> None:
+        notification_id, tenant_id, recipient_id, event_type, _payload, attempts, _lease = row
+        try:
+            with self.pool.connection() as connection:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        """SELECT u.email FROM operator_users AS u
+                             JOIN operator_tenant_memberships AS membership
+                               ON membership.user_id = u.id AND membership.tenant_id = %s
+                            WHERE u.id = %s AND u.status = 'active'
+                              AND membership.status = 'active'""",
+                        (tenant_id, recipient_id),
+                    )
+                    recipient = cursor.fetchone()
+                finally:
+                    cursor.close()
+            if recipient is None or not recipient[0]:
+                self._finish(row, "dead_letter", error="recipient_unavailable")
+                return
+            self.sender.send(str(recipient[0]), str(event_type))
+        except (OSError, smtplib.SMTPException, TimeoutError):
+            if int(attempts) >= self.config.max_attempts:
+                self._finish(row, "dead_letter", error="delivery_attempts_exhausted")
+            else:
+                self._finish(
+                    row, "retry",
+                    delay=retry_delay(
+                        int(attempts), base=self.config.retry_base_seconds,
+                        maximum=self.config.retry_max_seconds,
+                    ),
+                    error="smtp_delivery_failed",
+                )
+            logger.exception("operator_notification_delivery_failed id=%s", notification_id)
+            return
+        except Exception:
+            if int(attempts) >= self.config.max_attempts:
+                self._finish(row, "dead_letter", error="delivery_attempts_exhausted")
+            else:
+                self._finish(
+                    row, "retry",
+                    delay=retry_delay(
+                        int(attempts), base=self.config.retry_base_seconds,
+                        maximum=self.config.retry_max_seconds,
+                    ),
+                    error="worker_internal_error",
+                )
+            logger.exception("operator_notification_worker_error id=%s", notification_id)
+            return
+        if not self._finish(row, "delivered"):
+            logger.warning("operator_notification_lease_lost_after_send id=%s", notification_id)
+
+    def run_once(self) -> int:
+        rows = self._lease()
+        for row in rows:
+            self._deliver_one(row)
+        return len(rows)
+
+    def run_forever(self, should_stop) -> None:
+        while not should_stop():
+            started = time.monotonic()
+            try:
+                processed = self.run_once()
+            except Exception:
+                logger.exception("operator_notification_worker_cycle_failed")
+                processed = 0
+            if processed == 0:
+                time.sleep(max(0.1, self.config.poll_interval - (time.monotonic() - started)))
+
+
+def main() -> int:
+    config = config_from_environment()
+    pool = ConnectionPool(
+        conninfo=config.database_url, min_size=1, max_size=4, timeout=5,
+        open=False, name="isp-radius-notification-worker",
+    )
+    stopping = False
+
+    def request_stop(_signum, _frame):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, request_stop)
+    signal.signal(signal.SIGINT, request_stop)
+    pool.open(wait=True, timeout=10)
+    try:
+        OperatorNotificationWorker(pool=pool, config=config).run_forever(
+            should_stop=lambda: stopping,
+        )
+    finally:
+        pool.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

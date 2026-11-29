@@ -24,6 +24,7 @@ aws-kms = ["boto3>=1.35"]
 [project.scripts]
 isp-radius-set-password = "isp_radius.cli.provision_subscriber:main"
 isp-radius-command-worker = "isp_radius.worker.command_dispatcher:main"
+isp-radius-notification-worker = "isp_radius.worker.notification_dispatcher:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

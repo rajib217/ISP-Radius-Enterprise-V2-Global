@@ -63,6 +63,7 @@ from isp_radius.persistence.operator_repository import (
     record_operator_mfa_challenge_failure,
     record_operator_totp_enrollment_failure,
     replace_operator_recovery_codes,
+    revoke_operator_provisioning_invitation,
     resolve_operator_provisioning_session,
     resolve_operator_session,
     revoke_operator_mfa_challenges,
@@ -1538,6 +1539,52 @@ async def operator_mfa_provisioning_invitation_approve(
             payload={"invitation_id": normalized, "action": "complete_first_factor_enrollment"},
         )
     return {"status": "approved", "target_user_id": target}
+
+
+@app.post("/operator/mfa/provisioning-invitations/{invitation_id}/revoke")
+async def operator_mfa_provisioning_invitation_revoke(
+    invitation_id: str,
+    request: Request,
+    x_csrf_token: str | None = Header(default=None),
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Revoke an unclaimed enrollment invitation with fresh admin authentication."""
+    _operator_origin_guard(request)
+    _operator_csrf_guard(request, principal, x_csrf_token)
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+    try:
+        normalized = str(UUID(invitation_id))
+        payload = await request.json()
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid invitation revocation request") from None
+    password = payload.get("password") if isinstance(payload, dict) else None
+    password_row = find_operator_password_hash(connection, user_id=principal.user_id)
+    if (
+        not isinstance(password, str) or not password or len(password) > 1024
+        or password_row is None or password_row[1] != "active"
+        or not verify_operator_password(password_row[0], password)
+    ):
+        raise HTTPException(status_code=401, detail="Password re-authentication failed")
+    with connection.transaction():
+        target = revoke_operator_provisioning_invitation(
+            connection, invitation_id=normalized, tenant_id=principal.tenant_id,
+        )
+        if target is None:
+            raise HTTPException(status_code=409, detail="Invitation is unavailable or already claimed")
+        insert_operator_audit_event(
+            connection, tenant_id=principal.tenant_id, actor_user_id=principal.user_id,
+            actor_kind="operator", action="auth.mfa.provisioning_invitation.revoked",
+            remote_ip=_operator_client_ip(request), target_type="operator_user",
+            target_id=target,
+            metadata={"invitation_id": normalized, "severity": "high"},
+        )
+    return {"status": "revoked", "target_user_id": target}
 
 
 @app.post("/operator/mfa/provisioning/claim")

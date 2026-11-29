@@ -1175,3 +1175,109 @@ def find_operator_provisioning_invitation_approval_required(
         return None if row is None else bool(row[0] and not row[1])
     finally:
         cursor.close()
+
+
+def revoke_operator_provisioning_invitation(
+    connection: Any, *, invitation_id: str, tenant_id: str,
+) -> str | None:
+    """Revoke an unclaimed invitation and every restricted session tied to it."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """WITH revoked AS (
+                   UPDATE operator_mfa_provisioning_invitations
+                      SET revoked_at = now()
+                    WHERE id = %s AND tenant_id = %s
+                      AND consumed_at IS NULL AND revoked_at IS NULL
+                    RETURNING id, target_user_id
+               )
+               UPDATE operator_mfa_provisioning_sessions AS session
+                  SET revoked_at = now()
+                 FROM revoked
+                WHERE session.invitation_id = revoked.id
+               RETURNING revoked.target_user_id""",
+            (invitation_id, tenant_id),
+        )
+        row = cursor.fetchone()
+        return str(row[0]) if row is not None else None
+    finally:
+        cursor.close()
+
+
+def lease_operator_security_notifications(
+    connection: Any, *, limit: int = 10, lease_seconds: int = 60,
+    max_attempts: int = 8,
+) -> list[tuple[Any, ...]]:
+    """Claim due notifications atomically; concurrent workers skip locked rows."""
+    if not 1 <= limit <= 100 or not 5 <= lease_seconds <= 300:
+        raise ValueError("notification lease bounds are invalid")
+    if not 1 <= max_attempts <= 20:
+        raise ValueError("max_attempts must be between 1 and 20")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_security_notification_outbox
+                  SET status = 'dead_letter', lease_token = NULL,
+                      lease_expires_at = NULL, last_error_code = 'max_attempts_exhausted'
+                WHERE status = 'processing' AND lease_expires_at <= now()
+                  AND attempts >= %s""",
+            (max_attempts,),
+        )
+        cursor.execute(
+            """WITH candidates AS (
+                   SELECT id FROM operator_security_notification_outbox
+                    WHERE attempts < %s AND (
+                        (status = 'pending' AND next_attempt_at <= now())
+                        OR (status = 'processing' AND lease_expires_at <= now())
+                    )
+                    ORDER BY next_attempt_at, created_at, id
+                    FOR UPDATE SKIP LOCKED LIMIT %s
+               )
+               UPDATE operator_security_notification_outbox AS notification
+                  SET status = 'processing', attempts = notification.attempts + 1,
+                      lease_token = gen_random_uuid(),
+                      lease_expires_at = now() + (%s * interval '1 second')
+                 FROM candidates
+                WHERE notification.id = candidates.id
+               RETURNING notification.id, notification.tenant_id,
+                         notification.recipient_user_id, notification.event_type,
+                         notification.payload, notification.attempts,
+                         notification.lease_token""",
+            (max_attempts, limit, lease_seconds),
+        )
+        return cursor.fetchall()
+    finally:
+        cursor.close()
+
+
+def finish_operator_security_notification(
+    connection: Any, *, notification_id: str, lease_token: str,
+    outcome: str, retry_after_seconds: int | None = None,
+    error_code: str | None = None,
+) -> bool:
+    """Finish only the row held by this lease; stale workers cannot overwrite newer work."""
+    if outcome not in {"delivered", "retry", "dead_letter"}:
+        raise ValueError("invalid notification outcome")
+    if outcome == "retry" and (
+        retry_after_seconds is None or not 1 <= retry_after_seconds <= 86400
+    ):
+        raise ValueError("retry delay must be between 1 and 86400 seconds")
+    status = "pending" if outcome == "retry" else outcome
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_security_notification_outbox
+                  SET status = %s,
+                      delivered_at = CASE WHEN %s = 'delivered' THEN now() ELSE NULL END,
+                      next_attempt_at = CASE WHEN %s = 'retry'
+                          THEN now() + (%s * interval '1 second') ELSE next_attempt_at END,
+                      last_error_code = %s,
+                      lease_token = NULL, lease_expires_at = NULL
+                WHERE id = %s AND status = 'processing' AND lease_token = %s
+            RETURNING id""",
+            (status, outcome, outcome, retry_after_seconds or 0,
+             error_code, notification_id, lease_token),
+        )
+        return cursor.fetchone() is not None
+    finally:
+        cursor.close()
