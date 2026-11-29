@@ -356,3 +356,76 @@ def test_smtp_sender_authenticates_when_credentials_are_configured():
     client = SMTPClient()
     SMTPNotificationSender(config)._authenticate(client)
     assert client.credentials == ("test-user", "test-password")
+
+
+
+def test_smtp_transport_failures_retry_but_authentication_rejection_dead_letters():
+    import smtplib
+    import ssl
+
+    class Pool:
+        def connection(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def transaction(self):
+            return nullcontext()
+
+        def cursor(self):
+            return self
+
+        def execute(self, *_args):
+            pass
+
+        def fetchone(self):
+            return ("operator@example.test",)
+
+        def close(self):
+            pass
+
+    class Sender:
+        def __init__(self, error):
+            self.error = error
+
+        def send(self, _recipient, _event):
+            raise self.error
+
+    cases = (
+        (TimeoutError("SMTP connection timed out"), "retry", "smtp_delivery_failed"),
+        (ssl.SSLError("TLS handshake failed"), "retry", "smtp_delivery_failed"),
+        (
+            smtplib.SMTPAuthenticationError(535, b"authentication credentials invalid"),
+            "dead_letter",
+            "smtp_permanent_failure",
+        ),
+    )
+    for error, expected_outcome, expected_error in cases:
+        worker = OperatorNotificationWorker(
+            pool=Pool(), config=_config(), sender=Sender(error)
+        )
+        finished = []
+        worker._finish = (
+            lambda *args, **kwargs: finished.append((args, kwargs)) or True
+        )
+        row = (
+            "notification-id",
+            "tenant-id",
+            "user-id",
+            "mfa.factor_reset.completed",
+            {},
+            1,
+            "lease-token",
+        )
+        worker._deliver_one(row)
+
+        assert finished[0][0][1] == expected_outcome
+        assert finished[0][1]["error"] == expected_error
+        if expected_outcome == "retry":
+            assert finished[0][1]["delay"] == 5
+        else:
+            assert "delay" not in finished[0][1]
