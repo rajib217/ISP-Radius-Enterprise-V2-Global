@@ -851,3 +851,147 @@ def approve_operator_factor_reset(
         return target
     finally:
         cursor.close()
+
+
+def issue_operator_provisioning_invitation(
+    connection: Any, *, invitation_id: str, tenant_id: str, target_user_id: str,
+    issuer_user_id: str, token_hash: str, expires_at: Any,
+) -> bool:
+    """Issue a one-time invitation only from an active privileged tenant membership."""
+    if target_user_id == issuer_user_id or len(token_hash) != 64:
+        return False
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """INSERT INTO operator_mfa_provisioning_invitations
+                   (id, tenant_id, target_user_id, issuer_user_id, token_hash, expires_at)
+               SELECT %s, %s, %s, %s, %s, %s
+                WHERE EXISTS (
+                    SELECT 1 FROM operator_tenant_memberships AS issuer
+                     WHERE issuer.tenant_id = %s AND issuer.user_id = %s
+                       AND issuer.status = 'active' AND issuer.role IN ('owner', 'admin')
+                )
+                  AND EXISTS (
+                    SELECT 1 FROM operator_tenant_memberships AS target
+                     JOIN operator_users AS u ON u.id = target.user_id
+                     WHERE target.tenant_id = %s AND target.user_id = %s
+                       AND target.status = 'active' AND u.status = 'active'
+                )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM operator_totp_factors
+                     WHERE user_id = %s AND status = 'active'
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM operator_webauthn_credentials
+                     WHERE user_id = %s AND status = 'active'
+                  )
+               ON CONFLICT DO NOTHING""",
+            (invitation_id, tenant_id, target_user_id, issuer_user_id, token_hash,
+             expires_at, tenant_id, issuer_user_id, tenant_id, target_user_id,
+             target_user_id, target_user_id),
+        )
+        return cursor.rowcount == 1
+    finally:
+        cursor.close()
+
+
+def consume_operator_provisioning_invitation(
+    connection: Any, *, token_hash: str,
+) -> tuple[Any, ...] | None:
+    """Atomically redeem an invitation and return the target's restricted identity."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_mfa_provisioning_invitations AS invitation
+                  SET consumed_at = now()
+                 FROM operator_users AS u, operator_tenant_memberships AS membership
+                WHERE invitation.token_hash = %s
+                  AND invitation.target_user_id = u.id
+                  AND membership.tenant_id = invitation.tenant_id
+                  AND membership.user_id = invitation.target_user_id
+                  AND u.status = 'active' AND membership.status = 'active'
+                  AND invitation.expires_at > now()
+                  AND invitation.consumed_at IS NULL
+                  AND invitation.revoked_at IS NULL
+                  AND NOT EXISTS (
+                    SELECT 1 FROM operator_totp_factors
+                     WHERE user_id = invitation.target_user_id AND status = 'active'
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM operator_webauthn_credentials
+                     WHERE user_id = invitation.target_user_id AND status = 'active'
+                  )
+                RETURNING invitation.id, invitation.tenant_id,
+                          invitation.target_user_id, u.email, membership.role""",
+            (token_hash,),
+        )
+        return cursor.fetchone()
+    finally:
+        cursor.close()
+
+
+def create_operator_provisioning_session(
+    connection: Any, *, session_id: str, invitation_id: str, tenant_id: str,
+    user_id: str, token_hash: str, expires_at: Any,
+) -> bool:
+    """Create a ten-minute restricted enrollment context; never a normal session."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """INSERT INTO operator_mfa_provisioning_sessions
+                   (id, invitation_id, tenant_id, user_id, token_hash, expires_at)
+               SELECT %s, %s, %s, %s, %s, %s
+                WHERE EXISTS (
+                    SELECT 1 FROM operator_mfa_provisioning_invitations
+                     WHERE id = %s AND tenant_id = %s AND target_user_id = %s
+                       AND consumed_at IS NOT NULL AND revoked_at IS NULL
+                )
+               ON CONFLICT DO NOTHING""",
+            (session_id, invitation_id, tenant_id, user_id, token_hash, expires_at,
+             invitation_id, tenant_id, user_id),
+        )
+        return cursor.rowcount == 1
+    finally:
+        cursor.close()
+
+
+def resolve_operator_provisioning_session(
+    connection: Any, *, token_hash: str,
+) -> tuple[Any, ...] | None:
+    """Resolve only an unexpired, incomplete enrollment-only context."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT s.id, s.invitation_id, s.tenant_id, s.user_id, u.email,
+                      membership.role
+                 FROM operator_mfa_provisioning_sessions AS s
+                 JOIN operator_users AS u ON u.id = s.user_id
+                 JOIN operator_tenant_memberships AS membership
+                   ON membership.tenant_id = s.tenant_id AND membership.user_id = s.user_id
+                WHERE s.token_hash = %s AND s.expires_at > now()
+                  AND s.completed_at IS NULL AND s.revoked_at IS NULL
+                  AND u.status = 'active' AND membership.status = 'active'""",
+            (token_hash,),
+        )
+        return cursor.fetchone()
+    finally:
+        cursor.close()
+
+
+def complete_operator_provisioning_session(
+    connection: Any, *, session_id: str, user_id: str,
+) -> bool:
+    """Consume a restricted context exactly once after factor activation."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_mfa_provisioning_sessions
+                  SET completed_at = now()
+                WHERE id = %s AND user_id = %s AND expires_at > now()
+                  AND completed_at IS NULL AND revoked_at IS NULL""",
+            (session_id, user_id),
+        )
+        return cursor.rowcount == 1
+    finally:
+        cursor.close()
+    
