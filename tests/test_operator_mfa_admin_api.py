@@ -208,6 +208,10 @@ def _setup_restricted_provisioning(monkeypatch):
 
     app.dependency_overrides[_database_connection] = override_connection
     app.dependency_overrides[_operator_provisioning_context_dependency] = lambda: context
+    monkeypatch.setattr(
+        "isp_radius.api.app.insert_operator_audit_event",
+        lambda *_args, **_kwargs: "audit-id",
+    )
     return TestClient(app), context
 
 
