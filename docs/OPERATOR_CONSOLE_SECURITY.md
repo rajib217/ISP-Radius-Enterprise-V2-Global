@@ -68,7 +68,7 @@ Before browser release:
 - `OPERATOR_MFA_ENFORCED`: defaults to `true`; `false` is permitted only in development/test. Production fails closed if disabled.
 - Session lifetime: 12-hour absolute expiry and 30-minute idle timeout.
 - Login throttling: five failures per email/IP pair or IP in a 15-minute window trigger a 15-minute lock.
-- Apply all migrations through `0020_operator_session_mfa_verification.sql` before enabling operator access. The first production factor must be provisioned through a controlled administrator-assisted workflow; do not enable a password-only bootstrap.
+- Apply all migrations through `0020_operator_session_mfa_verification.sql` before enabling operator access. The automated first-factor provisioning workflow is still pending; keep production console rollout blocked until a controlled, tested onboarding procedure exists. Do not enable password-only bootstrap.
 
 ## Explicit non-goals for the first release
 No browser-stored service bearer token, no tenant selection by arbitrary request parameter, no write operations, no claim that a stale session is offline, and no automatic cleanup or billing based on monitoring state.

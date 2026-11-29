@@ -652,3 +652,27 @@ def test_mfa_policy_cannot_be_disabled_in_production(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         _operator_mfa_enforced()
     assert exc.value.status_code == 503
+
+
+def test_production_rejects_legacy_session_without_mfa_verification(monkeypatch):
+    user_id, tenant_id = str(uuid4()), str(uuid4())
+    client, _ = _client(monkeypatch, [])
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "true")
+    csrf = "legacy-session-csrf"
+    monkeypatch.setattr(
+        "isp_radius.api.app.resolve_operator_session",
+        lambda *_a, **_k: (
+            "session-id", user_id, "legacy@example.test", tenant_id,
+            "owner", hash_token(csrf), None,
+        ),
+    )
+    client.cookies.set("operator_session", "legacy-session-token")
+    client.cookies.set("operator_csrf", csrf)
+    try:
+        response = client.get("/operator/session")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "MFA verification is required for this session"

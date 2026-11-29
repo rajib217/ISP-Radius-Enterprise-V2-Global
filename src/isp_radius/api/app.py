@@ -1244,7 +1244,7 @@ async def operator_mfa_reset_request(
             connection, tenant_id=principal.tenant_id, actor_user_id=principal.user_id,
             actor_kind="operator", action="auth.mfa.reset.requested",
             remote_ip=_operator_client_ip(request), target_type="operator_mfa_reset_request",
-            target_id=request_id, metadata={"reason": reason},
+            target_id=request_id, metadata={"reason": reason, "severity": "high"},
         )
     return {"request_id": request_id, "status": "pending", "expires_in_seconds": 86400}
 
