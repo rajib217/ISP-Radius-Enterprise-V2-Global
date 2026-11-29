@@ -38,7 +38,9 @@ def create_operator_session(
     expires_at: Any,
     remote_ip: str | None,
     user_agent: str | None,
+    mfa_verified_at: Any | None = None,
 ) -> str:
+    """Create a session and record whether a real MFA factor was verified."""
     session_id = str(uuid4())
     cursor = _cursor(connection)
     try:
@@ -46,11 +48,12 @@ def create_operator_session(
             """
             INSERT INTO operator_sessions (
                 id, tenant_id, user_id, token_hash, csrf_token_hash,
-                expires_at, remote_ip, user_agent
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                expires_at, remote_ip, user_agent, mfa_verified_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (session_id, tenant_id, user_id, token_hash, csrf_token_hash,
-             expires_at, remote_ip, user_agent[:512] if user_agent else None),
+             expires_at, remote_ip, user_agent[:512] if user_agent else None,
+             mfa_verified_at),
         )
     finally:
         cursor.close()
@@ -62,7 +65,8 @@ def resolve_operator_session(connection: Any, *, token_hash: str) -> tuple[Any, 
     try:
         cursor.execute(
             """
-            SELECT s.id, u.id, u.email, s.tenant_id, m.role, s.csrf_token_hash
+            SELECT s.id, u.id, u.email, s.tenant_id, m.role, s.csrf_token_hash,
+                   s.mfa_verified_at
               FROM operator_sessions AS s
               JOIN operator_users AS u ON u.id = s.user_id
               JOIN operator_tenant_memberships AS m
@@ -82,6 +86,28 @@ def resolve_operator_session(connection: Any, *, token_hash: str) -> tuple[Any, 
             (row[0],),
         )
         return row
+    finally:
+        cursor.close()
+
+
+def operator_session_recently_mfa_verified(
+    connection: Any, *, session_id: str, max_age_seconds: int = 600,
+) -> bool:
+    """Require a successful MFA ceremony within a bounded recent-authentication window."""
+    if not 1 <= max_age_seconds <= 3600:
+        raise ValueError("MFA recency window must be between 1 and 3600 seconds")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """
+            SELECT 1 FROM operator_sessions
+             WHERE id = %s AND revoked_at IS NULL AND expires_at > now()
+               AND mfa_verified_at > now() - (%s * interval '1 second')
+             LIMIT 1
+            """,
+            (session_id, max_age_seconds),
+        )
+        return cursor.fetchone() is not None
     finally:
         cursor.close()
 
@@ -780,6 +806,7 @@ def approve_operator_factor_reset(
                   SET status = 'approved', approver_user_id = %s, approved_at = now()
                 WHERE r.id = %s AND r.tenant_id = %s AND r.status = 'pending'
                   AND r.expires_at > now() AND r.requester_user_id <> %s
+                  AND r.target_user_id <> %s
                   AND EXISTS (SELECT 1 FROM operator_tenant_memberships AS m
                     WHERE m.tenant_id = r.tenant_id AND m.user_id = %s
                       AND m.status = 'active' AND m.role IN ('owner', 'admin'))
@@ -789,7 +816,8 @@ def approve_operator_factor_reset(
                       AND requester.status = 'active'
                       AND requester.role IN ('owner', 'admin'))
                 RETURNING r.target_user_id""",
-            (approver_user_id, request_id, tenant_id, approver_user_id, approver_user_id),
+            (approver_user_id, request_id, tenant_id, approver_user_id,
+             approver_user_id, approver_user_id),
         )
         row = cursor.fetchone()
         if row is None:

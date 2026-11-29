@@ -322,3 +322,39 @@ def test_totp_enrollment_failures_are_bounded_and_revoke_pending_factor():
     assert "status = CASE" in cursor.query
     assert "revoked_at = CASE" in cursor.query
     assert cursor.params == ("factor-id", "user-id")
+
+
+def test_recent_mfa_session_check_is_time_bounded():
+    from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
+
+    cursor = FakeCursor(row=(1,))
+    assert operator_session_recently_mfa_verified(
+        FakeConnection(cursor), session_id="session-id", max_age_seconds=600,
+    )
+    assert "mfa_verified_at > now()" in cursor.query
+    assert cursor.params == ("session-id", 600)
+
+
+def test_recent_mfa_session_check_rejects_invalid_window_before_query():
+    from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
+
+    cursor = FakeCursor(row=(1,))
+    with pytest.raises(ValueError, match="recency window"):
+        operator_session_recently_mfa_verified(
+            FakeConnection(cursor), session_id="session-id", max_age_seconds=0,
+        )
+    assert cursor.query == ""
+
+
+def test_reset_approval_requires_approver_distinct_from_target_and_requester():
+    from isp_radius.persistence.operator_repository import approve_operator_factor_reset
+
+    cursor = FakeCursor(row=None)
+    assert approve_operator_factor_reset(
+        FakeConnection(cursor), request_id="request-id", tenant_id="tenant-id",
+        approver_user_id="admin-id",
+    ) is None
+    assert "r.target_user_id <> %s" in cursor.query
+    assert cursor.params == (
+        "admin-id", "request-id", "tenant-id", "admin-id", "admin-id", "admin-id",
+    )

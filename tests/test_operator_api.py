@@ -1,3 +1,4 @@
+import pytest
 from contextlib import nullcontext
 from uuid import uuid4
 
@@ -15,6 +16,7 @@ class FakeConnection:
 
 def _client(monkeypatch, rows):
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
     monkeypatch.setenv("OPERATOR_COOKIE_SECURE", "false")
     monkeypatch.setenv("OPERATOR_ALLOWED_ORIGINS", "http://testserver")
     connection = FakeConnection()
@@ -599,3 +601,49 @@ def test_operator_totp_login_issues_session_after_replay_safe_verification(monke
     cookies = response.headers.get_list("set-cookie")
     assert any(value.startswith("operator_session=") and "httponly" in value.lower() for value in cookies)
     assert any(value.startswith("operator_csrf=") for value in cookies)
+
+
+def test_production_login_without_mfa_factor_is_denied_without_session(monkeypatch):
+    user_id, tenant_id = str(uuid4()), str(uuid4())
+    password_hash = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash("correct-password")
+    client, _ = _client(
+        monkeypatch,
+        [(user_id, "operator@example.com", password_hash, "active", tenant_id, "owner", "active")],
+    )
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "true")
+    sessions = []
+    audits = []
+    monkeypatch.setattr(
+        "isp_radius.api.app.create_operator_session",
+        lambda *_a, **_k: sessions.append(True) or "session-id",
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.insert_operator_audit_event",
+        lambda *_a, **kwargs: audits.append(kwargs) or "audit-id",
+    )
+    try:
+        response = client.post(
+            "/operator/login",
+            headers={"Origin": "http://testserver"},
+            json={"email": "operator@example.com", "password": "correct-password"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["enrollment_required"] is True
+    assert sessions == []
+    assert any(item["action"] == "auth.login.mfa_enrollment_required" for item in audits)
+    assert response.headers.get_list("set-cookie") == []
+
+
+def test_mfa_policy_cannot_be_disabled_in_production(monkeypatch):
+    from fastapi import HTTPException
+    from isp_radius.api.app import _operator_mfa_enforced
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
+    with pytest.raises(HTTPException) as exc:
+        _operator_mfa_enforced()
+    assert exc.value.status_code == 503
