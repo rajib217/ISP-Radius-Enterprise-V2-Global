@@ -63,12 +63,12 @@ from isp_radius.persistence.operator_repository import (
     record_operator_mfa_challenge_failure,
     record_operator_totp_enrollment_failure,
     replace_operator_recovery_codes,
+    resolve_operator_provisioning_session,
+    resolve_operator_session,
     revoke_operator_mfa_challenges,
     revoke_operator_provisioning_invitation,
     revoke_operator_session,
     revoke_operator_sessions_for_user,
-    resolve_operator_provisioning_session,
-    resolve_operator_session,
     update_operator_webauthn_credential_after_assertion,
 )
 from isp_radius.persistence.session_monitoring_repository import (
