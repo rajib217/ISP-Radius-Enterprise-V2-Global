@@ -30,9 +30,12 @@ from isp_radius.persistence.operator_repository import (
     consume_operator_login_mfa_challenge,
     consume_operator_mfa_challenge,
     consume_operator_recovery_code,
+    consume_operator_provisioning_invitation,
+    complete_operator_provisioning_session,
     create_operator_factor_reset_request,
     create_operator_login_mfa_challenge,
     create_operator_mfa_challenge,
+    create_operator_provisioning_session,
     create_operator_session,
     create_operator_totp_factor,
     create_operator_webauthn_credential,
@@ -46,6 +49,7 @@ from isp_radius.persistence.operator_repository import (
     find_pending_operator_totp_factor,
     has_available_operator_recovery_codes,
     insert_operator_audit_event,
+    issue_operator_provisioning_invitation,
     list_active_operator_webauthn_credential_ids,
     operator_login_rate_limited,
     operator_session_recently_mfa_verified,
@@ -54,6 +58,7 @@ from isp_radius.persistence.operator_repository import (
     record_operator_totp_enrollment_failure,
     replace_operator_recovery_codes,
     resolve_operator_session,
+    resolve_operator_provisioning_session,
     revoke_operator_mfa_challenges,
     revoke_operator_session,
     revoke_operator_sessions_for_user,
@@ -73,6 +78,10 @@ from isp_radius.security.operator_auth import (
     normalize_operator_email,
     permissions_for_role,
     verify_operator_password,
+)
+from isp_radius.security.operator_provisioning import (
+    generate_provisioning_token,
+    hash_provisioning_token,
 )
 from isp_radius.security.operator_mfa import (
     EncryptedTOTPSecret,
@@ -1292,6 +1301,265 @@ async def operator_mfa_reset_approve(
             target_id=target, metadata={"request_id": normalized, "severity": "high"},
         )
     return {"status": "completed", "target_user_id": target, "reauthentication_required": True}
+
+
+
+def _operator_provisioning_context_dependency(
+    authorization: str | None = Header(default=None),
+    connection: psycopg.Connection = _database_dependency,
+) -> tuple[str, str, str, str, str, str]:
+    """Resolve a bearer-only enrollment context, never a normal operator session."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="MFA enrollment context required")
+    token = authorization[7:].strip()
+    try:
+        token_hash = hash_provisioning_token(token)
+    except (ValueError, UnicodeEncodeError):
+        raise HTTPException(status_code=401, detail="Invalid MFA enrollment context") from None
+    row = resolve_operator_provisioning_session(connection, token_hash=token_hash)
+    if row is None:
+        raise HTTPException(status_code=401, detail="MFA enrollment context expired or consumed")
+    return tuple(str(value) for value in row)  # type: ignore[return-value]
+
+
+@app.post("/operator/mfa/provisioning-invitations")
+async def operator_mfa_provisioning_invitation(
+    request: Request,
+    x_csrf_token: str | None = Header(default=None),
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Issue a short-lived first-factor invitation under MFA and password re-authentication."""
+    _operator_origin_guard(request)
+    _operator_csrf_guard(request, principal, x_csrf_token)
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+    try:
+        payload = await request.json()
+        target_user_id = str(UUID(payload.get("target_user_id")))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid provisioning request") from None
+    password = payload.get("password") if isinstance(payload, dict) else None
+    password_row = find_operator_password_hash(connection, user_id=principal.user_id)
+    if (
+        not isinstance(password, str) or not password or len(password) > 1024
+        or password_row is None or password_row[1] != "active"
+        or not verify_operator_password(password_row[0], password)
+    ):
+        raise HTTPException(status_code=401, detail="Password re-authentication failed")
+
+    invitation_id = str(uuid4())
+    invitation_token = generate_provisioning_token()
+    with connection.transaction():
+        created = issue_operator_provisioning_invitation(
+            connection, invitation_id=invitation_id, tenant_id=principal.tenant_id,
+            target_user_id=target_user_id, issuer_user_id=principal.user_id,
+            token_hash=hash_provisioning_token(invitation_token),
+            expires_at=datetime.now(UTC) + timedelta(minutes=15),
+        )
+        if not created:
+            raise HTTPException(
+                status_code=409,
+                detail="Target is not an eligible active member or already has an active MFA factor",
+            )
+        insert_operator_audit_event(
+            connection, tenant_id=principal.tenant_id, actor_user_id=principal.user_id,
+            actor_kind="operator", action="auth.mfa.provisioning_invitation.issued",
+            remote_ip=_operator_client_ip(request), target_type="operator_user",
+            target_id=target_user_id,
+            metadata={"invitation_id": invitation_id, "severity": "high", "expires_in_seconds": 900},
+        )
+    return {
+        "invitation_id": invitation_id,
+        "invitation_token": invitation_token,
+        "expires_in_seconds": 900,
+        "display_once": True,
+    }
+
+
+@app.post("/operator/mfa/provisioning/claim")
+async def operator_mfa_provisioning_claim(
+    request: Request,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Exchange an invitation once for a narrowly scoped, ten-minute bearer context."""
+    _operator_origin_guard(request)
+    try:
+        payload = await request.json()
+        invitation_token = payload.get("invitation_token")
+        if not isinstance(invitation_token, str):
+            raise ValueError("missing invitation token")
+        invitation_hash = hash_provisioning_token(invitation_token)
+    except (ValueError, TypeError, AttributeError, UnicodeEncodeError):
+        raise HTTPException(status_code=400, detail="Invalid or expired provisioning invitation") from None
+
+    provisioning_token = generate_provisioning_token()
+    with connection.transaction():
+        invitation = consume_operator_provisioning_invitation(
+            connection, token_hash=invitation_hash,
+        )
+        if invitation is None:
+            raise HTTPException(status_code=400, detail="Invalid or expired provisioning invitation")
+        invitation_id, tenant_id, user_id, email, role = invitation
+        session_id = str(uuid4())
+        created = create_operator_provisioning_session(
+            connection, session_id=session_id, invitation_id=str(invitation_id),
+            tenant_id=str(tenant_id), user_id=str(user_id),
+            token_hash=hash_provisioning_token(provisioning_token),
+            expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        )
+        if not created:
+            raise HTTPException(status_code=409, detail="Provisioning invitation could not be claimed")
+        insert_operator_audit_event(
+            connection, tenant_id=str(tenant_id), actor_user_id=None,
+            actor_kind="system", action="auth.mfa.provisioning_invitation.claimed",
+            remote_ip=_operator_client_ip(request), target_type="operator_user",
+            target_id=str(user_id),
+            metadata={"invitation_id": str(invitation_id), "severity": "high"},
+        )
+    return {
+        "enrollment_token": provisioning_token,
+        "expires_in_seconds": 600,
+        "allowed_methods": ["totp"],
+        "operator": {"email": str(email), "tenant_id": str(tenant_id), "role": str(role)},
+        "restricted": True,
+    }
+
+
+@app.post("/operator/mfa/provisioning/totp/enroll")
+async def operator_mfa_provisioning_totp_enroll(
+    request: Request,
+    context: tuple[str, str, str, str, str, str] = Depends(_operator_provisioning_context_dependency),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Start TOTP enrollment using only the restricted first-factor context."""
+    _operator_origin_guard(request)
+    session_id, invitation_id, tenant_id, user_id, email, role = context
+    factor_id = str(uuid4())
+    secret = generate_totp_secret()
+    try:
+        encrypted = encrypt_totp_secret(
+            secret, user_id=user_id, factor_id=factor_id,
+            key_provider=_operator_totp_key_provider(request),
+        )
+    except Exception:  # noqa: BLE001 - normalize KMS and cryptographic failures.
+        raise HTTPException(status_code=503, detail="TOTP encryption service is unavailable") from None
+    with connection.transaction():
+        create_operator_totp_factor(
+            connection, factor_id=factor_id, user_id=user_id,
+            ciphertext=encrypted.ciphertext, nonce=encrypted.nonce,
+            wrapped_data_key=encrypted.wrapped_data_key, key_version=encrypted.key_version,
+            pending_expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        )
+        insert_operator_audit_event(
+            connection, tenant_id=tenant_id, actor_user_id=user_id,
+            actor_kind="operator", action="auth.mfa.first_factor_enrollment.started",
+            remote_ip=_operator_client_ip(request), target_type="operator_totp_factor",
+            target_id=factor_id, metadata={"method": "totp", "invitation_id": invitation_id},
+        )
+    return {
+        "factor_id": factor_id,
+        "secret": secret,
+        "provisioning_uri": totp_provisioning_uri(
+            secret, account_name=email,
+            issuer=os.environ.get("OPERATOR_TOTP_ISSUER", "ISP RADIUS"),
+        ),
+        "expires_in_seconds": 600,
+        "restricted": True,
+    }
+
+
+@app.post("/operator/mfa/provisioning/totp/verify")
+async def operator_mfa_provisioning_totp_verify(
+    request: Request,
+    response: Response,
+    context: tuple[str, str, str, str, str, str] = Depends(_operator_provisioning_context_dependency),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Activate the first factor and atomically exchange restricted access for a normal session."""
+    _operator_origin_guard(request)
+    secure = _operator_cookie_secure()
+    session_id, invitation_id, tenant_id, user_id, email, role = context
+    try:
+        payload = await request.json()
+        factor_id = str(UUID(payload.get("factor_id")))
+        code = payload.get("code")
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid first-factor verification") from None
+    if not isinstance(code, str) or len(code) > 16:
+        raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    factor = find_pending_operator_totp_factor(
+        connection, factor_id=factor_id, user_id=user_id,
+    )
+    if factor is None:
+        raise HTTPException(status_code=400, detail="TOTP enrollment is invalid or expired")
+    try:
+        secret = decrypt_totp_secret(
+            EncryptedTOTPSecret(
+                ciphertext=bytes(factor[2]), nonce=bytes(factor[3]),
+                wrapped_data_key=bytes(factor[4]), key_version=str(factor[5]),
+            ),
+            user_id=user_id, factor_id=factor_id,
+            key_provider=_operator_totp_key_provider(request),
+        )
+        accepted_step = verify_totp(secret, code)
+    except Exception:  # noqa: BLE001 - normalize KMS and cryptographic failures.
+        raise HTTPException(status_code=503, detail="TOTP verification service is unavailable") from None
+    if accepted_step is None:
+        with connection.transaction():
+            record_operator_totp_enrollment_failure(
+                connection, factor_id=factor_id, user_id=user_id,
+            )
+            insert_operator_audit_event(
+                connection, tenant_id=tenant_id, actor_user_id=user_id,
+                actor_kind="operator", action="auth.mfa.first_factor_enrollment.failed",
+                remote_ip=_operator_client_ip(request), target_type="operator_totp_factor",
+                target_id=factor_id, metadata={"method": "totp", "invitation_id": invitation_id},
+            )
+        raise HTTPException(status_code=401, detail="TOTP code is invalid")
+
+    tokens = issue_session_tokens()
+    with connection.transaction():
+        activated = activate_operator_totp_factor(
+            connection, factor_id=factor_id, user_id=user_id, accepted_step=accepted_step,
+        )
+        if not activated or not complete_operator_provisioning_session(
+            connection, session_id=session_id, user_id=user_id,
+        ):
+            raise HTTPException(status_code=409, detail="Enrollment context expired or already consumed")
+        revoke_operator_mfa_challenges(connection, user_id=user_id)
+        normal_session_id = create_operator_session(
+            connection, user_id=user_id, tenant_id=tenant_id,
+            token_hash=tokens.session_hash, csrf_token_hash=tokens.csrf_hash,
+            expires_at=tokens.expires_at, remote_ip=_operator_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+            mfa_verified_at=datetime.now(UTC),
+        )
+        insert_operator_audit_event(
+            connection, tenant_id=tenant_id, actor_user_id=user_id,
+            actor_kind="operator", action="auth.mfa.first_factor_enrollment.completed",
+            remote_ip=_operator_client_ip(request), target_type="operator_session",
+            target_id=normal_session_id,
+            metadata={"method": "totp", "invitation_id": invitation_id, "severity": "high"},
+        )
+    response.set_cookie(
+        "operator_session", tokens.session_token, max_age=43200,
+        httponly=True, secure=secure, samesite="lax", path="/",
+    )
+    response.set_cookie(
+        "operator_csrf", tokens.csrf_token, max_age=43200,
+        httponly=False, secure=secure, samesite="lax", path="/",
+    )
+    return {
+        "status": "enrolled",
+        "operator": {"email": email, "tenant_id": tenant_id, "role": role},
+        "csrf_token": tokens.csrf_token,
+        "expires_at": tokens.expires_at.isoformat(),
+    }
 
 
 @app.post("/operator/webauthn/register/options")
