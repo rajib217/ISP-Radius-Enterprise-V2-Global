@@ -359,8 +359,8 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
 
     from isp_radius.persistence.operator_repository import (
         approve_operator_factor_reset,
-        create_operator_factor_reset_request,
         consume_operator_recovery_code,
+        create_operator_factor_reset_request,
         replace_operator_recovery_codes,
     )
 
@@ -428,11 +428,10 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
 
         def redeem_once():
             redemption_barrier.wait()
-            with psycopg.connect(DATABASE_URL) as connection:
-                with connection.transaction():
-                    return consume_operator_recovery_code(
-                        connection, user_id=target_id, code_hash=recovery_digest,
-                    )
+            with psycopg.connect(DATABASE_URL) as connection, connection.transaction():
+                return consume_operator_recovery_code(
+                    connection, user_id=target_id, code_hash=recovery_digest,
+                )
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             redemption_results = list(executor.map(lambda _: redeem_once(), range(2)))
@@ -486,12 +485,11 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
 
         def approve_once():
             approval_barrier.wait()
-            with psycopg.connect(DATABASE_URL) as connection:
-                with connection.transaction():
-                    return approve_operator_factor_reset(
-                        connection, request_id=request_id, tenant_id=tenant_id,
-                        approver_user_id=approver_id,
-                    )
+            with psycopg.connect(DATABASE_URL) as connection, connection.transaction():
+                return approve_operator_factor_reset(
+                    connection, request_id=request_id, tenant_id=tenant_id,
+                    approver_user_id=approver_id,
+                )
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             approval_results = list(executor.map(lambda _: approve_once(), range(2)))

@@ -1135,7 +1135,7 @@ async def operator_login_recovery_verify(
     try:
         payload = json.loads(raw)
         if not isinstance(payload, dict):
-            raise ValueError("invalid recovery request")
+            raise TypeError("invalid recovery request")
         challenge = _decode_webauthn_challenge(payload.get("challenge"))
         code_hash = hash_recovery_code(payload.get("code"))
     except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError, ValueError):
