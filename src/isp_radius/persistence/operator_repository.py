@@ -1388,8 +1388,9 @@ def get_operator_notification_queue_metrics(
                    count(*) FILTER (WHERE status = 'processing'),
                    count(*) FILTER (WHERE status = 'dead_letter'),
                    coalesce(
-                       extract(epoch FROM now() - min(created_at))
-                           FILTER (WHERE status = 'pending'),
+                       extract(epoch FROM now() - (
+                           min(created_at) FILTER (WHERE status = 'pending')
+                       )),
                        0
                    ),
                    coalesce(
@@ -1405,8 +1406,9 @@ def get_operator_notification_queue_metrics(
                        0
                    ),
                    coalesce(
-                       extract(epoch FROM now() - min(created_at))
-                           FILTER (WHERE status = 'processing'),
+                       extract(epoch FROM now() - (
+                           min(created_at) FILTER (WHERE status = 'processing')
+                       )),
                        0
                    )
                  FROM operator_security_notification_outbox"""
