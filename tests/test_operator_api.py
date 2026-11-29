@@ -644,6 +644,7 @@ def test_production_login_without_mfa_factor_is_denied_without_session(monkeypat
 
 def test_mfa_policy_cannot_be_disabled_in_production(monkeypatch):
     from fastapi import HTTPException
+
     from isp_radius.api.app import _operator_mfa_enforced
 
     monkeypatch.setenv("APP_ENV", "production")
