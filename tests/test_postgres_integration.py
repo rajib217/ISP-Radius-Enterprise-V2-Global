@@ -588,6 +588,57 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
         ).fetchone()
         assert outbox == ("mfa.privileged_provisioning.approved", "pending")
 
+        # First-factor passkey challenges are bound to the exact restricted session.
+        from isp_radius.persistence.operator_repository import (
+            consume_operator_provisioning_webauthn_challenge,
+            create_operator_provisioning_session,
+            create_operator_provisioning_webauthn_challenge,
+            find_pending_operator_provisioning_webauthn_challenge,
+        )
+
+        provisioning_session_id = str(uuid4())
+        assert create_operator_provisioning_session(
+            setup, session_id=provisioning_session_id, invitation_id=invitation_id,
+            tenant_id=tenant_id, user_id=privileged_target_id,
+            token_hash="c" * 64,
+            expires_at=datetime.now(UTC) + timedelta(minutes=8),
+        )
+        provisioning_challenge_hash = "d" * 64
+        with setup.transaction():
+            create_operator_provisioning_webauthn_challenge(
+                setup, challenge_id=str(uuid4()), session_id=provisioning_session_id,
+                tenant_id=tenant_id, user_id=privileged_target_id,
+                challenge_hash=provisioning_challenge_hash,
+                origin="https://console.example.test", rp_id="example.test",
+                expires_at=datetime.now(UTC) + timedelta(minutes=4),
+            )
+        assert find_pending_operator_provisioning_webauthn_challenge(
+            setup, challenge_hash=provisioning_challenge_hash,
+            session_id=provisioning_session_id, tenant_id=tenant_id,
+            user_id=privileged_target_id, origin="https://console.example.test",
+            rp_id="example.test",
+        ) is not None
+        assert find_pending_operator_provisioning_webauthn_challenge(
+            setup, challenge_hash=provisioning_challenge_hash,
+            session_id=str(uuid4()), tenant_id=tenant_id,
+            user_id=privileged_target_id, origin="https://console.example.test",
+            rp_id="example.test",
+        ) is None
+        with setup.transaction():
+            assert consume_operator_provisioning_webauthn_challenge(
+                setup, challenge_hash=provisioning_challenge_hash,
+                session_id=provisioning_session_id, tenant_id=tenant_id,
+                user_id=privileged_target_id, origin="https://console.example.test",
+                rp_id="example.test",
+            )
+        with setup.transaction():
+            assert not consume_operator_provisioning_webauthn_challenge(
+                setup, challenge_hash=provisioning_challenge_hash,
+                session_id=provisioning_session_id, tenant_id=tenant_id,
+                user_id=privileged_target_id, origin="https://console.example.test",
+                rp_id="example.test",
+            )
+
         # Exercise the real PostgreSQL lease, acknowledgement and retry path.
         delivered_id, retry_id = str(uuid4()), str(uuid4())
         with setup.transaction():
