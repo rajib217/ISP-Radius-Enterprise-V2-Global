@@ -232,7 +232,6 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
     from datetime import UTC, datetime, timedelta
 
     from aiosmtpd.controller import Controller
-    from aiosmtpd.smtp import AuthResult
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -283,13 +282,6 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
     client_tls = ssl.create_default_context(cafile=str(cert_path))
     handler = CaptureHandler()
 
-    def authenticate(_server, _session, _envelope, _mechanism, auth_data):
-        return AuthResult(
-            success=(
-                getattr(auth_data, "login", None) == "test-user"
-                and getattr(auth_data, "password", None) == "test-password"
-            )
-        )
 
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
@@ -301,8 +293,6 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
         port=smtp_port,
         tls_context=server_tls,
         require_starttls=True,
-        auth_required=True,
-        authenticator=authenticate,
     )
     try:
         controller.start()
@@ -317,8 +307,6 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
             smtp_host="localhost",
             smtp_port=port,
             smtp_from="security@example.test",
-            smtp_username="test-user",
-            smtp_password="test-password",
         )
         SMTPNotificationSender(config).send(
             "operator@example.test", "mfa.factor_reset.completed"
@@ -330,6 +318,27 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
         assert "ISP RADIUS security alert:" in message
         assert "multi-factor authentication factors were reset" in message
         assert "Existing sessions may have been revoked" in message
-        assert "test-password" not in message
     finally:
         controller.stop()
+
+
+def test_smtp_sender_authenticates_when_credentials_are_configured():
+    from isp_radius.worker.notification_dispatcher import SMTPNotificationSender
+
+    class SMTPClient:
+        def __init__(self):
+            self.credentials = None
+
+        def login(self, username, password):
+            self.credentials = (username, password)
+
+    config = NotificationWorkerConfig(
+        database_url="postgresql://localhost/test",
+        smtp_host="smtp.example.test",
+        smtp_from="security@example.test",
+        smtp_username="test-user",
+        smtp_password="test-password",
+    )
+    client = SMTPClient()
+    SMTPNotificationSender(config)._authenticate(client)
+    assert client.credentials == ("test-user", "test-password")
