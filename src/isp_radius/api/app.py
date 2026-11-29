@@ -27,11 +27,11 @@ from isp_radius.persistence.operator_repository import (
     activate_operator_totp_factor,
     approve_operator_factor_reset,
     clear_operator_login_failures,
+    complete_operator_provisioning_session,
     consume_operator_login_mfa_challenge,
     consume_operator_mfa_challenge,
-    consume_operator_recovery_code,
     consume_operator_provisioning_invitation,
-    complete_operator_provisioning_session,
+    consume_operator_recovery_code,
     create_operator_factor_reset_request,
     create_operator_login_mfa_challenge,
     create_operator_mfa_challenge,
@@ -89,7 +89,6 @@ from isp_radius.security.operator_mfa import (
     totp_provisioning_uri,
     verify_totp,
 )
-
 from isp_radius.security.operator_provisioning import (
     generate_provisioning_token,
     hash_provisioning_token,
