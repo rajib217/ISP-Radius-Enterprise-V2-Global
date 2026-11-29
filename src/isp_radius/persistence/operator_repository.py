@@ -864,8 +864,15 @@ def issue_operator_provisioning_invitation(
     try:
         cursor.execute(
             """INSERT INTO operator_mfa_provisioning_invitations
-                   (id, tenant_id, target_user_id, issuer_user_id, token_hash, expires_at)
-               SELECT %s, %s, %s, %s, %s, %s
+                   (id, tenant_id, target_user_id, issuer_user_id, token_hash, expires_at, approval_required)
+               SELECT %s, %s, %s, %s, %s, %s,
+                      EXISTS (
+                        SELECT 1 FROM operator_tenant_memberships AS privileged_target
+                         WHERE privileged_target.tenant_id = %s
+                           AND privileged_target.user_id = %s
+                           AND privileged_target.status = 'active'
+                           AND privileged_target.role IN ('owner', 'admin')
+                      )
                 WHERE EXISTS (
                     SELECT 1 FROM operator_tenant_memberships AS issuer
                      WHERE issuer.tenant_id = %s AND issuer.user_id = %s
@@ -876,7 +883,6 @@ def issue_operator_provisioning_invitation(
                      JOIN operator_users AS u ON u.id = target.user_id
                      WHERE target.tenant_id = %s AND target.user_id = %s
                        AND target.status = 'active' AND u.status = 'active'
-                       AND target.role NOT IN ('owner', 'admin')
                 )
                   AND NOT EXISTS (
                     SELECT 1 FROM operator_totp_factors
@@ -888,8 +894,8 @@ def issue_operator_provisioning_invitation(
                   )
                ON CONFLICT DO NOTHING""",
             (invitation_id, tenant_id, target_user_id, issuer_user_id, token_hash,
-             expires_at, tenant_id, issuer_user_id, tenant_id, target_user_id,
-             target_user_id, target_user_id),
+             expires_at, tenant_id, target_user_id, tenant_id, issuer_user_id,
+             tenant_id, target_user_id, target_user_id, target_user_id),
         )
         return cursor.rowcount == 1
     finally:

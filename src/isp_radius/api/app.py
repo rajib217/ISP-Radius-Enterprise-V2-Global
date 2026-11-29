@@ -26,8 +26,10 @@ from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
     activate_operator_totp_factor,
     approve_operator_factor_reset,
+    approve_operator_provisioning_invitation,
     clear_operator_login_failures,
     complete_operator_provisioning_session,
+    count_available_operator_recovery_codes,
     consume_operator_login_mfa_challenge,
     consume_operator_mfa_challenge,
     consume_operator_provisioning_invitation,
@@ -47,10 +49,14 @@ from isp_radius.persistence.operator_repository import (
     find_pending_operator_login_mfa_challenge,
     find_pending_operator_mfa_challenge,
     find_pending_operator_totp_factor,
+    find_operator_provisioning_invitation_approval_required,
     has_available_operator_recovery_codes,
     insert_operator_audit_event,
+    enqueue_operator_security_notification,
     issue_operator_provisioning_invitation,
     list_active_operator_webauthn_credential_ids,
+    list_operator_mfa_reset_requests,
+    list_operator_provisioning_approvals,
     operator_login_rate_limited,
     operator_session_recently_mfa_verified,
     record_operator_login_failure,
@@ -1202,6 +1208,13 @@ async def operator_login_recovery_verify(
                         target_type="operator_mfa_recovery_batch", target_id=str(batch_id),
                         metadata={"prior_sessions_revoked": True, "severity": "high"},
                     )
+                    enqueue_operator_security_notification(
+                        connection, notification_id=str(uuid4()),
+                        tenant_id=str(tenant_id), recipient_user_id=str(user_id),
+                        event_type="mfa.recovery_code.redeemed",
+                        dedupe_key=f"recovery-redeemed:{batch_id}:{digest}",
+                        payload={"batch_id": str(batch_id), "action": "review_account_activity"},
+                    )
                     session_data = (str(membership[0]), str(tenant_id), str(membership[1]), tokens)
     if failure is not None:
         raise HTTPException(status_code=failure[0], detail=failure[1])
@@ -1255,6 +1268,12 @@ async def operator_mfa_reset_request(
             remote_ip=_operator_client_ip(request), target_type="operator_mfa_reset_request",
             target_id=request_id, metadata={"reason": reason, "severity": "high"},
         )
+        enqueue_operator_security_notification(
+            connection, notification_id=str(uuid4()), tenant_id=principal.tenant_id,
+            recipient_user_id=target, event_type="mfa.factor_reset.requested",
+            dedupe_key=f"factor-reset-requested:{request_id}",
+            payload={"request_id": request_id, "reason": reason},
+        )
     return {"request_id": request_id, "status": "pending", "expires_in_seconds": 86400}
 
 
@@ -1299,6 +1318,12 @@ async def operator_mfa_reset_approve(
             actor_kind="operator", action="auth.mfa.reset.approved_and_executed",
             remote_ip=_operator_client_ip(request), target_type="operator_user",
             target_id=target, metadata={"request_id": normalized, "severity": "high"},
+        )
+        enqueue_operator_security_notification(
+            connection, notification_id=str(uuid4()), tenant_id=principal.tenant_id,
+            recipient_user_id=target, event_type="mfa.factor_reset.completed",
+            dedupe_key=f"factor-reset-completed:{normalized}",
+            payload={"request_id": normalized, "action": "enroll_new_factor"},
         )
     return {"status": "completed", "target_user_id": target, "reauthentication_required": True}
 
@@ -1373,12 +1398,146 @@ async def operator_mfa_provisioning_invitation(
             target_id=target_user_id,
             metadata={"invitation_id": invitation_id, "severity": "high", "expires_in_seconds": 900},
         )
+    approval_required = find_operator_provisioning_invitation_approval_required(
+        connection, invitation_id=invitation_id, tenant_id=principal.tenant_id,
+    )
+    if approval_required is None:
+        raise HTTPException(status_code=500, detail="Provisioning invitation state unavailable")
+    if approval_required:
+        with connection.transaction():
+            enqueue_operator_security_notification(
+                connection, notification_id=str(uuid4()), tenant_id=principal.tenant_id,
+                recipient_user_id=target_user_id,
+                event_type="mfa.privileged_provisioning.pending_approval",
+                dedupe_key=f"privileged-provisioning-pending:{invitation_id}",
+                payload={"invitation_id": invitation_id},
+            )
     return {
         "invitation_id": invitation_id,
         "invitation_token": invitation_token,
+        "approval_required": approval_required,
         "expires_in_seconds": 900,
         "display_once": True,
     }
+
+
+
+
+@app.get("/operator/recovery-codes/status")
+async def operator_recovery_codes_status(
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, int]:
+    """Expose only the signed-in operator's remaining recovery-code count."""
+    return {
+        "remaining": count_available_operator_recovery_codes(
+            connection, user_id=principal.user_id,
+        ),
+    }
+
+
+@app.get("/operator/mfa/reset-requests/pending")
+async def operator_mfa_reset_requests_pending(
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """List tenant-scoped pending recovery resets for active administrators."""
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    rows = list_operator_mfa_reset_requests(
+        connection, tenant_id=principal.tenant_id, limit=50,
+    )
+    return {
+        "items": [
+            {
+                "request_id": str(row[0]), "target_user_id": str(row[1]),
+                "target_email": str(row[2]), "requester_user_id": str(row[3]),
+                "requester_email": str(row[4]), "reason": str(row[5]),
+                "requested_at": row[6].isoformat(), "expires_at": row[7].isoformat(),
+            }
+            for row in rows
+        ],
+    }
+
+
+@app.get("/operator/mfa/provisioning/pending-approvals")
+async def operator_mfa_provisioning_pending_approvals(
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """List privileged first-factor invitations awaiting a second administrator."""
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    rows = list_operator_provisioning_approvals(
+        connection, tenant_id=principal.tenant_id, limit=50,
+    )
+    return {
+        "items": [
+            {
+                "invitation_id": str(row[0]), "target_user_id": str(row[1]),
+                "target_email": str(row[2]), "issuer_user_id": str(row[3]),
+                "issuer_email": str(row[4]), "created_at": row[5].isoformat(),
+                "expires_at": row[6].isoformat(),
+            }
+            for row in rows
+        ],
+    }
+
+
+@app.post("/operator/mfa/provisioning-invitations/{invitation_id}/approve")
+async def operator_mfa_provisioning_invitation_approve(
+    invitation_id: str,
+    request: Request,
+    x_csrf_token: str | None = Header(default=None),
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Require a second distinct administrator, recent MFA and fresh password."""
+    _operator_csrf_guard(request, principal, x_csrf_token)
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+    try:
+        normalized = str(UUID(invitation_id))
+        payload = await request.json()
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid provisioning approval request") from None
+    password = payload.get("password") if isinstance(payload, dict) else None
+    password_row = find_operator_password_hash(connection, user_id=principal.user_id)
+    if (
+        not isinstance(password, str) or not password or len(password) > 1024
+        or password_row is None or password_row[1] != "active"
+        or not verify_operator_password(password_row[0], password)
+    ):
+        raise HTTPException(status_code=401, detail="Password re-authentication failed")
+    with connection.transaction():
+        target = approve_operator_provisioning_invitation(
+            connection, invitation_id=normalized, tenant_id=principal.tenant_id,
+            approver_user_id=principal.user_id,
+        )
+        if target is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Invitation expired, unavailable, or issuer/approver/target are not distinct",
+            )
+        insert_operator_audit_event(
+            connection, tenant_id=principal.tenant_id, actor_user_id=principal.user_id,
+            actor_kind="operator", action="auth.mfa.privileged_provisioning.approved",
+            remote_ip=_operator_client_ip(request), target_type="operator_user",
+            target_id=target,
+            metadata={"invitation_id": normalized, "severity": "high"},
+        )
+        enqueue_operator_security_notification(
+            connection, notification_id=str(uuid4()), tenant_id=principal.tenant_id,
+            recipient_user_id=target,
+            event_type="mfa.privileged_provisioning.approved",
+            dedupe_key=f"privileged-provisioning-approved:{normalized}",
+            payload={"invitation_id": normalized, "action": "complete_first_factor_enrollment"},
+        )
+    return {"status": "approved", "target_user_id": target}
 
 
 @app.post("/operator/mfa/provisioning/claim")
