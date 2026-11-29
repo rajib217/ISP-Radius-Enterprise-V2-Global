@@ -353,6 +353,132 @@ def test_all_migrations_and_accounting_session_lifecycle():
         connection.close()
 
 
+def test_notification_worker_postgres_delivery_and_smtp_recovery():
+    import smtplib
+
+    from psycopg_pool import ConnectionPool
+
+    from isp_radius.persistence.operator_repository import enqueue_operator_security_notification
+    from isp_radius.worker.notification_dispatcher import (
+        NotificationWorkerConfig,
+        OperatorNotificationWorker,
+    )
+
+    root = Path(__file__).parents[1]
+    setup = psycopg.connect(DATABASE_URL)
+    pool = None
+    try:
+        if setup.execute(
+            "SELECT to_regclass('public.operator_security_notification_outbox')"
+        ).fetchone()[0] is None:
+            for migration in sorted((root / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql")):
+                setup.execute(migration.read_text(encoding="utf-8"))
+
+        tenant_id, user_id = str(uuid4()), str(uuid4())
+        setup.execute(
+            """
+            INSERT INTO tenants (id, name, slug, default_currency, timezone)
+            VALUES (%s, 'Notification Worker Tenant', %s, 'BDT', 'Asia/Dhaka')
+            """,
+            (tenant_id, f"notify-{tenant_id[:8]}"),
+        )
+        from isp_radius.aaa.authentication import hash_subscriber_password
+
+        setup.execute(
+            "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+            (user_id, f"notify-{user_id[:8]}@example.test",
+             hash_subscriber_password("notification-integration-password")),
+        )
+        setup.execute(
+            """
+            INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+            VALUES (%s, %s, 'viewer')
+            """,
+            (tenant_id, user_id),
+        )
+        transient_id, permanent_id = str(uuid4()), str(uuid4())
+        with setup.transaction():
+            assert enqueue_operator_security_notification(
+                setup, notification_id=transient_id, tenant_id=tenant_id,
+                recipient_user_id=user_id, event_type="mfa.factor_reset.requested",
+                dedupe_key=f"worker-transient:{transient_id}",
+            )
+            assert enqueue_operator_security_notification(
+                setup, notification_id=permanent_id, tenant_id=tenant_id,
+                recipient_user_id=user_id, event_type="mfa.factor_reset.completed",
+                dedupe_key=f"worker-permanent:{permanent_id}",
+            )
+        setup.commit()
+
+        class RecoveringSender:
+            def __init__(self):
+                self.calls = 0
+
+            def send(self, recipient, event_type):
+                self.calls += 1
+                assert recipient == f"notify-{user_id[:8]}@example.test"
+                assert event_type == "mfa.factor_reset.requested"
+                if self.calls == 1:
+                    raise smtplib.SMTPServerDisconnected("simulated SMTP disconnect")
+
+        class PermanentFailureSender:
+            def send(self, _recipient, _event_type):
+                raise smtplib.SMTPDataError(550, b"mailbox unavailable")
+
+        pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=2, open=True)
+        config = NotificationWorkerConfig(
+            database_url=DATABASE_URL, smtp_host="smtp.integration.test",
+            smtp_from="security@example.test", retry_base_seconds=1,
+            retry_max_seconds=2,
+        )
+        recovering_sender = RecoveringSender()
+        recovery_worker = OperatorNotificationWorker(
+            pool=pool, config=config, sender=recovering_sender,
+        )
+        assert recovery_worker.run_once() >= 1
+        retry_state = setup.execute(
+            "SELECT status, attempts, last_error_code FROM operator_security_notification_outbox WHERE id = %s",
+            (transient_id,),
+        ).fetchone()
+        assert retry_state == ("pending", 1, "smtp_delivery_failed")
+        setup.execute(
+            """
+            UPDATE operator_security_notification_outbox
+               SET next_attempt_at = now() - interval '1 second'
+             WHERE id = %s
+            """,
+            (transient_id,),
+        )
+        setup.commit()
+        assert recovery_worker.run_once() == 1
+        delivered_state = setup.execute(
+            """
+            SELECT status, attempts, delivered_at IS NOT NULL, lease_token IS NULL
+              FROM operator_security_notification_outbox WHERE id = %s
+            """,
+            (transient_id,),
+        ).fetchone()
+        assert delivered_state == ("delivered", 2, True, True)
+        assert recovering_sender.calls == 2
+
+        permanent_worker = OperatorNotificationWorker(
+            pool=pool, config=config, sender=PermanentFailureSender(),
+        )
+        assert permanent_worker.run_once() == 1
+        permanent_state = setup.execute(
+            """
+            SELECT status, attempts, last_error_code, lease_token IS NULL
+              FROM operator_security_notification_outbox WHERE id = %s
+            """,
+            (permanent_id,),
+        ).fetchone()
+        assert permanent_state == ("dead_letter", 1, "smtp_permanent_failure", True)
+    finally:
+        if pool is not None:
+            pool.close()
+        setup.close()
+
+
 def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier

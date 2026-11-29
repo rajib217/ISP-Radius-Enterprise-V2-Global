@@ -21,6 +21,94 @@ def test_notification_retry_backoff_is_bounded():
     assert retry_delay(20, base=5, maximum=60) == 60
 
 
+def test_permanent_smtp_response_is_dead_lettered_without_retry():
+    import smtplib
+
+    class Pool:
+        def __init__(self):
+            self.finished = []
+
+        def connection(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def transaction(self):
+            return nullcontext()
+
+        def cursor(self):
+            return self
+
+        def execute(self, *_args):
+            pass
+
+        def fetchone(self):
+            return ("operator@example.test",)
+
+        def close(self):
+            pass
+
+    class Sender:
+        def send(self, _recipient, _event):
+            raise smtplib.SMTPDataError(550, b"mailbox unavailable")
+
+    worker = OperatorNotificationWorker(pool=Pool(), config=_config(), sender=Sender())
+    finished = []
+    worker._finish = lambda *args, **kwargs: finished.append((args, kwargs)) or True
+    row = ("notification-id", "tenant-id", "user-id", "mfa.factor_reset.completed",
+           {}, 1, "lease-token")
+    worker._deliver_one(row)
+    assert finished[0][0][1] == "dead_letter"
+    assert finished[0][1]["error"] == "smtp_permanent_failure"
+
+
+def test_temporary_smtp_response_is_scheduled_for_retry():
+    import smtplib
+
+    class Pool:
+        def connection(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def transaction(self):
+            return nullcontext()
+
+        def cursor(self):
+            return self
+
+        def execute(self, *_args):
+            pass
+
+        def fetchone(self):
+            return ("operator@example.test",)
+
+        def close(self):
+            pass
+
+    class Sender:
+        def send(self, _recipient, _event):
+            raise smtplib.SMTPDataError(451, b"temporary local problem")
+
+    worker = OperatorNotificationWorker(pool=Pool(), config=_config(), sender=Sender())
+    finished = []
+    worker._finish = lambda *args, **kwargs: finished.append((args, kwargs)) or True
+    row = ("notification-id", "tenant-id", "user-id", "mfa.factor_reset.completed",
+           {}, 1, "lease-token")
+    worker._deliver_one(row)
+    assert finished[0][0][1] == "retry"
+    assert finished[0][1]["delay"] == 5
+    assert finished[0][1]["error"] == "smtp_delivery_failed"
+
+
 def test_notification_worker_marks_delivery_only_after_sender_returns():
     class Pool:
         def __init__(self):

@@ -217,6 +217,33 @@ class OperatorNotificationWorker:
                 outcome=outcome, retry_after_seconds=delay, error_code=error,
             )
 
+    def _record_delivery_failure(self, row, *, reason: str, permanent: bool = False) -> None:
+        notification_id, _tenant_id, _recipient_id, _event, _payload, attempts, _lease = row
+        exhausted = int(attempts) >= self.config.max_attempts
+        if permanent:
+            outcome, error = "dead_letter", "smtp_permanent_failure"
+        elif exhausted:
+            outcome, error = "dead_letter", "delivery_attempts_exhausted"
+        else:
+            outcome, error = "retry", reason
+        if outcome == "retry":
+            self._finish(
+                row, outcome,
+                delay=retry_delay(
+                    int(attempts), base=self.config.retry_base_seconds,
+                    maximum=self.config.retry_max_seconds,
+                ),
+                error=error,
+            )
+        else:
+            self._finish(row, outcome, error=error)
+        self.deliveries.labels(outcome=outcome).inc()
+        self.delivery_errors.labels(reason=reason).inc()
+        logger.warning(
+            "operator_notification_delivery_failed id=%s outcome=%s reason=%s",
+            notification_id, outcome, reason,
+        )
+
     def _deliver_one(self, row) -> None:
         notification_id, tenant_id, recipient_id, event_type, _payload, attempts, _lease = row
         try:
@@ -240,20 +267,21 @@ class OperatorNotificationWorker:
                 self.delivery_errors.labels(reason="recipient_unavailable").inc()
                 return
             self.sender.send(str(recipient[0]), str(event_type))
+        except smtplib.SMTPRecipientsRefused as exc:
+            codes = [int(response[0]) for response in exc.recipients.values()]
+            self._record_delivery_failure(
+                row, reason="smtp_recipient_refused",
+                permanent=bool(codes) and all(500 <= code < 600 for code in codes),
+            )
+            return
+        except smtplib.SMTPResponseException as exc:
+            self._record_delivery_failure(
+                row, reason="smtp_delivery_failed",
+                permanent=500 <= int(exc.smtp_code) < 600,
+            )
+            return
         except (OSError, smtplib.SMTPException, TimeoutError):
-            if int(attempts) >= self.config.max_attempts:
-                self._finish(row, "dead_letter", error="delivery_attempts_exhausted")
-            else:
-                self._finish(
-                    row, "retry",
-                    delay=retry_delay(
-                        int(attempts), base=self.config.retry_base_seconds,
-                        maximum=self.config.retry_max_seconds,
-                    ),
-                    error="smtp_delivery_failed",
-                )
-            self.deliveries.labels(outcome="dead_letter" if int(attempts) >= self.config.max_attempts else "retry").inc()
-            self.delivery_errors.labels(reason="smtp_delivery_failed").inc()
+            self._record_delivery_failure(row, reason="smtp_delivery_failed")
             logger.exception("operator_notification_delivery_failed id=%s", notification_id)
             return
         except Exception:
