@@ -1213,7 +1213,7 @@ async def operator_login_recovery_verify(
     response.set_cookie("operator_csrf", tokens.csrf_token, max_age=43200,
         httponly=False, secure=secure, samesite="lax", path="/")
     return {
-        "operator": {"email": email, "tenant_id": tenant_id, "role": role},
+        "operator": {"email": canonical_email, "tenant_id": tenant_id, "role": current_role},
         "csrf_token": tokens.csrf_token, "expires_at": tokens.expires_at.isoformat(),
     }
 
@@ -1524,6 +1524,12 @@ async def operator_mfa_provisioning_totp_verify(
 
     tokens = issue_session_tokens()
     with connection.transaction():
+        membership = find_operator_tenant_membership(
+            connection, user_id=user_id, tenant_id=tenant_id,
+        )
+        if membership is None or str(membership[1]) in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="Operator membership is no longer eligible")
+        canonical_email, current_role = membership
         activated = activate_operator_totp_factor(
             connection, factor_id=factor_id, user_id=user_id, accepted_step=accepted_step,
         )

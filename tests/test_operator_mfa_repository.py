@@ -405,6 +405,7 @@ def test_provisioning_invitation_redemption_is_expiring_single_use_and_factorles
     assert "consumed_at IS NULL" in cursor.query
     assert "revoked_at IS NULL" in cursor.query
     assert "expires_at > now()" in cursor.query
+    assert "issuer.role IN ('owner', 'admin')" in cursor.query
     assert "operator_totp_factors" in cursor.query
     assert "operator_webauthn_credentials" in cursor.query
 

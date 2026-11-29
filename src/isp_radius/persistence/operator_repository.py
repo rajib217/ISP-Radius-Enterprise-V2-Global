@@ -914,6 +914,13 @@ def consume_operator_provisioning_invitation(
                   AND invitation.expires_at > now()
                   AND invitation.consumed_at IS NULL
                   AND invitation.revoked_at IS NULL
+                  AND EXISTS (
+                    SELECT 1 FROM operator_tenant_memberships AS issuer
+                     WHERE issuer.tenant_id = invitation.tenant_id
+                       AND issuer.user_id = invitation.issuer_user_id
+                       AND issuer.status = 'active'
+                       AND issuer.role IN ('owner', 'admin')
+                  )
                   AND NOT EXISTS (
                     SELECT 1 FROM operator_totp_factors
                      WHERE user_id = invitation.target_user_id AND status = 'active'
