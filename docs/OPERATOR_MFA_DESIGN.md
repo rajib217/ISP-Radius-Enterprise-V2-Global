@@ -116,7 +116,7 @@ First-factor enrollment is administrator-issued, not self-service password-only 
 
 Redemption creates a separate, short-lived enrollment-only bearer context. It is not an operator session and must not satisfy normal operator authentication dependencies. Its only permitted operations are first-factor TOTP enrollment and verification. On successful enrollment, consume the restricted context atomically and issue a normal session stamped with `mfa_verified_at`. No billing, subscriber, monitoring, or tenant-management access is permitted before that transition. Never put raw invitation or restricted-session tokens in logs or database rows.
 
-Migration 0021 adds invitation and restricted-session persistence. First-factor passkey enrollment remains pending. MFA enforcement remains enabled; do not use a production bypass.
+Migrations 0021 and 0025 add invitation, restricted-session and session-bound passkey challenge persistence. MFA enforcement remains enabled; do not use a production bypass.
 
 
 ## Privileged first-factor provisioning and recovery administration (migration 0022)
@@ -130,7 +130,7 @@ A durable security notification outbox records recovery-code redemption, factor-
 
 ## Notification worker deployment (migration 0023)
 
-Apply migrations 0023, 0024 and 0025 after migration 0022. Configure the SMTP settings in the worker's secret environment, then run:
+Apply migrations 0023, 0024 and 0025 after migration 0022. Migration 0025 is required for first-factor passkey enrollment. Configure the SMTP settings in the worker's secret environment, then run:
 
 ```bash
 isp-radius-notification-worker

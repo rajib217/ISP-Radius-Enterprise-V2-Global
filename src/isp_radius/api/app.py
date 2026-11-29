@@ -1754,6 +1754,12 @@ async def operator_mfa_provisioning_passkey_verify(
     secure = _operator_cookie_secure()
     try:
         with connection.transaction():
+            membership = find_operator_tenant_membership(
+                connection, user_id=user_id, tenant_id=tenant_id,
+            )
+            if membership is None:
+                raise HTTPException(status_code=403, detail="Operator membership is no longer eligible")
+            canonical_email, current_role = membership
             if not consume_operator_provisioning_webauthn_challenge(
                 connection, challenge_hash=challenge_hash, session_id=session_id,
                 tenant_id=tenant_id, user_id=user_id, origin=origin, rp_id=rp_id,
@@ -1797,7 +1803,7 @@ async def operator_mfa_provisioning_passkey_verify(
     )
     return {
         "status": "enrolled",
-        "operator": {"email": canonical_email, "tenant_id": tenant_id},
+        "operator": {"email": canonical_email, "tenant_id": tenant_id, "role": current_role},
         "csrf_token": tokens.csrf_token,
         "expires_at": tokens.expires_at.isoformat(),
     }

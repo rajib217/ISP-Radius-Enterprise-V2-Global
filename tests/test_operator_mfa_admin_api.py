@@ -275,6 +275,10 @@ def test_first_factor_passkey_verification_issues_mfa_verified_session(monkeypat
         lambda *_args, **kwargs: "credential-row-id",
     )
     monkeypatch.setattr(
+        "isp_radius.api.app.find_operator_tenant_membership",
+        lambda *_args, **kwargs: ("operator@example.test", "admin"),
+    )
+    monkeypatch.setattr(
         "isp_radius.api.app.complete_operator_provisioning_session",
         lambda *_args, **kwargs: True,
     )
