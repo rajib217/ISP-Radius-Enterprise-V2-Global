@@ -351,3 +351,165 @@ def test_all_migrations_and_accounting_session_lifecycle():
         assert counts[0] == 6
     finally:
         connection.close()
+
+
+def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from isp_radius.persistence.operator_repository import (
+        approve_operator_factor_reset,
+        create_operator_factor_reset_request,
+        consume_operator_recovery_code,
+        replace_operator_recovery_codes,
+    )
+
+    root = Path(__file__).parents[1]
+    setup = psycopg.connect(DATABASE_URL)
+    try:
+        has_reset_table = setup.execute(
+            "SELECT to_regclass('public.operator_mfa_reset_requests')"
+        ).fetchone()[0]
+        if has_reset_table is None:
+            for migration in sorted((root / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql")):
+                setup.execute(migration.read_text(encoding="utf-8"))
+        has_mfa_stamp = setup.execute(
+            """
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'operator_sessions'
+               AND column_name = 'mfa_verified_at'
+            """
+        ).fetchone()
+        if has_mfa_stamp is None:
+            setup.execute(
+                (root / "migrations/0020_operator_session_mfa_verification.sql").read_text(
+                    encoding="utf-8"
+                )
+            )
+
+        tenant_id = str(uuid4())
+        requester_id, approver_id, target_id = (str(uuid4()) for _ in range(3))
+        setup.execute(
+            """
+            INSERT INTO tenants (id, name, slug, default_currency, timezone)
+            VALUES (%s, 'MFA Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+            """,
+            (tenant_id, f"mfa-{tenant_id[:8]}"),
+        )
+        from isp_radius.aaa.authentication import hash_subscriber_password
+
+        for user_id, role in (
+            (requester_id, "owner"), (approver_id, "admin"), (target_id, "viewer"),
+        ):
+            setup.execute(
+                "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+                (
+                    user_id, f"mfa-{user_id[:8]}@example.test",
+                    hash_subscriber_password("integration-password"),
+                ),
+            )
+            setup.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, %s)
+                """,
+                (tenant_id, user_id, role),
+            )
+
+        recovery_batch = str(uuid4())
+        recovery_digest = "a" * 64
+        replace_operator_recovery_codes(
+            setup, user_id=target_id, batch_id=recovery_batch,
+            code_hashes=[recovery_digest] + [f"{value:064x}" for value in range(1, 10)],
+        )
+        setup.commit()
+
+        redemption_barrier = Barrier(2)
+
+        def redeem_once():
+            redemption_barrier.wait()
+            with psycopg.connect(DATABASE_URL) as connection:
+                with connection.transaction():
+                    return consume_operator_recovery_code(
+                        connection, user_id=target_id, code_hash=recovery_digest,
+                    )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            redemption_results = list(executor.map(lambda _: redeem_once(), range(2)))
+        assert redemption_results.count(recovery_batch) == 1
+        assert redemption_results.count(None) == 1
+
+        # Restore a fresh batch and seed every factor/session type so reset
+        # revocation is verified against PostgreSQL, not mocked repositories.
+        reset_batch = str(uuid4())
+        replace_operator_recovery_codes(
+            setup, user_id=target_id, batch_id=reset_batch,
+            code_hashes=[f"{value:064x}" for value in range(20, 30)],
+        )
+        totp_id, credential_id, session_id = str(uuid4()), str(uuid4()), str(uuid4())
+        setup.execute(
+            """
+            INSERT INTO operator_totp_factors (
+                id, user_id, secret_ciphertext, nonce, key_version, status,
+                pending_expires_at, last_accepted_step, activated_at
+            ) VALUES (%s, %s, %s, %s, 'integration-kms-key', 'active', NULL, 10, now())
+            """,
+            (totp_id, target_id, b"c" * 32, b"n" * 12),
+        )
+        setup.execute(
+            """
+            INSERT INTO operator_webauthn_credentials (
+                id, user_id, credential_id, public_key, sign_count, status
+            ) VALUES (%s, %s, %s, %s, 0, 'active')
+            """,
+            (credential_id, target_id, b"mfa-integration-credential", b"public-key"),
+        )
+        setup.execute(
+            """
+            INSERT INTO operator_sessions (
+                id, tenant_id, user_id, token_hash, csrf_token_hash,
+                expires_at, mfa_verified_at
+            ) VALUES (%s, %s, %s, %s, %s, now() + interval '1 hour', now())
+            """,
+            (session_id, tenant_id, target_id, "c" * 64, "d" * 64),
+        )
+        request_id = str(uuid4())
+        assert create_operator_factor_reset_request(
+            setup, request_id=request_id, tenant_id=tenant_id,
+            target_user_id=target_id, requester_user_id=requester_id,
+            reason="Lost registered authenticator during integration test",
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+        setup.commit()
+
+        approval_barrier = Barrier(2)
+
+        def approve_once():
+            approval_barrier.wait()
+            with psycopg.connect(DATABASE_URL) as connection:
+                with connection.transaction():
+                    return approve_operator_factor_reset(
+                        connection, request_id=request_id, tenant_id=tenant_id,
+                        approver_user_id=approver_id,
+                    )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            approval_results = list(executor.map(lambda _: approve_once(), range(2)))
+        assert approval_results.count(target_id) == 1
+        assert approval_results.count(None) == 1
+
+        factor_states = setup.execute(
+            """
+            SELECT
+                (SELECT status FROM operator_totp_factors WHERE id = %s),
+                (SELECT status FROM operator_webauthn_credentials WHERE id = %s),
+                (SELECT revoked_at IS NOT NULL FROM operator_sessions WHERE id = %s),
+                (SELECT count(*) FROM operator_mfa_recovery_codes
+                  WHERE user_id = %s AND consumed_at IS NULL),
+                (SELECT status FROM operator_mfa_reset_requests WHERE id = %s)
+            """,
+            (totp_id, credential_id, session_id, target_id, request_id),
+        ).fetchone()
+        assert factor_states == ("revoked", "revoked", True, 0, "completed")
+    finally:
+        setup.close()

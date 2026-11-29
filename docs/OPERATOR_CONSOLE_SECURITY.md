@@ -1,7 +1,7 @@
 # Operator Console Security Boundary
 
 ## Status
-Initial password-based operator authentication is implemented at `/operator/login`, `/operator/session` and `/operator/logout`. It verifies Argon2id credentials, resolves active tenant memberships, requires tenant selection for multi-tenant users, issues opaque HttpOnly session cookies, validates CSRF and Origin on logout, throttles login failures, and writes audit events. MFA is not yet implemented or enforced; the current login flow must not be treated as production-ready for internet-exposed operator access. The approved MFA design is documented in [Operator MFA Design](OPERATOR_MFA_DESIGN.md). The `/monitoring/*` bearer-token mechanism remains service-to-service only. The read-only monitoring BFF is implemented at `/operator/monitoring/sessions` and `/operator/monitoring/sessions/summary`; it derives tenant scope from the operator session and enforces `sessions:read`. Permission enforcement for future write routes remains pending.
+Operator authentication includes Argon2id password verification, tenant selection, opaque HttpOnly sessions, CSRF/Origin checks, login throttling, append-only audit, WebAuthn, TOTP/KMS, one-time recovery codes and dual-control factor reset. MFA enforcement defaults to enabled. A password-only login with no enrolled factor is denied in production; legacy sessions without an MFA verification timestamp are also rejected. The approved MFA design is documented in [Operator MFA Design](OPERATOR_MFA_DESIGN.md). The `/monitoring/*` bearer-token mechanism remains service-to-service only. The read-only monitoring BFF is implemented at `/operator/monitoring/sessions` and `/operator/monitoring/sessions/summary`; it derives tenant scope from the operator session and enforces `sessions:read`. Permission enforcement for future write routes remains pending.
 
 ## Required request path
 
@@ -57,7 +57,7 @@ Before browser release:
 - Security headers are tested, and HSTS is emitted only for HTTPS requests.
 - Each operator route declares its required permission through a reusable dependency.
 - Browser bundles and source maps are scanned to confirm no service secrets are present.
-- CSRF, 30-minute idle expiry, 12-hour absolute expiry, revocation and login throttling are tested. Security headers are implemented. MFA enrollment, verification, recovery and mandatory enforcement remain release blockers.
+- CSRF, 30-minute idle expiry, 12-hour absolute expiry, revocation and login throttling are tested. Security headers are implemented. Production MFA enforcement is default-on; recovery and reset operations require recent MFA and password re-authentication. PostgreSQL integration tests cover concurrent recovery redemption and reset approval.
 - UI includes loading, empty, stale-data, API-error and permission-denied states.
 - A security review and deployment runbook are completed.
 
@@ -65,9 +65,10 @@ Before browser release:
 
 - `OPERATOR_ALLOWED_ORIGINS`: comma-separated exact browser origins. Required for login/logout; missing configuration fails closed.
 - `OPERATOR_COOKIE_SECURE`: defaults to `true`. Setting it to `false` is permitted only when `APP_ENV` is `development` or `test`.
+- `OPERATOR_MFA_ENFORCED`: defaults to `true`; `false` is permitted only in development/test. Production fails closed if disabled.
 - Session lifetime: 12-hour absolute expiry and 30-minute idle timeout.
 - Login throttling: five failures per email/IP pair or IP in a 15-minute window trigger a 15-minute lock.
-- Apply migrations through `0014_operator_login_throttling.sql` before enabling the current password-based operator login. A later migration is required for MFA factor, challenge and recovery-code storage before MFA can be enabled.
+- Apply all migrations through `0020_operator_session_mfa_verification.sql` before enabling operator access. The first production factor must be provisioned through a controlled administrator-assisted workflow; do not enable a password-only bootstrap.
 
 ## Explicit non-goals for the first release
 No browser-stored service bearer token, no tenant selection by arbitrary request parameter, no write operations, no claim that a stale session is offline, and no automatic cleanup or billing based on monitoring state.

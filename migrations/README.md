@@ -89,3 +89,8 @@ codes revoke the pending factor so enrollment cannot be brute-forced indefinitel
 ## 0019: Recovery and administrative factor reset
 
 Recovery generation requires password re-authentication, replaces the previous batch, and displays ten 144-bit codes once. Only SHA-256 digests are stored. Login offers a five-minute tenant-bound recovery challenge; each code is consumed atomically once. Successful recovery revokes all prior sessions and pending challenges before issuing a new session. Factor reset requires a reason and a second distinct active owner/admin in the same tenant. Approval and revocation of TOTP, passkeys, recovery codes, challenges and sessions run in one transaction. The affected operator must enroll a new factor after reset. Production MFA enforcement remains disabled pending PostgreSQL concurrency and operational recovery testing.
+
+
+## 0020: MFA verification stamps on operator sessions
+
+Adds `operator_sessions.mfa_verified_at`, set only when a WebAuthn assertion, TOTP code or one-time recovery code has been successfully verified. Production API dependencies reject legacy/password-only sessions when `OPERATOR_MFA_ENFORCED=true`. Sensitive recovery-code rotation and administrative factor-reset operations require a session with MFA verification in the preceding ten minutes. The field is written by the application only after a successful MFA ceremony.
