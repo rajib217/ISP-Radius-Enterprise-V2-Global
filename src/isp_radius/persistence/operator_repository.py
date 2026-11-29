@@ -1141,6 +1141,7 @@ def enqueue_operator_security_notification(
         "mfa.factor_reset.completed",
         "mfa.privileged_provisioning.pending_approval",
         "mfa.privileged_provisioning.approved",
+        "mfa.provisioning_invitation.revoked",
     }
     if event_type not in allowed_events or not dedupe_key or len(dedupe_key) > 160:
         return False

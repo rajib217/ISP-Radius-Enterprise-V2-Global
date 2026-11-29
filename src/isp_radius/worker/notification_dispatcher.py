@@ -40,6 +40,10 @@ _EVENT_TEXT = {
         "A privileged MFA enrollment invitation was approved by a second administrator.",
         "Complete enrollment using the secure invitation flow provided by your administrator.",
     ),
+    "mfa.provisioning_invitation.revoked": (
+        "An administrator revoked an MFA enrollment invitation for your operator account.",
+        "If you still need to enroll an authenticator, contact your system administrator.",
+    ),
 }
 
 

@@ -50,6 +50,10 @@ def _setup(monkeypatch, role="admin", password_ok=True, recent_mfa=True):
         "isp_radius.api.app.insert_operator_audit_event",
         lambda *_a, **_k: "audit-id",
     )
+    monkeypatch.setattr(
+        "isp_radius.api.app.enqueue_operator_security_notification",
+        lambda *_a, **_k: True,
+    )
     return client, tenant_id
 
 

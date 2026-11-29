@@ -1584,6 +1584,13 @@ async def operator_mfa_provisioning_invitation_revoke(
             target_id=target,
             metadata={"invitation_id": normalized, "severity": "high"},
         )
+        enqueue_operator_security_notification(
+            connection, notification_id=str(uuid4()), tenant_id=principal.tenant_id,
+            recipient_user_id=target,
+            event_type="mfa.provisioning_invitation.revoked",
+            dedupe_key=f"provisioning-invitation-revoked:{normalized}",
+            payload={"invitation_id": normalized},
+        )
     return {"status": "revoked", "target_user_id": target}
 
 

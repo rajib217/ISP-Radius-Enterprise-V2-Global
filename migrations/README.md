@@ -106,3 +106,4 @@ Adds administrator-issued, tenant-bound, one-time MFA enrollment invitations and
 Adds explicit second-person approval metadata for first-factor provisioning of Owner/Admin accounts. Non-privileged staff invitations do not require a second approval. Privileged invitations cannot be claimed until a distinct active Owner/Admin approves them; issuer, approver and target must all be different. Adds a tenant-scoped durable security-notification outbox for recovery-code redemption, factor-reset lifecycle and privileged provisioning alerts. The outbox contains event metadata only, never recovery codes, factor secrets or bearer tokens. Delivery requires a separately deployed worker/provider and is not implied by enqueue success.
 
 - `0023_operator_notification_delivery_leases.sql`: lease-based notification delivery, retry and dead-letter support.
+- `0024_operator_invitation_revocation_alert.sql`: allows a non-secret alert when an enrollment invitation is revoked.
