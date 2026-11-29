@@ -1438,7 +1438,7 @@ async def operator_mfa_provisioning_totp_enroll(
 ) -> dict[str, object]:
     """Start TOTP enrollment using only the restricted first-factor context."""
     _operator_origin_guard(request)
-    session_id, invitation_id, tenant_id, user_id, email, role = context
+    _, invitation_id, tenant_id, user_id, email, _ = context
     factor_id = str(uuid4())
     secret = generate_totp_secret()
     try:
@@ -1483,7 +1483,7 @@ async def operator_mfa_provisioning_totp_verify(
     """Activate the first factor and atomically exchange restricted access for a normal session."""
     _operator_origin_guard(request)
     secure = _operator_cookie_secure()
-    session_id, invitation_id, tenant_id, user_id, email, role = context
+    session_id, invitation_id, tenant_id, user_id, email, _ = context
     try:
         payload = await request.json()
         factor_id = str(UUID(payload.get("factor_id")))
