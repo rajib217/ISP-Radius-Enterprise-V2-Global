@@ -1,7 +1,7 @@
-import pytest
 from contextlib import nullcontext
 from uuid import uuid4
 
+import pytest
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 

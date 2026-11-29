@@ -450,11 +450,11 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
         setup.execute(
             """
             INSERT INTO operator_totp_factors (
-                id, user_id, secret_ciphertext, nonce, key_version, status,
-                pending_expires_at, last_accepted_step, activated_at
-            ) VALUES (%s, %s, %s, %s, 'integration-kms-key', 'active', NULL, 10, now())
+                id, user_id, secret_ciphertext, nonce, key_version, wrapped_data_key,
+                status, pending_expires_at, last_accepted_step, activated_at
+            ) VALUES (%s, %s, %s, %s, 'integration-kms-key', %s, 'active', NULL, 10, now())
             """,
-            (totp_id, target_id, b"c" * 32, b"n" * 12),
+            (totp_id, target_id, b"c" * 32, b"n" * 12, b"wrapped-integration-key"),
         )
         setup.execute(
             """
