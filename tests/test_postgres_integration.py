@@ -358,7 +358,11 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
 
     from psycopg_pool import ConnectionPool
 
-    from isp_radius.persistence.operator_repository import enqueue_operator_security_notification
+    from isp_radius.persistence.operator_repository import (
+        enqueue_operator_security_notification,
+        finish_operator_security_notification,
+        lease_operator_security_notifications,
+    )
     from isp_radius.worker.notification_dispatcher import (
         NotificationWorkerConfig,
         OperatorNotificationWorker,
@@ -477,6 +481,59 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
             (permanent_id,),
         ).fetchone()
         assert permanent_state == ("dead_letter", 1, "smtp_permanent_failure", True)
+
+        # A crashed worker's expired lease is reclaimed with a fresh fencing token.
+        reclaim_id = str(uuid4())
+        with setup.transaction():
+            assert enqueue_operator_security_notification(
+                setup, notification_id=reclaim_id, tenant_id=tenant_id,
+                recipient_user_id=user_id, event_type="mfa.factor_reset.requested",
+                dedupe_key=f"worker-reclaim:{reclaim_id}",
+            )
+        first_lease = lease_operator_security_notifications(
+            setup, limit=1, lease_seconds=5, max_attempts=8,
+        )
+        assert len(first_lease) == 1
+        first_row = first_lease[0]
+        assert str(first_row[0]) == reclaim_id
+        assert int(first_row[5]) == 1
+        setup.execute(
+            """
+            UPDATE operator_security_notification_outbox
+               SET lease_expires_at = now() - interval '1 second'
+             WHERE id = %s
+            """,
+            (reclaim_id,),
+        )
+        setup.commit()
+
+        second_lease = lease_operator_security_notifications(
+            setup, limit=1, lease_seconds=5, max_attempts=8,
+        )
+        assert len(second_lease) == 1
+        second_row = second_lease[0]
+        assert str(second_row[0]) == reclaim_id
+        assert int(second_row[5]) == 2
+        assert str(first_row[6]) != str(second_row[6])
+
+        # The old worker cannot ACK after its lease has been reclaimed.
+        assert not finish_operator_security_notification(
+            setup, notification_id=reclaim_id, lease_token=str(first_row[6]),
+            outcome="delivered",
+        )
+        assert finish_operator_security_notification(
+            setup, notification_id=reclaim_id, lease_token=str(second_row[6]),
+            outcome="delivered",
+        )
+        reclaimed_state = setup.execute(
+            """
+            SELECT status, attempts, delivered_at IS NOT NULL,
+                   lease_token IS NULL, lease_expires_at IS NULL
+              FROM operator_security_notification_outbox WHERE id = %s
+            """,
+            (reclaim_id,),
+        ).fetchone()
+        assert reclaimed_state == ("delivered", 2, True, True, True)
     finally:
         if pool is not None:
             pool.close()
