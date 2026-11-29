@@ -370,14 +370,14 @@ def test_provisioning_invitation_issuance_requires_distinct_admin_and_factorless
         token_hash="a" * 64, expires_at="expires",
     )
     assert "issuer.role IN ('owner', 'admin')" in cursor.query
-    assert "target.role NOT IN ('owner', 'admin')" in cursor.query
+    assert "privileged_target.role IN ('owner', 'admin')" in cursor.query
     assert "status = 'active'" in cursor.query
     assert "operator_totp_factors" in cursor.query
     assert "operator_webauthn_credentials" in cursor.query
     assert cursor.params == (
         "invite-id", "tenant-id", "target-id", "issuer-id", "a" * 64,
-        "expires", "tenant-id", "issuer-id", "tenant-id", "target-id",
-        "target-id", "target-id",
+        "expires", "tenant-id", "target-id", "tenant-id", "issuer-id",
+        "tenant-id", "target-id", "target-id", "target-id",
     )
 
 
