@@ -396,17 +396,12 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
             """,
             (tenant_id, user_id),
         )
-        transient_id, permanent_id = str(uuid4()), str(uuid4())
+        transient_id = str(uuid4())
         with setup.transaction():
             assert enqueue_operator_security_notification(
                 setup, notification_id=transient_id, tenant_id=tenant_id,
                 recipient_user_id=user_id, event_type="mfa.factor_reset.requested",
                 dedupe_key=f"worker-transient:{transient_id}",
-            )
-            assert enqueue_operator_security_notification(
-                setup, notification_id=permanent_id, tenant_id=tenant_id,
-                recipient_user_id=user_id, event_type="mfa.factor_reset.completed",
-                dedupe_key=f"worker-permanent:{permanent_id}",
             )
         setup.commit()
 
@@ -460,6 +455,15 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
         ).fetchone()
         assert delivered_state == ("delivered", 2, True, True)
         assert recovering_sender.calls == 2
+
+        permanent_id = str(uuid4())
+        with setup.transaction():
+            assert enqueue_operator_security_notification(
+                setup, notification_id=permanent_id, tenant_id=tenant_id,
+                recipient_user_id=user_id, event_type="mfa.factor_reset.completed",
+                dedupe_key=f"worker-permanent:{permanent_id}",
+            )
+        setup.commit()
 
         permanent_worker = OperatorNotificationWorker(
             pool=pool, config=config, sender=PermanentFailureSender(),
