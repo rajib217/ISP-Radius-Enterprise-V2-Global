@@ -93,7 +93,7 @@ def test_notification_worker_exports_queue_and_database_metrics():
             pass
 
         def fetchone(self):
-            return (3, 2, 1)
+            return (3, 2, 1, 420.5, 90.0, 300.0, 35.0)
 
         def close(self):
             pass
@@ -106,6 +106,10 @@ def test_notification_worker_exports_queue_and_database_metrics():
     assert 'isp_radius_notification_queue_depth{state="pending"} 3.0' in output
     assert 'isp_radius_notification_queue_depth{state="processing"} 2.0' in output
     assert 'isp_radius_notification_queue_depth{state="dead_letter"} 1.0' in output
+    assert "isp_radius_notification_oldest_pending_age_seconds 420.5" in output
+    assert 'isp_radius_notification_pending_age_seconds{quantile="0.50"} 90.0' in output
+    assert 'isp_radius_notification_pending_age_seconds{quantile="0.95"} 300.0' in output
+    assert "isp_radius_notification_oldest_processing_age_seconds 35.0" in output
 
 
 def test_notification_worker_metrics_mark_database_unhealthy():

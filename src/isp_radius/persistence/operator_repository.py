@@ -1376,17 +1376,55 @@ def record_operator_provisioning_webauthn_failure(
         cursor.close()
 
 
-def get_operator_notification_queue_counts(connection: Any) -> tuple[int, int, int]:
-    """Return pending, processing and dead-letter queue depths for worker monitoring."""
+def get_operator_notification_queue_metrics(
+    connection: Any,
+) -> tuple[int, int, int, float, float, float, float]:
+    """Return queue depths and pending/processing age statistics in seconds."""
     cursor = _cursor(connection)
     try:
         cursor.execute(
-            """SELECT count(*) FILTER (WHERE status = 'pending'),
-                      count(*) FILTER (WHERE status = 'processing'),
-                      count(*) FILTER (WHERE status = 'dead_letter')
+            """SELECT
+                   count(*) FILTER (WHERE status = 'pending'),
+                   count(*) FILTER (WHERE status = 'processing'),
+                   count(*) FILTER (WHERE status = 'dead_letter'),
+                   coalesce(
+                       extract(epoch FROM now() - min(created_at))
+                           FILTER (WHERE status = 'pending'),
+                       0
+                   ),
+                   coalesce(
+                       percentile_cont(0.50) WITHIN GROUP (
+                           ORDER BY extract(epoch FROM now() - created_at)
+                       ) FILTER (WHERE status = 'pending'),
+                       0
+                   ),
+                   coalesce(
+                       percentile_cont(0.95) WITHIN GROUP (
+                           ORDER BY extract(epoch FROM now() - created_at)
+                       ) FILTER (WHERE status = 'pending'),
+                       0
+                   ),
+                   coalesce(
+                       extract(epoch FROM now() - min(created_at))
+                           FILTER (WHERE status = 'processing'),
+                       0
+                   )
                  FROM operator_security_notification_outbox"""
         )
         row = cursor.fetchone()
-        return tuple(int(value or 0) for value in row)
+        return (
+            int(row[0] or 0),
+            int(row[1] or 0),
+            int(row[2] or 0),
+            float(row[3] or 0),
+            float(row[4] or 0),
+            float(row[5] or 0),
+            float(row[6] or 0),
+        )
     finally:
         cursor.close()
+
+
+def get_operator_notification_queue_counts(connection: Any) -> tuple[int, int, int]:
+    """Return pending, processing and dead-letter queue depths."""
+    return get_operator_notification_queue_metrics(connection)[:3]

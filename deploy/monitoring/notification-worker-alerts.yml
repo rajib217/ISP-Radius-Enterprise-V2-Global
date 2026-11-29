@@ -42,6 +42,36 @@ groups:
           summary: Security notification queue backlog is high
           description: More than 100 notifications have remained pending for at least five minutes. Check SMTP delivery and worker throughput.
 
+      - alert: RadiusNotificationOldestPendingTooOld
+        expr: isp_radius_notification_oldest_pending_age_seconds > 300
+        for: 2m
+        labels:
+          severity: warning
+          component: notification-worker
+        annotations:
+          summary: Oldest security notification is waiting too long
+          description: The oldest pending notification is more than five minutes old. Check SMTP delivery, worker throughput and retry scheduling.
+
+      - alert: RadiusNotificationPendingP95TooHigh
+        expr: isp_radius_notification_pending_age_seconds{quantile="0.95"} > 180
+        for: 5m
+        labels:
+          severity: warning
+          component: notification-worker
+        annotations:
+          summary: 95th-percentile notification queue age is high
+          description: At least five percent of pending notifications are older than three minutes. Check delivery throughput and SMTP provider health.
+
+      - alert: RadiusNotificationProcessingStuck
+        expr: isp_radius_notification_oldest_processing_age_seconds > 180
+        for: 2m
+        labels:
+          severity: critical
+          component: notification-worker
+        annotations:
+          summary: Notification has remained in processing too long
+          description: The oldest processing notification is over three minutes old. Check worker termination, lease expiry and database state.
+
       - alert: RadiusNotificationDeadLetters
         expr: isp_radius_notification_queue_depth{state="dead_letter"} > 0
         for: 1m

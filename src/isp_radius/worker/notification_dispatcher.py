@@ -15,7 +15,7 @@ from psycopg_pool import ConnectionPool
 
 from isp_radius.persistence.operator_repository import (
     finish_operator_security_notification,
-    get_operator_notification_queue_counts,
+    get_operator_notification_queue_metrics,
     lease_operator_security_notifications,
 )
 
@@ -170,6 +170,21 @@ class OperatorNotificationWorker:
             "isp_radius_notification_queue_depth", "Notification queue depth by state.",
             labelnames=("state",), registry=self.registry,
         )
+        self.oldest_pending_age = Gauge(
+            "isp_radius_notification_oldest_pending_age_seconds",
+            "Age in seconds of the oldest pending security notification.",
+            registry=self.registry,
+        )
+        self.pending_age_quantile = Gauge(
+            "isp_radius_notification_pending_age_seconds",
+            "Pending notification age quantiles in seconds.",
+            labelnames=("quantile",), registry=self.registry,
+        )
+        self.oldest_processing_age = Gauge(
+            "isp_radius_notification_oldest_processing_age_seconds",
+            "Age in seconds of the oldest notification currently being processed.",
+            registry=self.registry,
+        )
         self.worker_up = Gauge(
             "isp_radius_notification_worker_up", "Worker process is running.", registry=self.registry,
         )
@@ -266,12 +281,19 @@ class OperatorNotificationWorker:
     def refresh_metrics(self) -> None:
         try:
             with self.pool.connection() as connection:
-                pending, processing, dead_letter = get_operator_notification_queue_counts(connection)
+                (
+                    pending, processing, dead_letter, oldest_pending_age,
+                    pending_age_p50, pending_age_p95, oldest_processing_age,
+                ) = get_operator_notification_queue_metrics(connection)
             self.database_up.set(1)
             for state, value in (
                 ("pending", pending), ("processing", processing), ("dead_letter", dead_letter),
             ):
                 self.queue_depth.labels(state=state).set(value)
+            self.oldest_pending_age.set(oldest_pending_age)
+            self.pending_age_quantile.labels(quantile="0.50").set(pending_age_p50)
+            self.pending_age_quantile.labels(quantile="0.95").set(pending_age_p95)
+            self.oldest_processing_age.set(oldest_processing_age)
         except Exception:
             self.database_up.set(0)
             self.delivery_errors.labels(reason="metrics_database_query_failed").inc()

@@ -14,7 +14,7 @@ Alerts cover scrape/worker/database availability, pending backlog, dead-letter i
 
 ### Important limitations
 
-- Queue depth is sampled on each worker cycle. There is currently no oldest-pending-age metric, so alerting uses sustained queue depth and last-success time instead.
+- Queue depth and queue age are sampled on each worker cycle. Age metrics use the outbox row's `created_at` timestamp, so they measure end-to-end time since enqueue, including any scheduled retry delay. P50/P95 are calculated over pending rows in PostgreSQL. The oldest-processing metric helps identify stuck leases.
 - The last-success metric is process-local and resets when the worker restarts. The no-recent-success alert intentionally treats a zero timestamp plus pending work as unhealthy.
 - Metrics are aggregate and intentionally avoid tenant IDs, recipient addresses, notification IDs and event payloads.
 - A working dashboard does not prove SMTP delivery. Configure provider credentials and verify delivery with a controlled test notification before production use.
