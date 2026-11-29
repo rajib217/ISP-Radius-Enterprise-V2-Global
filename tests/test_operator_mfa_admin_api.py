@@ -1,4 +1,7 @@
+import base64
+import json
 from contextlib import nullcontext
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -6,6 +9,7 @@ from fastapi.testclient import TestClient
 from isp_radius.api.app import (
     _database_connection,
     _operator_principal_dependency,
+    _operator_provisioning_context_dependency,
     app,
 )
 from isp_radius.security.operator_auth import OperatorPrincipal, hash_token
@@ -184,3 +188,142 @@ def test_recovery_code_status_api_returns_only_remaining_count(monkeypatch):
         app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json() == {"remaining": 4}
+
+
+
+def _setup_restricted_provisioning(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_COOKIE_SECURE", "false")
+    monkeypatch.setenv("OPERATOR_ALLOWED_ORIGINS", "http://testserver")
+    session_id, invitation_id, tenant_id, user_id = (
+        str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
+    )
+    context = (
+        session_id, invitation_id, tenant_id, user_id, "operator@example.test", "admin",
+    )
+    connection = FakeConnection()
+
+    def override_connection():
+        yield connection
+
+    app.dependency_overrides[_database_connection] = override_connection
+    app.dependency_overrides[_operator_provisioning_context_dependency] = lambda: context
+    return TestClient(app), context
+
+
+def test_first_factor_passkey_options_are_bound_to_restricted_session(monkeypatch):
+    client, context = _setup_restricted_provisioning(monkeypatch)
+    raw_challenge = b"first-factor-passkey-challenge-32"
+    challenge_b64 = base64.urlsafe_b64encode(raw_challenge).decode().rstrip("=")
+    observed = {}
+    monkeypatch.setattr("isp_radius.api.app._operator_webauthn_config",
+                        lambda _request: ("https://console.example.test", "example.test"))
+    monkeypatch.setattr("isp_radius.api.app.generate_webauthn_challenge",
+                        lambda: raw_challenge)
+    monkeypatch.setattr(
+        "isp_radius.api.app.generate_registration_options_json",
+        lambda **_kwargs: json.dumps({"challenge": challenge_b64}),
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.list_active_operator_webauthn_credential_ids",
+        lambda *_args, **_kwargs: (),
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.create_operator_provisioning_webauthn_challenge",
+        lambda _connection, **kwargs: observed.update(kwargs),
+    )
+    try:
+        response = client.post(
+            "/operator/mfa/provisioning/passkey/options",
+            headers={"Origin": "http://testserver"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert response.json()["restricted"] is True
+    assert response.json()["allowed_methods"] == ["webauthn", "totp"]
+    assert observed["session_id"] == context[0]
+    assert observed["tenant_id"] == context[2]
+    assert observed["user_id"] == context[3]
+    assert observed["origin"] == "https://console.example.test"
+
+
+def test_first_factor_passkey_verification_issues_mfa_verified_session(monkeypatch):
+    client, context = _setup_restricted_provisioning(monkeypatch)
+    raw_challenge = b"first-factor-passkey-challenge-32"
+    challenge_b64 = base64.urlsafe_b64encode(raw_challenge).decode().rstrip("=")
+    observed = {}
+    monkeypatch.setattr("isp_radius.api.app._operator_webauthn_config",
+                        lambda _request: ("https://console.example.test", "example.test"))
+    monkeypatch.setattr(
+        "isp_radius.api.app.find_pending_operator_provisioning_webauthn_challenge",
+        lambda *_args, **kwargs: ("challenge-id",),
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.verify_webauthn_registration",
+        lambda **_kwargs: SimpleNamespace(
+            credential_id=b"credential-id", credential_public_key=b"public-key",
+            sign_count=0, device_type="single_device", backed_up=False,
+        ),
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.consume_operator_provisioning_webauthn_challenge",
+        lambda *_args, **kwargs: True,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.create_operator_webauthn_credential",
+        lambda *_args, **kwargs: "credential-row-id",
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.complete_operator_provisioning_session",
+        lambda *_args, **kwargs: True,
+    )
+    monkeypatch.setattr("isp_radius.api.app.revoke_operator_mfa_challenges", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "isp_radius.api.app.create_operator_session",
+        lambda _connection, **kwargs: observed.update(kwargs) or "normal-session-id",
+    )
+    try:
+        response = client.post(
+            "/operator/mfa/provisioning/passkey/verify",
+            headers={"Origin": "http://testserver"},
+            json={
+                "challenge": challenge_b64,
+                "credential": {
+                    "id": "credential-id",
+                    "response": {"transports": ["internal"]},
+                },
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert response.json()["status"] == "enrolled"
+    assert observed["user_id"] == context[3]
+    assert observed["tenant_id"] == context[2]
+    assert observed["mfa_verified_at"] is not None
+    assert "operator_session" in response.cookies
+
+
+def test_first_factor_passkey_verification_rejects_invalid_transports(monkeypatch):
+    client, _context = _setup_restricted_provisioning(monkeypatch)
+    raw_challenge = b"first-factor-passkey-challenge-32"
+    challenge_b64 = base64.urlsafe_b64encode(raw_challenge).decode().rstrip("=")
+    monkeypatch.setattr("isp_radius.api.app._operator_webauthn_config",
+                        lambda _request: ("https://console.example.test", "example.test"))
+    monkeypatch.setattr(
+        "isp_radius.api.app.find_pending_operator_provisioning_webauthn_challenge",
+        lambda *_args, **kwargs: ("challenge-id",),
+    )
+    try:
+        response = client.post(
+            "/operator/mfa/provisioning/passkey/verify",
+            headers={"Origin": "http://testserver"},
+            json={
+                "challenge": challenge_b64,
+                "credential": {"response": {"transports": ["invalid"]}},
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 400
