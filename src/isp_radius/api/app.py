@@ -57,8 +57,8 @@ from isp_radius.persistence.operator_repository import (
     record_operator_mfa_challenge_failure,
     record_operator_totp_enrollment_failure,
     replace_operator_recovery_codes,
-    resolve_operator_session,
     resolve_operator_provisioning_session,
+    resolve_operator_session,
     revoke_operator_mfa_challenges,
     revoke_operator_session,
     revoke_operator_sessions_for_user,
@@ -79,10 +79,6 @@ from isp_radius.security.operator_auth import (
     permissions_for_role,
     verify_operator_password,
 )
-from isp_radius.security.operator_provisioning import (
-    generate_provisioning_token,
-    hash_provisioning_token,
-)
 from isp_radius.security.operator_mfa import (
     EncryptedTOTPSecret,
     decrypt_totp_secret,
@@ -92,6 +88,11 @@ from isp_radius.security.operator_mfa import (
     hash_recovery_code,
     totp_provisioning_uri,
     verify_totp,
+)
+
+from isp_radius.security.operator_provisioning import (
+    generate_provisioning_token,
+    hash_provisioning_token,
 )
 from isp_radius.security.webauthn import (
     WebAuthnVerificationError,
@@ -1213,7 +1214,7 @@ async def operator_login_recovery_verify(
     response.set_cookie("operator_csrf", tokens.csrf_token, max_age=43200,
         httponly=False, secure=secure, samesite="lax", path="/")
     return {
-        "operator": {"email": canonical_email, "tenant_id": tenant_id, "role": current_role},
+        "operator": {"email": email, "tenant_id": tenant_id, "role": role},
         "csrf_token": tokens.csrf_token, "expires_at": tokens.expires_at.isoformat(),
     }
 
@@ -1392,7 +1393,7 @@ async def operator_mfa_provisioning_claim(
         payload = await request.json()
         invitation_token = payload.get("invitation_token")
         if not isinstance(invitation_token, str):
-            raise ValueError("missing invitation token")
+            raise TypeError("missing invitation token")
         invitation_hash = hash_provisioning_token(invitation_token)
     except (ValueError, TypeError, AttributeError, UnicodeEncodeError):
         raise HTTPException(status_code=400, detail="Invalid or expired provisioning invitation") from None
@@ -1483,7 +1484,7 @@ async def operator_mfa_provisioning_totp_verify(
     """Activate the first factor and atomically exchange restricted access for a normal session."""
     _operator_origin_guard(request)
     secure = _operator_cookie_secure()
-    session_id, invitation_id, tenant_id, user_id, email, _ = context
+    session_id, invitation_id, tenant_id, user_id, _email, _ = context
     try:
         payload = await request.json()
         factor_id = str(UUID(payload.get("factor_id")))
@@ -1562,7 +1563,7 @@ async def operator_mfa_provisioning_totp_verify(
     )
     return {
         "status": "enrolled",
-        "operator": {"email": email, "tenant_id": tenant_id, "role": role},
+        "operator": {"email": canonical_email, "tenant_id": tenant_id, "role": current_role},
         "csrf_token": tokens.csrf_token,
         "expires_at": tokens.expires_at.isoformat(),
     }
