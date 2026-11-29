@@ -410,7 +410,8 @@ def test_smtp_transport_failures_retry_but_authentication_rejection_dead_letters
         )
         finished = []
         worker._finish = (
-            lambda *args, **kwargs: finished.append((args, kwargs)) or True
+            lambda *args, _finished=finished, **kwargs:
+                _finished.append((args, kwargs)) or True
         )
         row = (
             "notification-id",
