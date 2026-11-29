@@ -106,7 +106,7 @@ The TOTP fallback now has password-reauthenticated enrollment, encrypted pending
 - A password-only login with no active passkey, TOTP factor or recovery codes receives an enrollment-required response and no session cookie. A public password-only bootstrap endpoint is intentionally not exposed.
 - Every session created after successful WebAuthn, TOTP or recovery verification stores `mfa_verified_at`. When enforcement is active, sessions created before this control are rejected.
 - Recovery-code rotation and administrative factor-reset request/approval require a factor verification in the previous ten minutes and fresh password re-authentication. Recovery-code generation also requires explicit acknowledgement that the one-time plaintext batch will be stored securely.
-- The first factor for a new production operator must be provisioned through a controlled administrator-assisted process. The automated first-factor provisioning workflow is not implemented yet, so production console rollout remains blocked until that process is separately defined and tested. A self-service no-factor bootstrap endpoint is intentionally not exposed.
+- The first factor for a new production operator is provisioned through the controlled administrator-assisted invitation workflow. It supports TOTP enrollment; first-factor passkey enrollment remains pending. A self-service no-factor bootstrap endpoint is intentionally not exposed.
 - Database concurrency tests race two redemption attempts for the same code and two approvals for the same reset request. Exactly one transaction may win each operation.
 
 
@@ -116,7 +116,7 @@ First-factor enrollment is administrator-issued, not self-service password-only 
 
 Redemption creates a separate, short-lived enrollment-only bearer context. It is not an operator session and must not satisfy normal operator authentication dependencies. Its only permitted operations are first-factor TOTP enrollment and verification. On successful enrollment, consume the restricted context atomically and issue a normal session stamped with `mfa_verified_at`. No billing, subscriber, monitoring, or tenant-management access is permitted before that transition. Never put raw invitation or restricted-session tokens in logs or database rows.
 
-Migration 0021 adds invitation and restricted-session persistence. First-factor passkey enrollment and external notification delivery remain pending. MFA enforcement remains enabled; do not use a production bypass.
+Migration 0021 adds invitation and restricted-session persistence. First-factor passkey enrollment remains pending. MFA enforcement remains enabled; do not use a production bypass.
 
 
 ## Privileged first-factor provisioning and recovery administration (migration 0022)
@@ -125,4 +125,15 @@ Owner/Admin first-factor provisioning now requires three distinct identities: th
 
 Administrator recovery operations expose tenant-scoped pending factor-reset requests and privileged provisioning approvals. The affected user's recovery-code status endpoint returns only a remaining-code count; it never exposes code digests or plaintext. A factor reset remains a destructive action: approval revokes TOTP, passkeys, recovery codes, challenges and all active sessions in one transaction.
 
-A durable security notification outbox records recovery-code redemption, factor-reset requests/completion and privileged provisioning approval. The outbox stores event metadata only and is not itself a delivery mechanism. A separate worker/provider must deliver notifications with retries, bounded attempts, idempotency and operational monitoring before production can claim email delivery. No email/SMS/voice OTP or reset links are introduced.
+A durable security notification outbox records recovery-code redemption, factor-reset requests/completion and privileged provisioning approval. Migration 0023 adds lease tokens, bounded retries and dead-letter handling. `isp-radius-notification-worker` delivers fixed, non-secret security alert templates through SMTP using STARTTLS by default or configured SMTP-over-SSL. Configure `DATABASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, and optionally both `SMTP_USERNAME` and `SMTP_PASSWORD`; `SMTP_USE_SSL=true` selects implicit TLS. Worker tuning uses `OPERATOR_NOTIFICATION_BATCH_SIZE`, `OPERATOR_NOTIFICATION_POLL_INTERVAL`, `OPERATOR_NOTIFICATION_LEASE_SECONDS`, `OPERATOR_NOTIFICATION_MAX_ATTEMPTS`, `OPERATOR_NOTIFICATION_RETRY_BASE_SECONDS` and `OPERATOR_NOTIFICATION_RETRY_MAX_SECONDS`. Run the worker as a separate supervised process and monitor its logs and queue/dead-letter counts. Delivery is at-least-once: a process crash after SMTP acceptance but before the database acknowledgement can cause a duplicate alert. No email/SMS/voice OTP, recovery codes, invitation tokens or reset links are sent.
+
+
+## Notification worker deployment (migration 0023)
+
+Apply migration 0023 after migration 0022. Configure the SMTP settings in the worker's secret environment, then run:
+
+```bash
+isp-radius-notification-worker
+```
+
+The worker claims rows using PostgreSQL `FOR UPDATE SKIP LOCKED`, commits the lease before network I/O, and acknowledges only with the matching lease token. Expired leases can be reclaimed. Attempts use bounded exponential backoff; exhausted or invalid-recipient messages move to `dead_letter`. SMTP delivery is at-least-once, not exactly-once. Use a process supervisor, TLS, a restricted SMTP account, and alert on growing pending/dead-letter queues. Do not add secrets or authentication material to notification payloads.
