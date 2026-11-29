@@ -213,7 +213,7 @@ def _setup_restricted_provisioning(monkeypatch):
 
 def test_first_factor_passkey_options_are_bound_to_restricted_session(monkeypatch):
     client, context = _setup_restricted_provisioning(monkeypatch)
-    raw_challenge = b"first-factor-passkey-challenge-32"
+    raw_challenge = b"x" * 32
     challenge_b64 = base64.urlsafe_b64encode(raw_challenge).decode().rstrip("=")
     observed = {}
     monkeypatch.setattr("isp_radius.api.app._operator_webauthn_config",
@@ -250,7 +250,7 @@ def test_first_factor_passkey_options_are_bound_to_restricted_session(monkeypatc
 
 def test_first_factor_passkey_verification_issues_mfa_verified_session(monkeypatch):
     client, context = _setup_restricted_provisioning(monkeypatch)
-    raw_challenge = b"first-factor-passkey-challenge-32"
+    raw_challenge = b"x" * 32
     challenge_b64 = base64.urlsafe_b64encode(raw_challenge).decode().rstrip("=")
     observed = {}
     monkeypatch.setattr("isp_radius.api.app._operator_webauthn_config",
@@ -307,7 +307,7 @@ def test_first_factor_passkey_verification_issues_mfa_verified_session(monkeypat
 
 def test_first_factor_passkey_verification_rejects_invalid_transports(monkeypatch):
     client, _context = _setup_restricted_provisioning(monkeypatch)
-    raw_challenge = b"first-factor-passkey-challenge-32"
+    raw_challenge = b"x" * 32
     challenge_b64 = base64.urlsafe_b64encode(raw_challenge).decode().rstrip("=")
     monkeypatch.setattr("isp_radius.api.app._operator_webauthn_config",
                         lambda _request: ("https://console.example.test", "example.test"))
