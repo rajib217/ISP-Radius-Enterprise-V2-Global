@@ -624,5 +624,18 @@ def test_provisioning_webauthn_challenge_consumption_is_one_time_and_fully_bound
 def test_notification_queue_counts_are_returned_as_integers():
     from isp_radius.persistence.operator_repository import get_operator_notification_queue_counts
 
-    cursor = FakeCursor(row=(3, 2, 1))
+    cursor = FakeCursor(row=(3, 2, 1, 10.0, 5.0, 9.0, 20.0))
     assert get_operator_notification_queue_counts(FakeConnection(cursor)) == (3, 2, 1)
+    assert "percentile_cont(0.50)" in cursor.query
+    assert "percentile_cont(0.95)" in cursor.query
+
+
+def test_notification_queue_metrics_return_depths_and_ages():
+    from isp_radius.persistence.operator_repository import get_operator_notification_queue_metrics
+
+    cursor = FakeCursor(row=(3, 2, 1, 10.0, 5.0, 9.0, 20.0))
+    assert get_operator_notification_queue_metrics(FakeConnection(cursor)) == (
+        3, 2, 1, 10.0, 5.0, 9.0, 20.0,
+    )
+    assert "status = 'pending'" in cursor.query
+    assert "status = 'processing'" in cursor.query
