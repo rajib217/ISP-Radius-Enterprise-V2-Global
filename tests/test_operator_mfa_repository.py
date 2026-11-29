@@ -27,6 +27,9 @@ class FakeCursor:
     def fetchone(self):
         return self.row
 
+    def fetchall(self):
+        return []
+
     def close(self):
         self.closed = True
 
