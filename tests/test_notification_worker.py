@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 from isp_radius.worker.notification_dispatcher import (
     NotificationWorkerConfig,
     OperatorNotificationWorker,
@@ -34,7 +36,7 @@ def test_notification_worker_marks_delivery_only_after_sender_returns():
             return False
 
         def transaction(self):
-                    return nullcontext()
+            return nullcontext()
 
         def cursor(self):
             return self
@@ -72,7 +74,6 @@ def test_notification_config_requires_tls_credentials_as_a_pair():
 
 
 def test_notification_worker_exports_queue_and_database_metrics():
-    from contextlib import nullcontext
     from prometheus_client import generate_latest
 
     class Pool:
