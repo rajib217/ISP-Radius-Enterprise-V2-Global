@@ -1765,7 +1765,7 @@ async def operator_mfa_provisioning_passkey_verify(
                 tenant_id=tenant_id, user_id=user_id, origin=origin, rp_id=rp_id,
             ):
                 raise HTTPException(status_code=409, detail="Passkey challenge was already used")
-            credential_row_id = create_operator_webauthn_credential(
+            create_operator_webauthn_credential(
                 connection, user_id=user_id, credential_id=verified.credential_id,
                 public_key=verified.credential_public_key, sign_count=verified.sign_count,
                 transports=transports, backup_eligible=verified.device_type == "multi_device",

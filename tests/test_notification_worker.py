@@ -34,8 +34,7 @@ def test_notification_worker_marks_delivery_only_after_sender_returns():
             return False
 
         def transaction(self):
-            from contextlib import nullcontext
-            return nullcontext()
+                    return nullcontext()
 
         def cursor(self):
             return self
