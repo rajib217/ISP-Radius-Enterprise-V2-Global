@@ -99,3 +99,8 @@ Adds `operator_sessions.mfa_verified_at`, set only when a WebAuthn assertion, TO
 ## 0021: Controlled first-factor provisioning
 
 Adds administrator-issued, tenant-bound, one-time MFA enrollment invitations and a separate restricted enrollment-session store. Invitation and restricted bearer tokens are represented in PostgreSQL only by SHA-256 digests. Invitations expire within 15 minutes; restricted enrollment contexts expire within 10 minutes. The API currently supports first-factor TOTP enrollment for active non-privileged staff. Owner/Admin provisioning remains blocked pending two-person approval. These tables do not grant normal operator access; the restricted context is atomically exchanged for an MFA-verified normal session only after successful factor verification.
+
+
+## 0022: Privileged MFA provisioning and security notification outbox
+
+Adds explicit second-person approval metadata for first-factor provisioning of Owner/Admin accounts. Non-privileged staff invitations do not require a second approval. Privileged invitations cannot be claimed until a distinct active Owner/Admin approves them; issuer, approver and target must all be different. Adds a tenant-scoped durable security-notification outbox for recovery-code redemption, factor-reset lifecycle and privileged provisioning alerts. The outbox contains event metadata only, never recovery codes, factor secrets or bearer tokens. Delivery requires a separately deployed worker/provider and is not implied by enqueue success.

@@ -434,3 +434,74 @@ def test_restricted_provisioning_session_completion_is_one_time():
     assert "completed_at IS NULL" in cursor.query
     assert "revoked_at IS NULL" in cursor.query
     assert cursor.params == ("session-id", "user-id")
+
+
+def test_privileged_provisioning_approval_requires_a_distinct_active_admin():
+    from isp_radius.persistence.operator_repository import approve_operator_provisioning_invitation
+
+    cursor = FakeCursor(row=("target-id",))
+    result = approve_operator_provisioning_invitation(
+        FakeConnection(cursor), invitation_id="invite-id",
+        tenant_id="tenant-id", approver_user_id="approver-id",
+    )
+    assert result == "target-id"
+    assert "approval_required = true" in cursor.query
+    assert "approved_at IS NULL" in cursor.query
+    assert "issuer_user_id <> %s" in cursor.query
+    assert "target_user_id <> %s" in cursor.query
+    assert "approver.role IN ('owner', 'admin')" in cursor.query
+    assert "issuer.role IN ('owner', 'admin')" in cursor.query
+    assert "target.role IN ('owner', 'admin')" in cursor.query
+    assert cursor.params == (
+        "approver-id", "invite-id", "tenant-id", "approver-id",
+        "approver-id", "approver-id",
+    )
+
+
+def test_reset_queue_is_tenant_scoped_and_bounded():
+    from isp_radius.persistence.operator_repository import list_operator_mfa_reset_requests
+
+    cursor = FakeCursor()
+    assert list_operator_mfa_reset_requests(
+        FakeConnection(cursor), tenant_id="tenant-id", limit=25,
+    ) == []
+    assert "r.tenant_id = %s" in cursor.query
+    assert "r.status = 'pending'" in cursor.query
+    assert cursor.params == ("tenant-id", 25)
+
+
+def test_privileged_provisioning_queue_only_lists_unapproved_live_invites():
+    from isp_radius.persistence.operator_repository import list_operator_provisioning_approvals
+
+    cursor = FakeCursor()
+    list_operator_provisioning_approvals(
+        FakeConnection(cursor), tenant_id="tenant-id", limit=25,
+    )
+    assert "approval_required = true" in cursor.query
+    assert "approved_at IS NULL" in cursor.query
+    assert "consumed_at IS NULL" in cursor.query
+    assert "revoked_at IS NULL" in cursor.query
+    assert "expires_at > now()" in cursor.query
+
+
+def test_recovery_code_status_returns_count_only():
+    from isp_radius.persistence.operator_repository import count_available_operator_recovery_codes
+
+    cursor = FakeCursor(row=(7,))
+    assert count_available_operator_recovery_codes(
+        FakeConnection(cursor), user_id="user-id",
+    ) == 7
+    assert "count(*)" in cursor.query
+    assert "code_hash" not in cursor.query
+
+
+def test_security_notification_outbox_rejects_unrecognized_event_types():
+    from isp_radius.persistence.operator_repository import enqueue_operator_security_notification
+
+    cursor = FakeCursor(rowcount=1)
+    assert not enqueue_operator_security_notification(
+        FakeConnection(cursor), notification_id="n", tenant_id="t",
+        recipient_user_id="u", event_type="arbitrary.event",
+        dedupe_key="d",
+    )
+    assert cursor.query == ""

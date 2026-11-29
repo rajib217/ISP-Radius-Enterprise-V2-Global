@@ -914,6 +914,7 @@ def consume_operator_provisioning_invitation(
                   AND invitation.expires_at > now()
                   AND invitation.consumed_at IS NULL
                   AND invitation.revoked_at IS NULL
+                  AND (invitation.approval_required = false OR invitation.approved_at IS NOT NULL)
                   AND EXISTS (
                     SELECT 1 FROM operator_tenant_memberships AS issuer
                      WHERE issuer.tenant_id = invitation.tenant_id
@@ -953,6 +954,7 @@ def create_operator_provisioning_session(
                     SELECT 1 FROM operator_mfa_provisioning_invitations
                      WHERE id = %s AND tenant_id = %s AND target_user_id = %s
                        AND consumed_at IS NOT NULL AND revoked_at IS NULL
+                       AND (approval_required = false OR approved_at IS NOT NULL)
                 )
                ON CONFLICT DO NOTHING""",
             (session_id, invitation_id, tenant_id, user_id, token_hash, expires_at,
@@ -1003,3 +1005,167 @@ def complete_operator_provisioning_session(
     finally:
         cursor.close()
     
+
+def approve_operator_provisioning_invitation(
+    connection: Any, *, invitation_id: str, tenant_id: str, approver_user_id: str,
+) -> str | None:
+    """Approve privileged first-factor provisioning under strict two-person control."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_mfa_provisioning_invitations AS invitation
+                  SET approved_by_user_id = %s, approved_at = now()
+                WHERE invitation.id = %s AND invitation.tenant_id = %s
+                  AND invitation.approval_required = true
+                  AND invitation.approved_at IS NULL
+                  AND invitation.consumed_at IS NULL AND invitation.revoked_at IS NULL
+                  AND invitation.expires_at > now()
+                  AND invitation.issuer_user_id <> %s
+                  AND invitation.target_user_id <> %s
+                  AND EXISTS (
+                    SELECT 1 FROM operator_tenant_memberships AS approver
+                     WHERE approver.tenant_id = invitation.tenant_id
+                       AND approver.user_id = %s AND approver.status = 'active'
+                       AND approver.role IN ('owner', 'admin')
+                  )
+                  AND EXISTS (
+                    SELECT 1 FROM operator_tenant_memberships AS issuer
+                     WHERE issuer.tenant_id = invitation.tenant_id
+                       AND issuer.user_id = invitation.issuer_user_id
+                       AND issuer.status = 'active' AND issuer.role IN ('owner', 'admin')
+                  )
+                  AND EXISTS (
+                    SELECT 1 FROM operator_tenant_memberships AS target
+                     WHERE target.tenant_id = invitation.tenant_id
+                       AND target.user_id = invitation.target_user_id
+                       AND target.status = 'active' AND target.role IN ('owner', 'admin')
+                  )
+                RETURNING invitation.target_user_id""",
+            (approver_user_id, invitation_id, tenant_id, approver_user_id,
+             approver_user_id, approver_user_id),
+        )
+        row = cursor.fetchone()
+        return str(row[0]) if row is not None else None
+    finally:
+        cursor.close()
+
+
+def list_operator_mfa_reset_requests(
+    connection: Any, *, tenant_id: str, limit: int = 50,
+) -> list[tuple[Any, ...]]:
+    """List pending reset requests in one tenant for authorized administrators."""
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT r.id, r.target_user_id, target.email,
+                      r.requester_user_id, requester.email, r.reason,
+                      r.requested_at, r.expires_at
+                 FROM operator_mfa_reset_requests AS r
+                 JOIN operator_users AS target ON target.id = r.target_user_id
+                 JOIN operator_users AS requester ON requester.id = r.requester_user_id
+                WHERE r.tenant_id = %s AND r.status = 'pending'
+                  AND r.expires_at > now()
+                ORDER BY r.requested_at, r.id LIMIT %s""",
+            (tenant_id, limit),
+        )
+        return cursor.fetchall()
+    finally:
+        cursor.close()
+
+
+def list_operator_provisioning_approvals(
+    connection: Any, *, tenant_id: str, limit: int = 50,
+) -> list[tuple[Any, ...]]:
+    """List privileged first-factor invitations awaiting a second administrator."""
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT invitation.id, invitation.target_user_id, target.email,
+                      invitation.issuer_user_id, issuer.email,
+                      invitation.created_at, invitation.expires_at
+                 FROM operator_mfa_provisioning_invitations AS invitation
+                 JOIN operator_users AS target ON target.id = invitation.target_user_id
+                 JOIN operator_users AS issuer ON issuer.id = invitation.issuer_user_id
+                WHERE invitation.tenant_id = %s
+                  AND invitation.approval_required = true
+                  AND invitation.approved_at IS NULL
+                  AND invitation.consumed_at IS NULL
+                  AND invitation.revoked_at IS NULL
+                  AND invitation.expires_at > now()
+                ORDER BY invitation.created_at, invitation.id LIMIT %s""",
+            (tenant_id, limit),
+        )
+        return cursor.fetchall()
+    finally:
+        cursor.close()
+
+
+def count_available_operator_recovery_codes(
+    connection: Any, *, user_id: str,
+) -> int:
+    """Return only the caller's remaining recovery-code count, never code material."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT count(*) FROM operator_mfa_recovery_codes
+                WHERE user_id = %s AND consumed_at IS NULL""",
+            (user_id,),
+        )
+        row = cursor.fetchone()
+        return int(row[0]) if row is not None else 0
+    finally:
+        cursor.close()
+
+
+def enqueue_operator_security_notification(
+    connection: Any, *, notification_id: str, tenant_id: str,
+    recipient_user_id: str, event_type: str, dedupe_key: str,
+    payload: dict[str, Any] | None = None,
+) -> bool:
+    """Persist a non-secret alert for a separate notification delivery worker."""
+    import json
+
+    allowed_events = {
+        "mfa.recovery_code.redeemed",
+        "mfa.factor_reset.requested",
+        "mfa.factor_reset.completed",
+        "mfa.privileged_provisioning.pending_approval",
+        "mfa.privileged_provisioning.approved",
+    }
+    if event_type not in allowed_events or not dedupe_key or len(dedupe_key) > 160:
+        return False
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """INSERT INTO operator_security_notification_outbox
+                   (id, tenant_id, recipient_user_id, event_type, dedupe_key, payload)
+               VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+               ON CONFLICT (dedupe_key) DO NOTHING""",
+            (notification_id, tenant_id, recipient_user_id, event_type, dedupe_key,
+             json.dumps(payload or {}, separators=(",", ":"))),
+        )
+        return cursor.rowcount == 1
+    finally:
+        cursor.close()
+
+
+def find_operator_provisioning_invitation_approval_required(
+    connection: Any, *, invitation_id: str, tenant_id: str,
+) -> bool | None:
+    """Return approval requirement only to the issuing tenant context."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT approval_required, approved_at IS NOT NULL
+                 FROM operator_mfa_provisioning_invitations
+                WHERE id = %s AND tenant_id = %s""",
+            (invitation_id, tenant_id),
+        )
+        row = cursor.fetchone()
+        return None if row is None else bool(row[0] and not row[1])
+    finally:
+        cursor.close()

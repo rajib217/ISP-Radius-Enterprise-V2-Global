@@ -117,3 +117,12 @@ First-factor enrollment is administrator-issued, not self-service password-only 
 Redemption creates a separate, short-lived enrollment-only bearer context. It is not an operator session and must not satisfy normal operator authentication dependencies. Its only permitted operations are first-factor TOTP enrollment and verification. On successful enrollment, consume the restricted context atomically and issue a normal session stamped with `mfa_verified_at`. No billing, subscriber, monitoring, or tenant-management access is permitted before that transition. Never put raw invitation or restricted-session tokens in logs or database rows.
 
 Migration 0021 adds invitation and restricted-session persistence. First-factor passkey enrollment and external notification delivery remain pending. MFA enforcement remains enabled; do not use a production bypass.
+
+
+## Privileged first-factor provisioning and recovery administration (migration 0022)
+
+Owner/Admin first-factor provisioning now requires three distinct identities: the issuer, a second active Owner/Admin approver, and the target. Both issuer and approver must have recent MFA verification and fresh password re-authentication. The invitation remains unusable until the second administrator approves it. Non-privileged staff provisioning retains the single-admin invitation flow. Approval is tenant-scoped, expires with the original 15-minute invitation, and is one-time.
+
+Administrator recovery operations expose tenant-scoped pending factor-reset requests and privileged provisioning approvals. The affected user's recovery-code status endpoint returns only a remaining-code count; it never exposes code digests or plaintext. A factor reset remains a destructive action: approval revokes TOTP, passkeys, recovery codes, challenges and all active sessions in one transaction.
+
+A durable security notification outbox records recovery-code redemption, factor-reset requests/completion and privileged provisioning approval. The outbox stores event metadata only and is not itself a delivery mechanism. A separate worker/provider must deliver notifications with retries, bounded attempts, idempotency and operational monitoring before production can claim email delivery. No email/SMS/voice OTP or reset links are introduced.
