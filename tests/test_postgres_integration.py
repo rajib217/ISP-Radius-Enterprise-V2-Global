@@ -413,15 +413,17 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
             def __init__(self):
                 self.calls = 0
 
-            def send(self, recipient, event_type):
+            def send(self, recipient, event_type, *, notification_id=None):
                 self.calls += 1
                 assert recipient == f"notify-{user_id[:8]}@example.test"
                 assert event_type == "mfa.factor_reset.requested"
+                assert notification_id == transient_id
                 if self.calls == 1:
                     raise smtplib.SMTPServerDisconnected("simulated SMTP disconnect")
 
         class PermanentFailureSender:
-            def send(self, _recipient, _event_type):
+            def send(self, _recipient, _event_type, *, notification_id=None):
+                assert notification_id == permanent_id
                 raise smtplib.SMTPDataError(550, b"mailbox unavailable")
 
         pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=2, open=True)
