@@ -226,11 +226,11 @@ def test_notification_metrics_bind_configuration_is_validated():
 
 
 def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monkeypatch):
+    import socket
     import ssl
     import threading
     from datetime import UTC, datetime, timedelta
 
-    import pytest
     from aiosmtpd.controller import Controller
     from aiosmtpd.smtp import AuthResult
     from cryptography import x509
@@ -291,10 +291,14 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
             )
         )
 
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        smtp_port = reservation.getsockname()[1]
+
     controller = Controller(
         handler,
         hostname="localhost",
-        port=0,
+        port=smtp_port,
         tls_context=server_tls,
         require_starttls=True,
         auth_required=True,
