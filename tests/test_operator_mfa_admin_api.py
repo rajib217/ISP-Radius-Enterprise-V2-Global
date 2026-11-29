@@ -32,6 +32,8 @@ def _setup(monkeypatch, role="admin", password_ok=True, recent_mfa=True):
 
     app.dependency_overrides[_database_connection] = override_connection
     app.dependency_overrides[_operator_principal_dependency] = lambda: principal
+    client = TestClient(app)
+    client.cookies.set("operator_csrf", "csrf")
     monkeypatch.setattr(
         "isp_radius.api.app.operator_session_recently_mfa_verified",
         lambda *_a, **_k: recent_mfa,
@@ -48,7 +50,7 @@ def _setup(monkeypatch, role="admin", password_ok=True, recent_mfa=True):
         "isp_radius.api.app.insert_operator_audit_event",
         lambda *_a, **_k: "audit-id",
     )
-    return TestClient(app), tenant_id
+    return client, tenant_id
 
 
 def test_invitation_revocation_requires_owner_or_admin(monkeypatch):
