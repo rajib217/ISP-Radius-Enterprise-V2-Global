@@ -58,7 +58,7 @@ def test_permanent_smtp_response_is_dead_lettered_without_retry():
 
     worker = OperatorNotificationWorker(pool=Pool(), config=_config(), sender=Sender())
     finished = []
-    worker._finish = lambda *args, **kwargs: finished.append((args, kwargs)) or True
+    worker._finish = lambda *args, _finished=finished, **kwargs: _finished.append((args, kwargs)) or True
     row = ("notification-id", "tenant-id", "user-id", "mfa.factor_reset.completed",
            {}, 1, "lease-token")
     worker._deliver_one(row)
