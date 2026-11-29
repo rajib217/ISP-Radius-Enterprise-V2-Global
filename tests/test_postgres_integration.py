@@ -499,6 +499,16 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
             "SELECT count(*) FROM operator_security_notification_outbox WHERE dedupe_key = %s",
             (duplicate_key,),
         ).fetchone()[0] == 1
+        # Keep this completed idempotency fixture out of the worker's claim batch.
+        setup.execute(
+            """
+            UPDATE operator_security_notification_outbox
+               SET status = 'delivered', delivered_at = now()
+             WHERE dedupe_key = %s
+            """,
+            (duplicate_key,),
+        )
+        setup.commit()
 
         # A crashed worker's expired lease is reclaimed with a fresh fencing token.
         reclaim_id = str(uuid4())
