@@ -32,12 +32,14 @@ from isp_radius.persistence.operator_repository import (
     consume_operator_login_mfa_challenge,
     consume_operator_mfa_challenge,
     consume_operator_provisioning_invitation,
+    consume_operator_provisioning_webauthn_challenge,
     consume_operator_recovery_code,
     count_available_operator_recovery_codes,
     create_operator_factor_reset_request,
     create_operator_login_mfa_challenge,
     create_operator_mfa_challenge,
     create_operator_provisioning_session,
+    create_operator_provisioning_webauthn_challenge,
     create_operator_session,
     create_operator_totp_factor,
     create_operator_webauthn_credential,
@@ -50,6 +52,7 @@ from isp_radius.persistence.operator_repository import (
     find_operator_tenant_membership,
     find_pending_operator_login_mfa_challenge,
     find_pending_operator_mfa_challenge,
+    find_pending_operator_provisioning_webauthn_challenge,
     find_pending_operator_totp_factor,
     has_available_operator_recovery_codes,
     insert_operator_audit_event,
@@ -62,6 +65,7 @@ from isp_radius.persistence.operator_repository import (
     record_operator_login_failure,
     record_operator_mfa_challenge_failure,
     record_operator_totp_enrollment_failure,
+    record_operator_provisioning_webauthn_failure,
     replace_operator_recovery_codes,
     resolve_operator_provisioning_session,
     resolve_operator_session,
@@ -1637,9 +1641,165 @@ async def operator_mfa_provisioning_claim(
     return {
         "enrollment_token": provisioning_token,
         "expires_in_seconds": 600,
-        "allowed_methods": ["totp"],
+        "allowed_methods": ["webauthn", "totp"],
         "operator": {"email": str(email), "tenant_id": str(tenant_id), "role": str(role)},
         "restricted": True,
+    }
+
+
+
+
+@app.post("/operator/mfa/provisioning/passkey/options")
+async def operator_mfa_provisioning_passkey_options(
+    request: Request,
+    context: tuple[str, str, str, str, str, str] = Depends(_operator_provisioning_context_dependency),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Start a first-factor passkey ceremony bound to the restricted invitation session."""
+    _operator_origin_guard(request)
+    session_id, _invitation_id, tenant_id, user_id, email, _role = context
+    origin, rp_id = _operator_webauthn_config(request)
+    challenge = generate_webauthn_challenge()
+    try:
+        options_json = generate_registration_options_json(
+            rp_id=rp_id,
+            rp_name=os.environ.get("OPERATOR_WEBAUTHN_RP_NAME", "ISP RADIUS Operator"),
+            user_id=UUID(user_id).bytes,
+            user_name=email,
+            user_display_name=email,
+            challenge=challenge,
+            exclude_credential_ids=list_active_operator_webauthn_credential_ids(
+                connection, user_id=user_id,
+            ),
+        )
+        options = json.loads(options_json)
+        if not isinstance(options, dict) or not isinstance(options.get("challenge"), str):
+            raise TypeError("Malformed registration options")
+        if not hmac.compare_digest(
+            hash_webauthn_challenge(_decode_webauthn_challenge(options["challenge"])),
+            hash_webauthn_challenge(challenge),
+        ):
+            raise ValueError("Registration options challenge mismatch")
+    except (ValueError, WebAuthnVerificationError, TypeError):
+        raise HTTPException(status_code=503, detail="Unable to start passkey enrollment") from None
+
+    with connection.transaction():
+        create_operator_provisioning_webauthn_challenge(
+            connection, challenge_id=str(uuid4()), session_id=session_id,
+            tenant_id=tenant_id, user_id=user_id,
+            challenge_hash=hash_webauthn_challenge(challenge), origin=origin, rp_id=rp_id,
+            expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        )
+        insert_operator_audit_event(
+            connection, tenant_id=tenant_id, actor_user_id=user_id,
+            actor_kind="operator", action="auth.mfa.first_factor_enrollment.started",
+            remote_ip=_operator_client_ip(request),
+            metadata={"method": "webauthn", "severity": "high"},
+        )
+    return {"publicKey": options, "allowed_methods": ["webauthn", "totp"], "restricted": True}
+
+
+@app.post("/operator/mfa/provisioning/passkey/verify")
+async def operator_mfa_provisioning_passkey_verify(
+    request: Request,
+    response: Response,
+    context: tuple[str, str, str, str, str, str] = Depends(_operator_provisioning_context_dependency),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Verify a first-factor passkey and exchange restricted access for a normal MFA session."""
+    _operator_origin_guard(request)
+    session_id, invitation_id, tenant_id, user_id, canonical_email, _role = context
+    origin, rp_id = _operator_webauthn_config(request)
+    raw_body = await request.body()
+    if len(raw_body) > 16384:
+        raise HTTPException(status_code=413, detail="Request too large")
+    try:
+        payload = json.loads(raw_body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid passkey enrollment response") from None
+    if not isinstance(payload, dict) or not isinstance(payload.get("credential"), dict):
+        raise HTTPException(status_code=400, detail="Invalid passkey enrollment response")
+    challenge = _decode_webauthn_challenge(payload.get("challenge"))
+    challenge_hash = hash_webauthn_challenge(challenge)
+    pending = find_pending_operator_provisioning_webauthn_challenge(
+        connection, challenge_hash=challenge_hash, session_id=session_id,
+        tenant_id=tenant_id, user_id=user_id, origin=origin, rp_id=rp_id,
+    )
+    if pending is None:
+        raise HTTPException(status_code=400, detail="Passkey enrollment challenge is invalid or expired")
+    credential = payload["credential"]
+    response_data = credential.get("response")
+    if not isinstance(response_data, dict):
+        raise HTTPException(status_code=400, detail="Invalid passkey enrollment response")
+    transports = response_data.get("transports", credential.get("transports", []))
+    allowed_transports = {"usb", "nfc", "ble", "smart-card", "hybrid", "internal"}
+    if (
+        not isinstance(transports, list) or len(transports) > 6
+        or any(not isinstance(item, str) or item not in allowed_transports for item in transports)
+    ):
+        raise HTTPException(status_code=400, detail="Invalid authenticator transports")
+    try:
+        verified = verify_webauthn_registration(
+            credential=credential, expected_challenge=challenge,
+            expected_origin=origin, rp_id=rp_id, require_user_verification=True,
+        )
+    except (WebAuthnVerificationError, ValueError):
+        with connection.transaction():
+            record_operator_provisioning_webauthn_failure(
+                connection, challenge_hash=challenge_hash, session_id=session_id,
+            )
+        raise HTTPException(status_code=400, detail="Passkey registration verification failed") from None
+
+    tokens = issue_session_tokens()
+    secure = _operator_cookie_secure()
+    try:
+        with connection.transaction():
+            if not consume_operator_provisioning_webauthn_challenge(
+                connection, challenge_hash=challenge_hash, session_id=session_id,
+                tenant_id=tenant_id, user_id=user_id, origin=origin, rp_id=rp_id,
+            ):
+                raise HTTPException(status_code=409, detail="Passkey challenge was already used")
+            credential_row_id = create_operator_webauthn_credential(
+                connection, user_id=user_id, credential_id=verified.credential_id,
+                public_key=verified.credential_public_key, sign_count=verified.sign_count,
+                transports=transports, backup_eligible=verified.device_type == "multi_device",
+                backup_state=verified.backed_up,
+            )
+            if not complete_operator_provisioning_session(
+                connection, session_id=session_id, user_id=user_id,
+            ):
+                raise HTTPException(status_code=409, detail="Enrollment context expired or already consumed")
+            revoke_operator_mfa_challenges(connection, user_id=user_id)
+            normal_session_id = create_operator_session(
+                connection, user_id=user_id, tenant_id=tenant_id,
+                token_hash=tokens.session_hash, csrf_token_hash=tokens.csrf_hash,
+                expires_at=tokens.expires_at, remote_ip=_operator_client_ip(request),
+                user_agent=request.headers.get("user-agent"),
+                mfa_verified_at=datetime.now(UTC),
+            )
+            insert_operator_audit_event(
+                connection, tenant_id=tenant_id, actor_user_id=user_id,
+                actor_kind="operator", action="auth.mfa.first_factor_enrollment.completed",
+                remote_ip=_operator_client_ip(request), target_type="operator_session",
+                target_id=normal_session_id,
+                metadata={"method": "webauthn", "invitation_id": invitation_id, "severity": "high"},
+            )
+    except psycopg.IntegrityError:
+        raise HTTPException(status_code=409, detail="This passkey is already registered") from None
+
+    response.set_cookie(
+        "operator_session", tokens.session_token, max_age=43200,
+        httponly=True, secure=secure, samesite="lax", path="/",
+    )
+    response.set_cookie(
+        "operator_csrf", tokens.csrf_token, max_age=43200,
+        httponly=False, secure=secure, samesite="lax", path="/",
+    )
+    return {
+        "status": "enrolled",
+        "operator": {"email": canonical_email, "tenant_id": tenant_id},
+        "csrf_token": tokens.csrf_token,
+        "expires_at": tokens.expires_at.isoformat(),
     }
 
 
