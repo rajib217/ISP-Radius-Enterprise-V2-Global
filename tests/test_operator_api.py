@@ -140,6 +140,7 @@ def test_operator_monitoring_bff_derives_tenant_and_checks_read_permission(monke
     user_id, tenant_id = str(uuid4()), str(uuid4())
     csrf = "bff-csrf-token"
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
     monkeypatch.setenv("OPERATOR_COOKIE_SECURE", "false")
     connection = FakeConnection()
 
@@ -175,6 +176,7 @@ def test_operator_monitoring_bff_derives_tenant_and_checks_read_permission(monke
 def test_operator_monitoring_bff_denies_role_without_sessions_read(monkeypatch):
     user_id, tenant_id = str(uuid4()), str(uuid4())
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
     connection = FakeConnection()
 
     def override_connection():
@@ -266,6 +268,7 @@ def test_operator_responses_are_not_cacheable(monkeypatch):
 def test_operator_monitoring_summary_denies_role_without_permission(monkeypatch):
     user_id, tenant_id = str(uuid4()), str(uuid4())
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
     connection = FakeConnection()
 
     def override_connection():
@@ -612,6 +615,7 @@ def test_production_login_without_mfa_factor_is_denied_without_session(monkeypat
     )
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "true")
+    monkeypatch.setenv("OPERATOR_COOKIE_SECURE", "true")
     sessions = []
     audits = []
     monkeypatch.setattr(
