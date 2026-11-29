@@ -515,7 +515,9 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
             approve_operator_provisioning_invitation,
             consume_operator_provisioning_invitation,
             enqueue_operator_security_notification,
+            finish_operator_security_notification,
             issue_operator_provisioning_invitation,
+            lease_operator_security_notifications,
         )
 
         privileged_target_id = str(uuid4())
@@ -584,5 +586,49 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
             (f"test-provisioning-approved:{invitation_id}",),
         ).fetchone()
         assert outbox == ("mfa.privileged_provisioning.approved", "pending")
+
+        # Exercise the real PostgreSQL lease, acknowledgement and retry path.
+        delivered_id, retry_id = str(uuid4()), str(uuid4())
+        with setup.transaction():
+            assert enqueue_operator_security_notification(
+                setup, notification_id=delivered_id, tenant_id=tenant_id,
+                recipient_user_id=privileged_target_id,
+                event_type="mfa.factor_reset.requested",
+                dedupe_key=f"test-notification-delivered:{delivered_id}",
+                payload={"request_id": str(uuid4())},
+            )
+            assert enqueue_operator_security_notification(
+                setup, notification_id=retry_id, tenant_id=tenant_id,
+                recipient_user_id=privileged_target_id,
+                event_type="mfa.recovery_code.redeemed",
+                dedupe_key=f"test-notification-retry:{retry_id}",
+                payload={},
+            )
+        with setup.transaction():
+            leased_notifications = lease_operator_security_notifications(
+                setup, limit=100, lease_seconds=60, max_attempts=8,
+            )
+        leases_by_id = {str(row[0]): row for row in leased_notifications}
+        assert delivered_id in leases_by_id
+        assert retry_id in leases_by_id
+        delivered_lease, retry_lease = leases_by_id[delivered_id], leases_by_id[retry_id]
+        with setup.transaction():
+            assert finish_operator_security_notification(
+                setup, notification_id=delivered_id, lease_token=str(delivered_lease[6]),
+                outcome="delivered",
+            )
+            assert finish_operator_security_notification(
+                setup, notification_id=retry_id, lease_token=str(retry_lease[6]),
+                outcome="retry", retry_after_seconds=5, error_code="smtp_delivery_failed",
+            )
+        delivery_states = setup.execute(
+            """SELECT id, status, delivered_at IS NOT NULL, lease_token IS NULL
+                 FROM operator_security_notification_outbox
+                WHERE id IN (%s, %s) ORDER BY id""",
+            (delivered_id, retry_id),
+        ).fetchall()
+        states = {str(row[0]): row[1:] for row in delivery_states}
+        assert states[delivered_id] == ("delivered", True, True)
+        assert states[retry_id] == ("pending", False, True)
     finally:
         setup.close()
