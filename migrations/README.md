@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0022 in filename order.
+- Apply every numbered migration from 0001 through 0025 in filename order.
 - These migrations assume an empty database for the baseline. Migrations 0013 through 0015 are additive and do not rewrite subscriber or financial data.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -107,3 +107,4 @@ Adds explicit second-person approval metadata for first-factor provisioning of O
 
 - `0023_operator_notification_delivery_leases.sql`: lease-based notification delivery, retry and dead-letter support.
 - `0024_operator_invitation_revocation_alert.sql`: allows a non-secret alert when an enrollment invitation is revoked.
+- `0025_operator_provisioning_passkey_challenges.sql`: adds one-time WebAuthn challenges bound to restricted first-factor enrollment sessions.

@@ -1287,3 +1287,106 @@ def finish_operator_security_notification(
         return cursor.fetchone() is not None
     finally:
         cursor.close()
+
+
+def create_operator_provisioning_webauthn_challenge(
+    connection: Any, *, challenge_id: str, session_id: str, tenant_id: str,
+    user_id: str, challenge_hash: str, origin: str, rp_id: str, expires_at: Any,
+) -> None:
+    """Persist a passkey ceremony bound to one restricted provisioning session."""
+    if len(challenge_hash) != 64 or any(ch not in "0123456789abcdef" for ch in challenge_hash):
+        raise ValueError("WebAuthn challenge hash must be a SHA-256 digest")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """INSERT INTO operator_mfa_provisioning_webauthn_challenges (
+                   id, session_id, tenant_id, user_id, challenge_hash, origin, rp_id, expires_at
+               )
+               SELECT %s, session.id, %s, %s, %s, %s, %s, %s
+                 FROM operator_mfa_provisioning_sessions AS session
+                WHERE session.id = %s AND session.tenant_id = %s AND session.user_id = %s
+                  AND session.expires_at > now()
+                  AND session.completed_at IS NULL AND session.revoked_at IS NULL""",
+            (challenge_id, tenant_id, user_id, challenge_hash, origin, rp_id, expires_at,
+             session_id, tenant_id, user_id),
+        )
+        if cursor.rowcount != 1:
+            raise ValueError("Restricted provisioning session is no longer active")
+    finally:
+        cursor.close()
+
+
+def find_pending_operator_provisioning_webauthn_challenge(
+    connection: Any, *, challenge_hash: str, session_id: str,
+    tenant_id: str, user_id: str, origin: str, rp_id: str,
+) -> tuple[Any, ...] | None:
+    """Find an unexpired challenge bound to the exact restricted session and RP."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT id FROM operator_mfa_provisioning_webauthn_challenges
+                WHERE challenge_hash = %s AND session_id = %s
+                  AND tenant_id = %s AND user_id = %s
+                  AND origin = %s AND rp_id = %s
+                  AND consumed_at IS NULL AND expires_at > now()
+                  AND failed_attempts < 5 LIMIT 1""",
+            (challenge_hash, session_id, tenant_id, user_id, origin, rp_id),
+        )
+        return cursor.fetchone()
+    finally:
+        cursor.close()
+
+
+def consume_operator_provisioning_webauthn_challenge(
+    connection: Any, *, challenge_hash: str, session_id: str,
+    tenant_id: str, user_id: str, origin: str, rp_id: str,
+) -> bool:
+    """Consume a provisioning passkey challenge once, under its complete binding."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_mfa_provisioning_webauthn_challenges SET consumed_at = now()
+                WHERE challenge_hash = %s AND session_id = %s
+                  AND tenant_id = %s AND user_id = %s
+                  AND origin = %s AND rp_id = %s
+                  AND consumed_at IS NULL AND expires_at > now()
+                  AND failed_attempts < 5""",
+            (challenge_hash, session_id, tenant_id, user_id, origin, rp_id),
+        )
+        return cursor.rowcount == 1
+    finally:
+        cursor.close()
+
+
+def record_operator_provisioning_webauthn_failure(
+    connection: Any, *, challenge_hash: str, session_id: str,
+) -> None:
+    """Bound failed passkey verification attempts for a provisioning ceremony."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_mfa_provisioning_webauthn_challenges
+                  SET failed_attempts = failed_attempts + 1,
+                      consumed_at = CASE WHEN failed_attempts >= 4 THEN now() ELSE consumed_at END
+                WHERE challenge_hash = %s AND session_id = %s
+                  AND consumed_at IS NULL AND expires_at > now() AND failed_attempts < 5""",
+            (challenge_hash, session_id),
+        )
+    finally:
+        cursor.close()
+
+
+def get_operator_notification_queue_counts(connection: Any) -> tuple[int, int, int]:
+    """Return pending, processing and dead-letter queue depths for worker monitoring."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT count(*) FILTER (WHERE status = 'pending'),
+                      count(*) FILTER (WHERE status = 'processing'),
+                      count(*) FILTER (WHERE status = 'dead_letter')
+                 FROM operator_security_notification_outbox"""
+        )
+        row = cursor.fetchone()
+        return tuple(int(value or 0) for value in row)
+    finally:
+        cursor.close()
