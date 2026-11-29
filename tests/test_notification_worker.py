@@ -53,7 +53,7 @@ def test_permanent_smtp_response_is_dead_lettered_without_retry():
             pass
 
     class Sender:
-        def send(self, _recipient, _event):
+        def send(self, _recipient, _event, *, notification_id=None):
             raise smtplib.SMTPDataError(550, b"mailbox unavailable")
 
     worker = OperatorNotificationWorker(pool=Pool(), config=_config(), sender=Sender())
@@ -95,7 +95,7 @@ def test_temporary_smtp_response_is_scheduled_for_retry():
             pass
 
     class Sender:
-        def send(self, _recipient, _event):
+        def send(self, _recipient, _event, *, notification_id=None):
             raise smtplib.SMTPDataError(451, b"temporary local problem")
 
     worker = OperatorNotificationWorker(pool=Pool(), config=_config(), sender=Sender())
@@ -139,9 +139,10 @@ def test_notification_worker_marks_delivery_only_after_sender_returns():
             pass
 
     class Sender:
-        def send(self, recipient, event):
+        def send(self, recipient, event, *, notification_id=None):
             assert recipient == "operator@example.test"
             assert event == "mfa.factor_reset.completed"
+            assert notification_id == "notification-id"
 
     worker = OperatorNotificationWorker(pool=Pool(), config=_config(), sender=Sender())
     worker._finish = lambda *_args, **_kwargs: True
@@ -181,7 +182,7 @@ def test_notification_worker_exports_queue_and_database_metrics():
             pass
 
         def fetchone(self):
-            return (3, 2, 1, 420.5, 90.0, 300.0, 35.0)
+            return (3, 2, 1, 420.5, 90.0, 300.0, 35.0, 1)
 
         def close(self):
             pass
@@ -198,6 +199,7 @@ def test_notification_worker_exports_queue_and_database_metrics():
     assert 'isp_radius_notification_pending_age_seconds{quantile="0.50"} 90.0' in output
     assert 'isp_radius_notification_pending_age_seconds{quantile="0.95"} 300.0' in output
     assert "isp_radius_notification_oldest_processing_age_seconds 35.0" in output
+    assert "isp_radius_notification_expired_processing_leases 1.0" in output
 
 
 def test_notification_worker_metrics_mark_database_unhealthy():
@@ -323,12 +325,15 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
             smtp_password="test-password",
         )
         SMTPNotificationSender(config).send(
-            "operator@example.test", "mfa.factor_reset.completed"
+            "operator@example.test", "mfa.factor_reset.completed",
+            notification_id="12345678-1234-5678-1234-567812345678",
         )
         with handler.lock:
             assert len(handler.messages) == 1
             message = handler.messages[0].decode("utf-8")
         assert "To: operator@example.test" in message
+        assert "Message-ID: <12345678-1234-5678-1234-567812345678@isp-radius.local>" in message
+        assert "X-ISP-RADIUS-Notification-ID: 12345678-1234-5678-1234-567812345678" in message
         assert "ISP RADIUS security alert:" in message
         assert "multi-factor authentication factors were reset" in message
         assert "Existing sessions may have been revoked" in message
@@ -392,7 +397,7 @@ def test_smtp_transport_failures_retry_but_authentication_rejection_dead_letters
         def __init__(self, error):
             self.error = error
 
-        def send(self, _recipient, _event):
+        def send(self, _recipient, _event, *, notification_id=None):
             raise self.error
 
     cases = (

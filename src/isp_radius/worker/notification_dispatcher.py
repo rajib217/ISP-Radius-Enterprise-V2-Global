@@ -122,7 +122,9 @@ class SMTPNotificationSender:
     def __init__(self, config: NotificationWorkerConfig) -> None:
         self.config = config
 
-    def send(self, recipient: str, event_type: str) -> None:
+    def send(
+        self, recipient: str, event_type: str, *, notification_id: str | None = None,
+    ) -> None:
         if event_type not in _EVENT_TEXT:
             raise ValueError("unsupported notification event")
         subject, detail = _EVENT_TEXT[event_type]
@@ -130,6 +132,10 @@ class SMTPNotificationSender:
         message["From"] = self.config.smtp_from
         message["To"] = recipient
         message["Subject"] = f"ISP RADIUS security alert: {subject}"
+        if notification_id is not None:
+            # Stable across retries. SMTP itself cannot guarantee deduplicated delivery.
+            message["Message-ID"] = f"<{notification_id}@isp-radius.local>"
+            message["X-ISP-RADIUS-Notification-ID"] = notification_id
         message.set_content(
             f"{subject}\n\n{detail}\n\n"
             "This is an automated security notification. Do not reply."
@@ -199,6 +205,21 @@ class OperatorNotificationWorker:
             "isp_radius_notification_delivery_errors_total", "Notification delivery errors.",
             labelnames=("reason",), registry=self.registry,
         )
+        self.lease_reclaims = Counter(
+            "isp_radius_notification_lease_reclaims_total",
+            "Notifications reclaimed after a previous worker lease expired.",
+            registry=self.registry,
+        )
+        self.lease_ack_rejections = Counter(
+            "isp_radius_notification_lease_ack_rejections_total",
+            "Notification acknowledgements rejected because the lease is no longer valid.",
+            registry=self.registry,
+        )
+        self.expired_processing_leases = Gauge(
+            "isp_radius_notification_expired_processing_leases",
+            "Processing notifications whose leases expired and await reclaim.",
+            registry=self.registry,
+        )
         self.worker_up.set(1)
 
     def _lease(self):
@@ -212,10 +233,13 @@ class OperatorNotificationWorker:
     def _finish(self, row, outcome: str, *, delay: int | None = None, error: str | None = None):
         notification_id, _tenant_id, _recipient_id, _event, _payload, _attempts, lease = row
         with self.pool.connection() as connection, connection.transaction():
-            return finish_operator_security_notification(
+            finished = finish_operator_security_notification(
                 connection, notification_id=str(notification_id), lease_token=str(lease),
                 outcome=outcome, retry_after_seconds=delay, error_code=error,
             )
+        if not finished:
+            self.lease_ack_rejections.inc()
+        return finished
 
     def _record_delivery_failure(self, row, *, reason: str, permanent: bool = False) -> None:
         notification_id, _tenant_id, _recipient_id, _event, _payload, attempts, _lease = row
@@ -266,7 +290,9 @@ class OperatorNotificationWorker:
                 self.deliveries.labels(outcome="dead_letter").inc()
                 self.delivery_errors.labels(reason="recipient_unavailable").inc()
                 return
-            self.sender.send(str(recipient[0]), str(event_type))
+            self.sender.send(
+                str(recipient[0]), str(event_type), notification_id=str(notification_id),
+            )
         except smtplib.SMTPRecipientsRefused as exc:
             codes = [int(response[0]) for response in exc.recipients.values()]
             self._record_delivery_failure(
@@ -312,6 +338,7 @@ class OperatorNotificationWorker:
                 (
                     pending, processing, dead_letter, oldest_pending_age,
                     pending_age_p50, pending_age_p95, oldest_processing_age,
+                    expired_processing_leases,
                 ) = get_operator_notification_queue_metrics(connection)
             self.database_up.set(1)
             for state, value in (
@@ -322,6 +349,7 @@ class OperatorNotificationWorker:
             self.pending_age_quantile.labels(quantile="0.50").set(pending_age_p50)
             self.pending_age_quantile.labels(quantile="0.95").set(pending_age_p95)
             self.oldest_processing_age.set(oldest_processing_age)
+            self.expired_processing_leases.set(expired_processing_leases)
         except Exception:
             self.database_up.set(0)
             self.delivery_errors.labels(reason="metrics_database_query_failed").inc()
@@ -331,6 +359,8 @@ class OperatorNotificationWorker:
         self.refresh_metrics()
         rows = self._lease()
         for row in rows:
+            if int(row[5]) > 1:
+                self.lease_reclaims.inc()
             self._deliver_one(row)
         return len(rows)
 

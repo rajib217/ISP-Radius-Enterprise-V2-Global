@@ -1280,6 +1280,7 @@ def finish_operator_security_notification(
                       last_error_code = %s,
                       lease_token = NULL, lease_expires_at = NULL
                 WHERE id = %s AND status = 'processing' AND lease_token = %s
+                  AND lease_expires_at > now()
             RETURNING id""",
             (status, outcome, outcome, retry_after_seconds or 0,
              error_code, notification_id, lease_token),
@@ -1378,7 +1379,7 @@ def record_operator_provisioning_webauthn_failure(
 
 def get_operator_notification_queue_metrics(
     connection: Any,
-) -> tuple[int, int, int, float, float, float, float]:
+) -> tuple[int, int, int, float, float, float, float, int]:
     """Return queue depths and pending/processing age statistics in seconds."""
     cursor = _cursor(connection)
     try:
@@ -1410,6 +1411,9 @@ def get_operator_notification_queue_metrics(
                            min(created_at) FILTER (WHERE status = 'processing')
                        )),
                        0
+                   ),
+                   count(*) FILTER (
+                       WHERE status = 'processing' AND lease_expires_at <= now()
                    )
                  FROM operator_security_notification_outbox"""
         )
@@ -1422,6 +1426,7 @@ def get_operator_notification_queue_metrics(
             float(row[4] or 0),
             float(row[5] or 0),
             float(row[6] or 0),
+            int(row[7] or 0),
         )
     finally:
         cursor.close()

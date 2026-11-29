@@ -482,6 +482,24 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
         ).fetchone()
         assert permanent_state == ("dead_letter", 1, "smtp_permanent_failure", True)
 
+        # Duplicate outbox events with the same idempotency key are rejected.
+        duplicate_key = f"worker-dedupe:{uuid4()}"
+        with setup.transaction():
+            assert enqueue_operator_security_notification(
+                setup, notification_id=str(uuid4()), tenant_id=tenant_id,
+                recipient_user_id=user_id, event_type="mfa.factor_reset.requested",
+                dedupe_key=duplicate_key,
+            )
+            assert not enqueue_operator_security_notification(
+                setup, notification_id=str(uuid4()), tenant_id=tenant_id,
+                recipient_user_id=user_id, event_type="mfa.factor_reset.requested",
+                dedupe_key=duplicate_key,
+            )
+        assert setup.execute(
+            "SELECT count(*) FROM operator_security_notification_outbox WHERE dedupe_key = %s",
+            (duplicate_key,),
+        ).fetchone()[0] == 1
+
         # A crashed worker's expired lease is reclaimed with a fresh fencing token.
         reclaim_id = str(uuid4())
         with setup.transaction():
@@ -506,6 +524,18 @@ def test_notification_worker_postgres_delivery_and_smtp_recovery():
             (reclaim_id,),
         )
         setup.commit()
+
+        # Expired leases are observable and cannot be acknowledged by the old worker.
+        with setup.transaction():
+            assert not finish_operator_security_notification(
+                setup, notification_id=reclaim_id, lease_token=str(first_row[6]),
+                outcome="delivered",
+            )
+        from isp_radius.persistence.operator_repository import (
+            get_operator_notification_queue_metrics,
+        )
+        expired_metrics = get_operator_notification_queue_metrics(setup)
+        assert expired_metrics[7] == 1
 
         second_lease = lease_operator_security_notifications(
             setup, limit=1, lease_seconds=5, max_attempts=8,
