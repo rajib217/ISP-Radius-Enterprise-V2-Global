@@ -99,6 +99,11 @@ def test_invitation_revocation_requires_fresh_password(monkeypatch):
 def test_invitation_revocation_is_tenant_scoped_and_audited(monkeypatch):
     client, tenant_id = _setup(monkeypatch)
     observed = {}
+    notification = {}
+    monkeypatch.setattr(
+        "isp_radius.api.app.enqueue_operator_security_notification",
+        lambda _connection, **kwargs: notification.update(kwargs) or True,
+    )
     monkeypatch.setattr(
         "isp_radius.api.app.revoke_operator_provisioning_invitation",
         lambda _connection, **kwargs: observed.update(kwargs) or "target-user-id",
@@ -114,6 +119,8 @@ def test_invitation_revocation_is_tenant_scoped_and_audited(monkeypatch):
     assert response.status_code == 200
     assert response.json()["status"] == "revoked"
     assert observed["tenant_id"] == tenant_id
+    assert notification["event_type"] == "mfa.provisioning_invitation.revoked"
+    assert notification["recipient_user_id"] == "target-user-id"
 
 
 def test_privileged_invitation_approval_api_records_tenant_and_notifies(monkeypatch):

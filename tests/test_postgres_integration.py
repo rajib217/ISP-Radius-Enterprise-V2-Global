@@ -518,6 +518,7 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
             finish_operator_security_notification,
             issue_operator_provisioning_invitation,
             lease_operator_security_notifications,
+            revoke_operator_provisioning_invitation,
         )
 
         privileged_target_id = str(uuid4())
@@ -630,5 +631,34 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
         states = {str(row[0]): row[1:] for row in delivery_states}
         assert states[delivered_id] == ("delivered", True, True)
         assert states[retry_id] == ("pending", False, True)
+
+        # Revocation must return the target even when no restricted session exists.
+        revoked_invitation_id, revoked_digest = str(uuid4()), "f" * 64
+        with setup.transaction():
+            assert issue_operator_provisioning_invitation(
+                setup, invitation_id=revoked_invitation_id, tenant_id=tenant_id,
+                target_user_id=target_id, issuer_user_id=requester_id,
+                token_hash=revoked_digest,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+            assert revoke_operator_provisioning_invitation(
+                setup, invitation_id=revoked_invitation_id, tenant_id=tenant_id,
+            ) == target_id
+            assert enqueue_operator_security_notification(
+                setup, notification_id=str(uuid4()), tenant_id=tenant_id,
+                recipient_user_id=target_id,
+                event_type="mfa.provisioning_invitation.revoked",
+                dedupe_key=f"test-provisioning-revoked:{revoked_invitation_id}",
+                payload={"invitation_id": revoked_invitation_id},
+            )
+        revoked_state = setup.execute(
+            """SELECT invitation.revoked_at IS NOT NULL, notification.event_type
+                 FROM operator_mfa_provisioning_invitations AS invitation
+                 JOIN operator_security_notification_outbox AS notification
+                   ON notification.dedupe_key = %s
+                WHERE invitation.id = %s""",
+            (f"test-provisioning-revoked:{revoked_invitation_id}", revoked_invitation_id),
+        ).fetchone()
+        assert revoked_state == (True, "mfa.provisioning_invitation.revoked")
     finally:
         setup.close()
