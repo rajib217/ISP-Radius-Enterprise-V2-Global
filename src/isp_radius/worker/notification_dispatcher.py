@@ -1,7 +1,6 @@
 """Durable SMTP delivery worker for non-secret operator security notifications."""
 from __future__ import annotations
 
-import json
 import logging
 import os
 import signal
