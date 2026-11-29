@@ -1686,7 +1686,7 @@ async def operator_mfa_provisioning_totp_verify(
         membership = find_operator_tenant_membership(
             connection, user_id=user_id, tenant_id=tenant_id,
         )
-        if membership is None or str(membership[1]) in {"owner", "admin"}:
+        if membership is None:
             raise HTTPException(status_code=403, detail="Operator membership is no longer eligible")
         canonical_email, current_role = membership
         activated = activate_operator_totp_factor(

@@ -509,5 +509,80 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
             (totp_id, credential_id, session_id, target_id, request_id),
         ).fetchone()
         assert factor_states == ("revoked", "revoked", True, 0, "completed")
+
+        # Privileged first-factor provisioning is held until a distinct admin approves.
+        from isp_radius.persistence.operator_repository import (
+            approve_operator_provisioning_invitation,
+            consume_operator_provisioning_invitation,
+            enqueue_operator_security_notification,
+            issue_operator_provisioning_invitation,
+        )
+
+        privileged_target_id = str(uuid4())
+        setup.execute(
+            "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+            (
+                privileged_target_id, f"privileged-{privileged_target_id[:8]}@example.test",
+                hash_subscriber_password("integration-password"),
+            ),
+        )
+        setup.execute(
+            """
+            INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+            VALUES (%s, %s, 'admin')
+            """,
+            (tenant_id, privileged_target_id),
+        )
+        invitation_id = str(uuid4())
+        invitation_digest = "e" * 64
+        assert issue_operator_provisioning_invitation(
+            setup, invitation_id=invitation_id, tenant_id=tenant_id,
+            target_user_id=privileged_target_id, issuer_user_id=requester_id,
+            token_hash=invitation_digest,
+            expires_at=datetime.now(UTC) + timedelta(minutes=10),
+        )
+        setup.commit()
+
+        approval_barrier = Barrier(2)
+
+        def approve_invitation_once():
+            approval_barrier.wait()
+            with psycopg.connect(DATABASE_URL) as connection, connection.transaction():
+                return approve_operator_provisioning_invitation(
+                    connection, invitation_id=invitation_id, tenant_id=tenant_id,
+                    approver_user_id=approver_id,
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            invitation_approvals = list(
+                executor.map(lambda _: approve_invitation_once(), range(2))
+            )
+        assert invitation_approvals.count(privileged_target_id) == 1
+        assert invitation_approvals.count(None) == 1
+
+        with setup.transaction():
+            claimed = consume_operator_provisioning_invitation(
+                setup, token_hash=invitation_digest,
+            )
+        assert claimed is not None
+        assert str(claimed[2]) == privileged_target_id
+        with setup.transaction():
+            assert consume_operator_provisioning_invitation(
+                setup, token_hash=invitation_digest,
+            ) is None
+
+        with setup.transaction():
+            assert enqueue_operator_security_notification(
+                setup, notification_id=str(uuid4()), tenant_id=tenant_id,
+                recipient_user_id=privileged_target_id,
+                event_type="mfa.privileged_provisioning.approved",
+                dedupe_key=f"test-provisioning-approved:{invitation_id}",
+                payload={"invitation_id": invitation_id},
+            )
+        outbox = setup.execute(
+            "SELECT event_type, status FROM operator_security_notification_outbox WHERE dedupe_key = %s",
+            (f"test-provisioning-approved:{invitation_id}",),
+        ).fetchone()
+        assert outbox == ("mfa.privileged_provisioning.approved", "pending")
     finally:
         setup.close()
