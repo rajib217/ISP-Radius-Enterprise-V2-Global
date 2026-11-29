@@ -1190,12 +1190,17 @@ def revoke_operator_provisioning_invitation(
                     WHERE id = %s AND tenant_id = %s
                       AND consumed_at IS NULL AND revoked_at IS NULL
                     RETURNING id, target_user_id
+               ),
+               sessions_revoked AS (
+                   UPDATE operator_mfa_provisioning_sessions AS session
+                      SET revoked_at = now()
+                     FROM revoked
+                    WHERE session.invitation_id = revoked.id
+                    RETURNING session.id
                )
-               UPDATE operator_mfa_provisioning_sessions AS session
-                  SET revoked_at = now()
-                 FROM revoked
-                WHERE session.invitation_id = revoked.id
-               RETURNING revoked.target_user_id""",
+               SELECT revoked.target_user_id
+                 FROM revoked LEFT JOIN sessions_revoked ON true
+                LIMIT 1""",
             (invitation_id, tenant_id),
         )
         row = cursor.fetchone()

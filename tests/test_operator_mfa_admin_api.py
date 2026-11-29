@@ -8,7 +8,7 @@ from isp_radius.api.app import (
     _operator_principal_dependency,
     app,
 )
-from isp_radius.security.operator_auth import OperatorPrincipal
+from isp_radius.security.operator_auth import OperatorPrincipal, hash_token
 
 
 class FakeConnection:
@@ -19,10 +19,11 @@ class FakeConnection:
 def _setup(monkeypatch, role="admin", password_ok=True, recent_mfa=True):
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("OPERATOR_COOKIE_SECURE", "false")
+    monkeypatch.setenv("OPERATOR_ALLOWED_ORIGINS", "http://testserver")
     tenant_id, user_id = str(uuid4()), str(uuid4())
     principal = OperatorPrincipal(
         session_id="session-id", user_id=user_id, email="admin@example.test",
-        tenant_id=tenant_id, role=role, csrf_token_hash="csrf-hash",
+        tenant_id=tenant_id, role=role, csrf_token_hash=hash_token("csrf"),
     )
     connection = FakeConnection()
 

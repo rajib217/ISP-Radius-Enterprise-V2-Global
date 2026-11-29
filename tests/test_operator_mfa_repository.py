@@ -508,3 +508,58 @@ def test_security_notification_outbox_rejects_unrecognized_event_types():
         dedupe_key="d",
     )
     assert cursor.query == ""
+
+
+def test_invitation_revocation_is_tenant_scoped_and_invalidates_restricted_sessions():
+    from isp_radius.persistence.operator_repository import revoke_operator_provisioning_invitation
+
+    cursor = FakeCursor(row=("target-id",))
+    result = revoke_operator_provisioning_invitation(
+        FakeConnection(cursor), invitation_id="invite-id", tenant_id="tenant-id",
+    )
+    assert result == "target-id"
+    assert "consumed_at IS NULL" in cursor.query
+    assert "revoked_at IS NULL" in cursor.query
+    assert "session.invitation_id = revoked.id" in cursor.query
+    assert "LEFT JOIN sessions_revoked" in cursor.query
+    assert cursor.params == ("invite-id", "tenant-id")
+
+
+def test_notification_leasing_uses_skip_locked_and_bounded_parameters():
+    from isp_radius.persistence.operator_repository import lease_operator_security_notifications
+
+    cursor = FakeCursor()
+    assert lease_operator_security_notifications(
+        FakeConnection(cursor), limit=12, lease_seconds=90, max_attempts=6,
+    ) == []
+    assert "FOR UPDATE SKIP LOCKED" in cursor.query
+    assert "status = 'processing'" in cursor.query
+    assert "lease_expires_at" in cursor.query
+    assert cursor.params == (6, 12, 90)
+
+
+def test_notification_lease_finish_is_token_bound():
+    from isp_radius.persistence.operator_repository import finish_operator_security_notification
+
+    cursor = FakeCursor(row=("notification-id",))
+    assert finish_operator_security_notification(
+        FakeConnection(cursor), notification_id="notification-id",
+        lease_token="lease-token", outcome="delivered",
+    )
+    assert "status = 'processing'" in cursor.query
+    assert "lease_token = %s" in cursor.query
+    assert cursor.params == (
+        "delivered", "delivered", "delivered", 0, None,
+        "notification-id", "lease-token",
+    )
+
+
+def test_notification_retry_requires_bounded_delay():
+    from isp_radius.persistence.operator_repository import finish_operator_security_notification
+
+    cursor = FakeCursor()
+    with pytest.raises(ValueError):
+        finish_operator_security_notification(
+            FakeConnection(cursor), notification_id="notification-id",
+            lease_token="lease-token", outcome="retry", retry_after_seconds=0,
+        )
