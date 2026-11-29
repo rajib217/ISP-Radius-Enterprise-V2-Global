@@ -232,6 +232,7 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
     from datetime import UTC, datetime, timedelta
 
     from aiosmtpd.controller import Controller
+    from aiosmtpd.smtp import AuthResult
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -287,12 +288,23 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
         reservation.bind(("127.0.0.1", 0))
         smtp_port = reservation.getsockname()[1]
 
+    def authenticate(_server, _session, _envelope, _mechanism, auth_data):
+        return AuthResult(
+            success=(
+                auth_data.login == b"test-user"
+                and auth_data.password == b"test-password"
+            )
+        )
+
     controller = Controller(
         handler,
         hostname="localhost",
         port=smtp_port,
         tls_context=server_tls,
         require_starttls=True,
+        auth_required=True,
+        auth_require_tls=True,
+        authenticator=authenticate,
     )
     try:
         controller.start()
@@ -307,6 +319,8 @@ def test_smtp_sender_performs_starttls_auth_and_delivers_message(tmp_path, monke
             smtp_host="localhost",
             smtp_port=port,
             smtp_from="security@example.test",
+            smtp_username="test-user",
+            smtp_password="test-password",
         )
         SMTPNotificationSender(config).send(
             "operator@example.test", "mfa.factor_reset.completed"
