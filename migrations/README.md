@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0019 in filename order.
+- Apply every numbered migration from 0001 through 0021 in filename order.
 - These migrations assume an empty database for the baseline. Migrations 0013 through 0015 are additive and do not rewrite subscriber or financial data.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -94,3 +94,8 @@ Recovery generation requires password re-authentication, replaces the previous b
 ## 0020: MFA verification stamps on operator sessions
 
 Adds `operator_sessions.mfa_verified_at`, set only when a WebAuthn assertion, TOTP code or one-time recovery code has been successfully verified. Production API dependencies reject legacy/password-only sessions when `OPERATOR_MFA_ENFORCED=true`. Sensitive recovery-code rotation and administrative factor-reset operations require a session with MFA verification in the preceding ten minutes. The field is written by the application only after a successful MFA ceremony.
+
+
+## 0021: Controlled first-factor provisioning
+
+Adds administrator-issued, tenant-bound, one-time MFA enrollment invitations and a separate restricted enrollment-session store. Invitation and restricted bearer tokens are represented in PostgreSQL only by SHA-256 digests. Invitations expire within 15 minutes; restricted enrollment contexts expire within 10 minutes. The API currently supports first-factor TOTP enrollment for active non-privileged staff. Owner/Admin provisioning remains blocked pending two-person approval. These tables do not grant normal operator access; the restricted context is atomically exchanged for an MFA-verified normal session only after successful factor verification.

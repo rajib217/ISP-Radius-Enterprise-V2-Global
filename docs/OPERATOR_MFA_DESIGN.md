@@ -108,3 +108,12 @@ The TOTP fallback now has password-reauthenticated enrollment, encrypted pending
 - Recovery-code rotation and administrative factor-reset request/approval require a factor verification in the previous ten minutes and fresh password re-authentication. Recovery-code generation also requires explicit acknowledgement that the one-time plaintext batch will be stored securely.
 - The first factor for a new production operator must be provisioned through a controlled administrator-assisted process. The automated first-factor provisioning workflow is not implemented yet, so production console rollout remains blocked until that process is separately defined and tested. A self-service no-factor bootstrap endpoint is intentionally not exposed.
 - Database concurrency tests race two redemption attempts for the same code and two approvals for the same reset request. Exactly one transaction may win each operation.
+
+
+## Controlled first-factor provisioning (migration 0021)
+
+First-factor enrollment is administrator-issued, not self-service password-only bootstrap. An active Owner/Admin in the target tenant must have a recently MFA-verified session and complete fresh password re-authentication before issuing an invitation. The invitation is bound to one target user and tenant, expires within 15 minutes, is single-use, and stores only a SHA-256 digest of a 256-bit random token. The target must be an active non-privileged staff member with no active TOTP factor or passkey. Owner/Admin first-factor provisioning is deliberately blocked until a separate two-person approval flow is implemented.
+
+Redemption creates a separate, short-lived enrollment-only bearer context. It is not an operator session and must not satisfy normal operator authentication dependencies. Its only permitted operations are first-factor TOTP enrollment and verification. On successful enrollment, consume the restricted context atomically and issue a normal session stamped with `mfa_verified_at`. No billing, subscriber, monitoring, or tenant-management access is permitted before that transition. Never put raw invitation or restricted-session tokens in logs or database rows.
+
+Migration 0021 adds invitation and restricted-session persistence. First-factor passkey enrollment and external notification delivery remain pending. MFA enforcement remains enabled; do not use a production bypass.
