@@ -532,7 +532,7 @@ def test_notification_leasing_uses_skip_locked_and_bounded_parameters():
     assert lease_operator_security_notifications(
         FakeConnection(cursor), limit=12, lease_seconds=90, max_attempts=6,
     ) == []
-    assert "FOR UPDATE SKIP LOCKED" in cursor.query
+    assert "LIMIT %s FOR UPDATE SKIP LOCKED" in cursor.query
     assert "status = 'processing'" in cursor.query
     assert "lease_expires_at" in cursor.query
     assert cursor.params == (6, 12, 90)

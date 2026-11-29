@@ -1236,7 +1236,7 @@ def lease_operator_security_notifications(
                         OR (status = 'processing' AND lease_expires_at <= now())
                     )
                     ORDER BY next_attempt_at, created_at, id
-                    FOR UPDATE SKIP LOCKED LIMIT %s
+                    LIMIT %s FOR UPDATE SKIP LOCKED
                )
                UPDATE operator_security_notification_outbox AS notification
                   SET status = 'processing', attempts = notification.attempts + 1,
