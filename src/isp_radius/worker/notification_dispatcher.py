@@ -10,11 +10,13 @@ import time
 from dataclasses import dataclass
 from email.message import EmailMessage
 
+from prometheus_client import CollectorRegistry, Counter, Gauge, start_http_server
 from psycopg_pool import ConnectionPool
 
 from isp_radius.persistence.operator_repository import (
     finish_operator_security_notification,
     lease_operator_security_notifications,
+    get_operator_notification_queue_counts,
 )
 
 logger = logging.getLogger("isp_radius.notification_worker")
@@ -62,6 +64,8 @@ class NotificationWorkerConfig:
     max_attempts: int = 8
     retry_base_seconds: int = 5
     retry_max_seconds: int = 900
+    metrics_host: str = "127.0.0.1"
+    metrics_port: int = 9108
 
     def __post_init__(self) -> None:
         if not self.database_url or not self.smtp_host or not self.smtp_from:
@@ -76,6 +80,8 @@ class NotificationWorkerConfig:
             raise ValueError("poll_interval must be between 0.1 and 60 seconds")
         if not 1 <= self.retry_base_seconds <= self.retry_max_seconds <= 3600:
             raise ValueError("retry backoff bounds are invalid")
+        if not self.metrics_host or not 1 <= self.metrics_port <= 65535:
+            raise ValueError("notification worker metrics bind settings are invalid")
         if bool(self.smtp_username) != bool(self.smtp_password):
             raise ValueError("SMTP username and password must be configured together")
 
@@ -101,6 +107,8 @@ def config_from_environment() -> NotificationWorkerConfig:
         max_attempts=integer("OPERATOR_NOTIFICATION_MAX_ATTEMPTS", 8),
         retry_base_seconds=integer("OPERATOR_NOTIFICATION_RETRY_BASE_SECONDS", 5),
         retry_max_seconds=integer("OPERATOR_NOTIFICATION_RETRY_MAX_SECONDS", 900),
+        metrics_host=os.environ.get("OPERATOR_NOTIFICATION_METRICS_HOST", "127.0.0.1"),
+        metrics_port=integer("OPERATOR_NOTIFICATION_METRICS_PORT", 9108),
     )
 
 
@@ -148,10 +156,35 @@ class SMTPNotificationSender:
 
 
 class OperatorNotificationWorker:
-    def __init__(self, *, pool: ConnectionPool, config: NotificationWorkerConfig, sender=None):
+    def __init__(self, *, pool: ConnectionPool, config: NotificationWorkerConfig, sender=None,
+                 registry: CollectorRegistry | None = None):
         self.pool = pool
         self.config = config
         self.sender = sender or SMTPNotificationSender(config)
+        self.registry = registry or CollectorRegistry()
+        self.deliveries = Counter(
+            "isp_radius_notification_deliveries_total", "Notification delivery outcomes.",
+            labelnames=("outcome",), registry=self.registry,
+        )
+        self.queue_depth = Gauge(
+            "isp_radius_notification_queue_depth", "Notification queue depth by state.",
+            labelnames=("state",), registry=self.registry,
+        )
+        self.worker_up = Gauge(
+            "isp_radius_notification_worker_up", "Worker process is running.", registry=self.registry,
+        )
+        self.database_up = Gauge(
+            "isp_radius_notification_database_up", "Database connectivity status.", registry=self.registry,
+        )
+        self.last_success_timestamp = Gauge(
+            "isp_radius_notification_last_success_timestamp_seconds",
+            "Unix timestamp of the last successful notification delivery.", registry=self.registry,
+        )
+        self.delivery_errors = Counter(
+            "isp_radius_notification_delivery_errors_total", "Notification delivery errors.",
+            labelnames=("reason",), registry=self.registry,
+        )
+        self.worker_up.set(1)
 
     def _lease(self):
         with self.pool.connection() as connection, connection.transaction():
@@ -188,6 +221,8 @@ class OperatorNotificationWorker:
                     cursor.close()
             if recipient is None or not recipient[0]:
                 self._finish(row, "dead_letter", error="recipient_unavailable")
+                self.deliveries.labels(outcome="dead_letter").inc()
+                self.delivery_errors.labels(reason="recipient_unavailable").inc()
                 return
             self.sender.send(str(recipient[0]), str(event_type))
         except (OSError, smtplib.SMTPException, TimeoutError):
@@ -202,6 +237,8 @@ class OperatorNotificationWorker:
                     ),
                     error="smtp_delivery_failed",
                 )
+            self.deliveries.labels(outcome="dead_letter" if int(attempts) >= self.config.max_attempts else "retry").inc()
+            self.delivery_errors.labels(reason="smtp_delivery_failed").inc()
             logger.exception("operator_notification_delivery_failed id=%s", notification_id)
             return
         except Exception:
@@ -216,12 +253,32 @@ class OperatorNotificationWorker:
                     ),
                     error="worker_internal_error",
                 )
+            self.deliveries.labels(outcome="dead_letter" if int(attempts) >= self.config.max_attempts else "retry").inc()
+            self.delivery_errors.labels(reason="worker_internal_error").inc()
             logger.exception("operator_notification_worker_error id=%s", notification_id)
             return
         if not self._finish(row, "delivered"):
             logger.warning("operator_notification_lease_lost_after_send id=%s", notification_id)
+        else:
+            self.deliveries.labels(outcome="delivered").inc()
+            self.last_success_timestamp.set(time.time())
+
+    def refresh_metrics(self) -> None:
+        try:
+            with self.pool.connection() as connection:
+                pending, processing, dead_letter = get_operator_notification_queue_counts(connection)
+            self.database_up.set(1)
+            for state, value in (
+                ("pending", pending), ("processing", processing), ("dead_letter", dead_letter),
+            ):
+                self.queue_depth.labels(state=state).set(value)
+        except Exception:
+            self.database_up.set(0)
+            self.delivery_errors.labels(reason="metrics_database_query_failed").inc()
+            logger.exception("operator_notification_metrics_refresh_failed")
 
     def run_once(self) -> int:
+        self.refresh_metrics()
         rows = self._lease()
         for row in rows:
             self._deliver_one(row)
@@ -235,6 +292,7 @@ class OperatorNotificationWorker:
             except Exception:
                 logger.exception("operator_notification_worker_cycle_failed")
                 processed = 0
+            self.refresh_metrics()
             if processed == 0:
                 time.sleep(max(0.1, self.config.poll_interval - (time.monotonic() - started)))
 
@@ -254,11 +312,14 @@ def main() -> int:
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
     pool.open(wait=True, timeout=10)
+    worker = OperatorNotificationWorker(pool=pool, config=config)
     try:
-        OperatorNotificationWorker(pool=pool, config=config).run_forever(
+        start_http_server(config.metrics_port, addr=config.metrics_host, registry=worker.registry)
+        worker.run_forever(
             should_stop=lambda: stopping,
         )
     finally:
+        worker.worker_up.set(0)
         pool.close()
     return 0
 
