@@ -1,0 +1,12 @@
+# Merge this scrape job and rule_files entry into the Prometheus server config.
+# The worker defaults to 127.0.0.1:9108. Run a local Prometheus agent or
+# securely expose the endpoint on a private interface with firewall controls.
+scrape_configs:
+  - job_name: isp-radius-notification-worker
+    scrape_interval: 15s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: ["127.0.0.1:9108"]
+
+rule_files:
+  - /etc/prometheus/rules/notification-worker-alerts.yml

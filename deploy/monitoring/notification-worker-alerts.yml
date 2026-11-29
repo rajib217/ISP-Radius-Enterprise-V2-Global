@@ -1,0 +1,90 @@
+groups:
+  - name: isp-radius-notification-worker
+    interval: 30s
+    rules:
+      - alert: RadiusNotificationWorkerMetricsDown
+        expr: up{job="isp-radius-notification-worker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: notification-worker
+        annotations:
+          summary: Notification worker metrics endpoint is unavailable
+          description: Prometheus cannot scrape the notification worker at {{ $labels.instance }}. Check the service and metrics listener.
+
+      - alert: RadiusNotificationWorkerStopped
+        expr: isp_radius_notification_worker_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: notification-worker
+        annotations:
+          summary: Notification worker reports itself stopped
+          description: The notification worker process is not running normally. Inspect systemd and worker logs.
+
+      - alert: RadiusNotificationDatabaseUnavailable
+        expr: isp_radius_notification_database_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: notification-worker
+        annotations:
+          summary: Notification worker cannot query PostgreSQL
+          description: Queue metrics refresh failed. Check PostgreSQL availability, connectivity and migration state.
+
+      - alert: RadiusNotificationQueueBacklog
+        expr: isp_radius_notification_queue_depth{state="pending"} > 100
+        for: 5m
+        labels:
+          severity: warning
+          component: notification-worker
+        annotations:
+          summary: Security notification queue backlog is high
+          description: More than 100 notifications have remained pending for at least five minutes. Check SMTP delivery and worker throughput.
+
+      - alert: RadiusNotificationDeadLetters
+        expr: isp_radius_notification_queue_depth{state="dead_letter"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: notification-worker
+        annotations:
+          summary: Security notifications entered the dead-letter queue
+          description: One or more security notifications could not be delivered after retry exhaustion or a permanent recipient error. Investigate and replay only after correcting the cause.
+
+      - alert: RadiusNotificationDeliveryRetries
+        expr: increase(isp_radius_notification_deliveries_total{outcome="retry"}[10m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+          component: notification-worker
+        annotations:
+          summary: Repeated security notification delivery retries
+          description: More than five delivery retries occurred in ten minutes. Check SMTP credentials, TLS, provider limits and network connectivity.
+
+      - alert: RadiusNotificationSMTPFailures
+        expr: increase(isp_radius_notification_delivery_errors_total{reason="smtp_delivery_failed"}[10m]) > 3
+        for: 2m
+        labels:
+          severity: warning
+          component: notification-worker
+        annotations:
+          summary: SMTP delivery is repeatedly failing
+          description: SMTP errors are increasing. Check provider status, authentication, sender policy and TLS configuration.
+
+      - alert: RadiusNotificationNoRecentSuccessWithPendingWork
+        expr: |
+          (isp_radius_notification_queue_depth{state="pending"} > 0)
+          and
+          (
+            (isp_radius_notification_last_success_timestamp_seconds == 0)
+            or
+            (time() - isp_radius_notification_last_success_timestamp_seconds > 900)
+          )
+        for: 5m
+        labels:
+          severity: critical
+          component: notification-worker
+        annotations:
+          summary: Pending security notifications have no recent successful delivery
+          description: Pending work exists but no successful delivery has been recorded for more than 15 minutes. Confirm SMTP configuration and inspect dead letters.
