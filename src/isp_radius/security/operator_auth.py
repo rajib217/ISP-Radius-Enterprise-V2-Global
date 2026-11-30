@@ -15,11 +15,20 @@ _PASSWORD_HASHER = PasswordHasher()
 
 _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "owner": frozenset({"*"}),
-    "admin": frozenset({"*"}),
-    "operations": frozenset({"sessions:read", "sessions:disconnect", "nas:read", "nas:write"}),
-    "billing": frozenset({"billing:read", "billing:write", "invoices:read", "payments:write"}),
-    "support": frozenset({"sessions:read", "subscribers:read", "tickets:write"}),
-    "viewer": frozenset({"sessions:read", "subscribers:read", "billing:read"}),
+    "admin": frozenset({
+        "mfa:self", "mfa:admin", "notifications:read", "notifications:replay",
+        "sessions:read",
+    }),
+    "operations": frozenset({
+        "mfa:self", "sessions:read", "sessions:disconnect", "nas:read", "nas:write",
+    }),
+    "billing": frozenset({
+        "mfa:self", "billing:read", "billing:write", "invoices:read", "payments:write",
+    }),
+    "support": frozenset({
+        "mfa:self", "sessions:read", "subscribers:read", "tickets:write",
+    }),
+    "viewer": frozenset({"mfa:self", "sessions:read", "subscribers:read", "billing:read"}),
 }
 
 
