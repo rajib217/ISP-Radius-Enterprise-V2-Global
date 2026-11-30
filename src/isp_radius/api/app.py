@@ -60,6 +60,8 @@ from isp_radius.persistence.operator_repository import (
     list_active_operator_webauthn_credential_ids,
     list_operator_mfa_reset_requests,
     list_operator_provisioning_approvals,
+    list_operator_notification_dead_letters,
+    replay_operator_security_notification,
     operator_login_rate_limited,
     operator_session_recently_mfa_verified,
     record_operator_login_failure,
@@ -2169,6 +2171,93 @@ def operator_logout(
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
+
+
+
+@app.get("/operator/notifications/dead-letter")
+def operator_notification_dead_letters(
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """List dead-letter notifications within the authenticated tenant."""
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+    rows = list_operator_notification_dead_letters(
+        connection, tenant_id=principal.tenant_id, limit=limit, offset=offset,
+    )
+    return {
+        "items": [
+            {
+                "id": str(row[0]),
+                "event_type": row[1],
+                "recipient_email": row[2],
+                "attempts": int(row[3]),
+                "last_error_code": row[4],
+                "created_at": row[5].isoformat(),
+                "replay_count": int(row[6]),
+                "last_replayed_at": row[7].isoformat() if row[7] else None,
+            }
+            for row in rows
+        ],
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@app.post("/operator/notifications/{notification_id}/replay")
+async def operator_notification_replay(
+    notification_id: str,
+    request: Request,
+    x_csrf_token: str | None = Header(default=None),
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Replay one dead-letter notification after fresh MFA and password checks."""
+    _operator_origin_guard(request)
+    _operator_csrf_guard(request, principal, x_csrf_token)
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+    try:
+        normalized_id = str(UUID(notification_id))
+        payload = await request.json()
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid notification replay request") from None
+    password = payload.get("password") if isinstance(payload, dict) else None
+    password_row = find_operator_password_hash(connection, user_id=principal.user_id)
+    if (
+        not isinstance(password, str) or not password or len(password) > 1024
+        or password_row is None or password_row[1] != "active"
+        or not verify_operator_password(password_row[0], password)
+    ):
+        raise HTTPException(status_code=401, detail="Password re-authentication failed")
+    with connection.transaction():
+        replay_count = replay_operator_security_notification(
+            connection, notification_id=normalized_id,
+            tenant_id=principal.tenant_id, actor_user_id=principal.user_id,
+        )
+        if replay_count is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Notification is not replayable or its replay limit was reached",
+            )
+        insert_operator_audit_event(
+            connection, tenant_id=principal.tenant_id, actor_user_id=principal.user_id,
+            actor_kind="operator", action="notification.dead_letter.replayed",
+            remote_ip=_operator_client_ip(request), target_type="security_notification",
+            target_id=normalized_id,
+            metadata={"replay_count": replay_count, "severity": "high"},
+        )
+    return {"status": "requeued", "notification_id": normalized_id, "replay_count": replay_count}
 
 
 @app.get("/operator/monitoring/sessions")

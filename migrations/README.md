@@ -108,3 +108,8 @@ Adds explicit second-person approval metadata for first-factor provisioning of O
 - `0023_operator_notification_delivery_leases.sql`: lease-based notification delivery, retry and dead-letter support.
 - `0024_operator_invitation_revocation_alert.sql`: allows a non-secret alert when an enrollment invitation is revoked.
 - `0025_operator_provisioning_passkey_challenges.sql`: adds one-time WebAuthn challenges bound to restricted first-factor enrollment sessions.
+
+
+## 0026: Notification dead-letter administration
+
+Adds bounded replay metadata to the durable notification outbox. Owner/Admin operators can inspect dead-letter metadata only within their active tenant after recent MFA verification. Manual replay requires CSRF validation, recent MFA and password re-authentication; only dead-letter rows can be requeued, attempts are reset, and manual replay is capped at ten per notification. Each successful replay is recorded in the immutable operator audit log in the same database transaction. The listing deliberately omits notification payload contents.

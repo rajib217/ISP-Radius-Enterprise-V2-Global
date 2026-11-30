@@ -1432,6 +1432,55 @@ def get_operator_notification_queue_metrics(
         cursor.close()
 
 
+
+def list_operator_notification_dead_letters(
+    connection: Any, *, tenant_id: str, limit: int = 50, offset: int = 0,
+) -> list[tuple[Any, ...]]:
+    """List tenant-owned dead-letter notifications without exposing payload contents."""
+    if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+        raise ValueError("notification listing bounds are invalid")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT notification.id, notification.event_type, recipient.email,
+                      notification.attempts, notification.last_error_code,
+                      notification.created_at, notification.replay_count,
+                      notification.last_replayed_at
+                 FROM operator_security_notification_outbox AS notification
+                 JOIN operator_users AS recipient
+                   ON recipient.id = notification.recipient_user_id
+                WHERE notification.tenant_id = %s
+                  AND notification.status = 'dead_letter'
+                ORDER BY notification.created_at DESC, notification.id
+                LIMIT %s OFFSET %s""",
+            (tenant_id, limit, offset),
+        )
+        return cursor.fetchall()
+    finally:
+        cursor.close()
+
+
+def replay_operator_security_notification(
+    connection: Any, *, notification_id: str, tenant_id: str, actor_user_id: str,
+) -> int | None:
+    """Requeue a dead-letter notification once per request, capped at ten manual replays."""
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """UPDATE operator_security_notification_outbox
+                  SET status = 'pending', attempts = 0, next_attempt_at = now(),
+                      last_error_code = NULL, replay_count = replay_count + 1,
+                      last_replayed_at = now(), last_replayed_by_user_id = %s
+                WHERE id = %s AND tenant_id = %s AND status = 'dead_letter'
+                  AND replay_count < 10
+            RETURNING replay_count""",
+            (actor_user_id, notification_id, tenant_id),
+        )
+        row = cursor.fetchone()
+        return int(row[0]) if row is not None else None
+    finally:
+        cursor.close()
+
 def get_operator_notification_queue_counts(connection: Any) -> tuple[int, int, int]:
     """Return pending, processing and dead-letter queue depths."""
     return get_operator_notification_queue_metrics(connection)[:3]
