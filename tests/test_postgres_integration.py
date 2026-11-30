@@ -942,3 +942,77 @@ def test_operator_recovery_redemption_and_factor_reset_are_concurrency_safe():
         assert revoked_state == (True, "mfa.provisioning_invitation.revoked")
     finally:
         setup.close()
+
+
+def test_notification_dead_letter_admin_listing_and_replay():
+    from isp_radius.persistence.operator_repository import (
+        list_operator_notification_dead_letters,
+        replay_operator_security_notification,
+    )
+
+    tenant_id, operator_id, notification_id = (
+        str(uuid4()), str(uuid4()), str(uuid4()),
+    )
+    with psycopg.connect(DATABASE_URL) as connection:
+        with connection.transaction():
+            connection.execute(
+                """INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                   VALUES (%s, 'DLQ Tenant', %s, 'BDT', 'Asia/Dhaka')""",
+                (tenant_id, f"dlq-{tenant_id[:8]}"),
+            )
+            from isp_radius.aaa.authentication import hash_subscriber_password
+
+            connection.execute(
+                """INSERT INTO operator_users (id, email, password_hash)
+                   VALUES (%s, %s, %s)""",
+                (operator_id, f"dlq-{operator_id[:8]}@example.test",
+                 hash_subscriber_password("dlq-test-password")),
+            )
+            connection.execute(
+                """INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                   VALUES (%s, %s, 'admin')""",
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """INSERT INTO operator_security_notification_outbox (
+                       id, tenant_id, recipient_user_id, event_type, dedupe_key,
+                       payload, status, attempts, last_error_code
+                   ) VALUES (%s, %s, %s, 'mfa.factor_reset.requested', %s,
+                             '{"private":"must-not-be-listed"}', 'dead_letter', 8,
+                             'smtp_permanent_failure')""",
+                (notification_id, tenant_id, operator_id, f"dlq:{notification_id}"),
+            )
+        rows = list_operator_notification_dead_letters(
+            connection, tenant_id=tenant_id, limit=10, offset=0,
+        )
+        assert len(rows) == 1
+        assert str(rows[0][0]) == notification_id
+        assert rows[0][1] == "mfa.factor_reset.requested"
+        assert rows[0][3] == 8
+        assert rows[0][4] == "smtp_permanent_failure"
+        assert len(rows[0]) == 8
+
+        with connection.transaction():
+            replay_count = replay_operator_security_notification(
+                connection, notification_id=notification_id,
+                tenant_id=tenant_id, actor_user_id=operator_id,
+            )
+        assert replay_count == 1
+
+        state = connection.execute(
+            """SELECT status, attempts, replay_count, last_error_code,
+                      last_replayed_by_user_id, lease_token, lease_expires_at
+                 FROM operator_security_notification_outbox WHERE id = %s""",
+            (notification_id,),
+        ).fetchone()
+        assert state == ("pending", 0, 1, None, operator_id, None, None)
+
+        with connection.transaction():
+            assert replay_operator_security_notification(
+                connection, notification_id=notification_id,
+                tenant_id=str(uuid4()), actor_user_id=operator_id,
+            ) is None
+            assert replay_operator_security_notification(
+                connection, notification_id=notification_id,
+                tenant_id=tenant_id, actor_user_id=operator_id,
+            ) is None
