@@ -10,7 +10,9 @@
 - [x] Versioned database migrations and repository layer for current implemented domains.
 - [x] Private API baseline and monitoring service-token authentication.
 - [ ] Human operator identity, secure login/session lifecycle, tenant membership and RBAC.
-- [ ] Centralized audit identity and privileged-action audit coverage.
+- [x] Centralized audit identity and privileged-action audit coverage.
+- [x] Centralized operator RBAC dependencies and explicit role permission matrix for implemented operator APIs.
+
 
 ## Phase 2: AAA core
 - [x] Idempotent accounting ingestion and transactional session projection.
