@@ -54,7 +54,7 @@ def test_csrf_requires_header_cookie_and_database_hash_to_match():
 def test_role_permissions_are_explicit_and_unknown_roles_deny_all():
     assert "*" in permissions_for_role("owner")
     assert permissions_for_role("viewer") == frozenset(
-        {"sessions:read", "subscribers:read", "billing:read"}
+        {"mfa:self", "sessions:read", "subscribers:read", "billing:read"}
     )
     assert "sessions:disconnect" not in permissions_for_role("viewer")
     assert permissions_for_role("unrecognized") == frozenset()
