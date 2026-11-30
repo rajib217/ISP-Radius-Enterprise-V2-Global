@@ -48,6 +48,7 @@ from isp_radius.persistence.operator_repository import (
     find_active_operator_webauthn_credential,
     find_operator_memberships,
     find_operator_password_hash,
+    get_operator_notification_dashboard,
     find_operator_provisioning_invitation_approval_required,
     find_operator_tenant_membership,
     find_pending_operator_login_mfa_challenge,
@@ -2172,6 +2173,25 @@ def operator_logout(
     return response
 
 
+
+
+@app.get("/operator/notifications/dashboard")
+def operator_notification_dashboard(
+    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    window_hours: int = Query(default=24, ge=1, le=168),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return tenant-scoped notification queue health for the admin console."""
+    if principal.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Owner or admin role required")
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+    metrics = get_operator_notification_dashboard(
+        connection, tenant_id=principal.tenant_id, window_hours=window_hours,
+    )
+    return metrics
 
 
 @app.get("/operator/notifications/dead-letter")

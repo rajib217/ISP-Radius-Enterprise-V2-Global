@@ -1018,3 +1018,66 @@ def test_notification_dead_letter_admin_listing_and_replay():
                 connection, notification_id=notification_id,
                 tenant_id=tenant_id, actor_user_id=operator_id,
             ) is None
+
+
+
+def test_notification_dashboard_repository_is_tenant_scoped():
+    from isp_radius.persistence.operator_repository import (
+        get_operator_notification_dashboard,
+    )
+    from isp_radius.aaa.authentication import hash_subscriber_password
+
+    root = Path(__file__).parents[1]
+    connection = psycopg.connect(DATABASE_URL)
+    try:
+        for migration in sorted((root / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql")):
+            connection.execute(migration.read_text(encoding="utf-8"))
+
+        tenant_id, other_tenant_id, user_id = str(uuid4()), str(uuid4()), str(uuid4())
+        connection.execute(
+            """INSERT INTO tenants (id, name, slug, default_currency, timezone)
+               VALUES (%s, 'Notification Dashboard Tenant', %s, 'BDT', 'Asia/Dhaka'),
+                      (%s, 'Other Notification Tenant', %s, 'BDT', 'Asia/Dhaka')""",
+            (tenant_id, f"nd-{tenant_id[:8]}", other_tenant_id, f"nd-{other_tenant_id[:8]}"),
+        )
+        connection.execute(
+            "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+            (user_id, f"dashboard-{user_id[:8]}@example.test",
+             hash_subscriber_password("notification-dashboard-test")),
+        )
+        connection.execute(
+            """INSERT INTO operator_security_notification_outbox
+               (id, tenant_id, recipient_user_id, event_type, dedupe_key, status,
+                attempts, created_at)
+               VALUES (%s, %s, %s, 'mfa.factor_reset.requested', %s, 'pending',
+                       2, now() - interval '10 minutes'),
+                      (%s, %s, %s, 'mfa.factor_reset.requested', %s, 'pending',
+                       0, now() - interval '20 minutes')""",
+            (str(uuid4()), tenant_id, user_id, f"dashboard-pending-{tenant_id}",
+             str(uuid4()), other_tenant_id, user_id, f"dashboard-pending-{other_tenant_id}"),
+        )
+        delivered_id = str(uuid4())
+        connection.execute(
+            """INSERT INTO operator_security_notification_outbox
+               (id, tenant_id, recipient_user_id, event_type, dedupe_key, status,
+                attempts, created_at, delivered_at)
+               VALUES (%s, %s, %s, 'mfa.factor_reset.requested', %s, 'delivered',
+                       2, now() - interval '2 hours', now() - interval '1 hour')""",
+            (delivered_id, tenant_id, user_id, f"dashboard-delivered-{delivered_id}"),
+        )
+        dashboard = get_operator_notification_dashboard(
+            connection, tenant_id=tenant_id, window_hours=24,
+        )
+        assert dashboard["queue"]["pending"] == 1
+        assert dashboard["queue"]["delivered_total"] == 1
+        assert dashboard["queue"]["retry_waiting"] == 1
+        assert dashboard["window"]["delivered"] == 1
+        assert dashboard["window"]["delivered_after_retry"] == 1
+        assert len(dashboard["delivered_by_hour"]) == 1
+        assert "payload" not in dashboard
+        with pytest.raises(ValueError):
+            get_operator_notification_dashboard(
+                connection, tenant_id=tenant_id, window_hours=0,
+            )
+    finally:
+        connection.close()

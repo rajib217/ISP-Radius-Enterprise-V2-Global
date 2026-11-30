@@ -764,3 +764,47 @@ def test_notification_dead_letter_replay_requires_csrf_mfa_and_password(monkeypa
     assert replayed[0]["tenant_id"] == principal.tenant_id
     assert replayed[0]["actor_user_id"] == principal.user_id
     assert audits[0]["action"] == "notification.dead_letter.replayed"
+
+
+
+def test_notification_dashboard_is_tenant_scoped_and_requires_recent_mfa(monkeypatch):
+    from isp_radius.api.app import _operator_principal_dependency
+    from isp_radius.security.operator_auth import OperatorPrincipal
+
+    client, _ = _client(monkeypatch, [])
+    tenant_id = str(uuid4())
+    principal = OperatorPrincipal(
+        user_id=str(uuid4()), email="admin@example.test", tenant_id=tenant_id,
+        role="admin", session_id=str(uuid4()), csrf_token_hash=hash_token("csrf-value"),
+    )
+    app.dependency_overrides[_operator_principal_dependency] = lambda: principal
+    calls = []
+    monkeypatch.setattr(
+        "isp_radius.api.app.operator_session_recently_mfa_verified",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.get_operator_notification_dashboard",
+        lambda *_a, **kwargs: calls.append(kwargs) or {
+            "window_hours": 24,
+            "queue": {"pending": 2, "processing": 1, "delivered_total": 40,
+                      "dead_letter": 1, "failed": 0, "retry_waiting": 1,
+                      "expired_processing_leases": 0},
+            "pending_age_seconds": {"oldest": 60.0, "p50": 30.0, "p95": 55.0},
+            "processing_oldest_age_seconds": 10.0,
+            "window": {"delivered": 12, "delivered_after_retry": 2,
+                       "dead_letter_created": 1},
+            "delivered_by_hour": [],
+            "generated_at": "2026-11-30T00:00:00+00:00",
+        },
+    )
+    try:
+        response = client.get("/operator/notifications/dashboard?window_hours=24")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["queue"]["pending"] == 2
+    assert calls[0]["tenant_id"] == tenant_id
+    assert calls[0]["window_hours"] == 24
+    assert "payload" not in response.text

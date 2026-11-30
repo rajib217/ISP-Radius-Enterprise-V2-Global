@@ -1484,3 +1484,96 @@ def replay_operator_security_notification(
 def get_operator_notification_queue_counts(connection: Any) -> tuple[int, int, int]:
     """Return pending, processing and dead-letter queue depths."""
     return get_operator_notification_queue_metrics(connection)[:3]
+
+
+def get_operator_notification_dashboard(
+    connection: Any, *, tenant_id: str, window_hours: int = 24,
+) -> dict[str, Any]:
+    """Return tenant-scoped queue health and delivered-volume buckets without payload data."""
+    if not 1 <= window_hours <= 168:
+        raise ValueError("notification dashboard window must be between 1 and 168 hours")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """SELECT
+                   count(*) FILTER (WHERE status = 'pending'),
+                   count(*) FILTER (WHERE status = 'processing'),
+                   count(*) FILTER (WHERE status = 'delivered'),
+                   count(*) FILTER (WHERE status = 'dead_letter'),
+                   count(*) FILTER (WHERE status = 'failed'),
+                   coalesce(extract(epoch FROM now() - (
+                       min(created_at) FILTER (WHERE status = 'pending')
+                   )), 0),
+                   coalesce(percentile_cont(0.50) WITHIN GROUP (
+                       ORDER BY extract(epoch FROM now() - created_at)
+                   ) FILTER (WHERE status = 'pending'), 0),
+                   coalesce(percentile_cont(0.95) WITHIN GROUP (
+                       ORDER BY extract(epoch FROM now() - created_at)
+                   ) FILTER (WHERE status = 'pending'), 0),
+                   coalesce(extract(epoch FROM now() - (
+                       min(created_at) FILTER (WHERE status = 'processing')
+                   )), 0),
+                   count(*) FILTER (
+                       WHERE status = 'processing' AND lease_expires_at <= now()
+                   ),
+                   count(*) FILTER (
+                       WHERE status = 'pending' AND attempts > 0
+                   ),
+                   count(*) FILTER (
+                       WHERE status = 'delivered'
+                         AND delivered_at >= now() - (%s * interval '1 hour')
+                   ),
+                   count(*) FILTER (
+                       WHERE status = 'delivered' AND attempts > 1
+                         AND delivered_at >= now() - (%s * interval '1 hour')
+                   ),
+                   count(*) FILTER (
+                       WHERE status = 'dead_letter'
+                         AND created_at >= now() - (%s * interval '1 hour')
+                   ),
+                   now()
+              FROM operator_security_notification_outbox
+             WHERE tenant_id = %s""",
+            (window_hours, window_hours, window_hours, tenant_id),
+        )
+        row = cursor.fetchone()
+        cursor.execute(
+            """SELECT date_trunc('hour', delivered_at), count(*)
+                 FROM operator_security_notification_outbox
+                WHERE tenant_id = %s AND status = 'delivered'
+                  AND delivered_at >= now() - (%s * interval '1 hour')
+                GROUP BY date_trunc('hour', delivered_at)
+                ORDER BY date_trunc('hour', delivered_at)""",
+            (tenant_id, window_hours),
+        )
+        buckets = cursor.fetchall()
+        return {
+            "window_hours": window_hours,
+            "queue": {
+                "pending": int(row[0] or 0),
+                "processing": int(row[1] or 0),
+                "delivered_total": int(row[2] or 0),
+                "dead_letter": int(row[3] or 0),
+                "failed": int(row[4] or 0),
+                "retry_waiting": int(row[10] or 0),
+                "expired_processing_leases": int(row[9] or 0),
+            },
+            "pending_age_seconds": {
+                "oldest": float(row[5] or 0),
+                "p50": float(row[6] or 0),
+                "p95": float(row[7] or 0),
+            },
+            "processing_oldest_age_seconds": float(row[8] or 0),
+            "window": {
+                "delivered": int(row[11] or 0),
+                "delivered_after_retry": int(row[12] or 0),
+                "dead_letter_created": int(row[13] or 0),
+            },
+            "delivered_by_hour": [
+                {"bucket_start": bucket.isoformat(), "count": int(count)}
+                for bucket, count in buckets
+            ],
+            "generated_at": row[14].isoformat(),
+        }
+    finally:
+        cursor.close()
