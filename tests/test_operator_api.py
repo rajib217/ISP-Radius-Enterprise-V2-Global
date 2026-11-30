@@ -5,7 +5,11 @@ import pytest
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 
-from isp_radius.api.app import _database_connection, app
+from isp_radius.api.app import (
+    _database_connection,
+    _operator_principal_dependency,
+    app,
+)
 from isp_radius.security.operator_auth import hash_token
 
 
@@ -808,3 +812,83 @@ def test_notification_dashboard_is_tenant_scoped_and_requires_recent_mfa(monkeyp
     assert calls[0]["tenant_id"] == tenant_id
     assert calls[0]["window_hours"] == 24
     assert "payload" not in response.text
+
+
+def test_operator_rbac_role_permissions_are_explicit_and_fail_closed():
+    from isp_radius.security.operator_auth import permissions_for_role
+
+    assert "*" in permissions_for_role("owner")
+    assert permissions_for_role("admin") == frozenset({
+        "mfa:self", "mfa:admin", "notifications:read", "notifications:replay",
+        "sessions:read",
+    })
+    assert "mfa:self" in permissions_for_role("operations")
+    assert "mfa:self" in permissions_for_role("billing")
+    assert "mfa:self" in permissions_for_role("support")
+    assert "mfa:self" in permissions_for_role("viewer")
+    assert "mfa:admin" not in permissions_for_role("viewer")
+    assert "notifications:read" not in permissions_for_role("viewer")
+    assert "future:dangerous_action" not in permissions_for_role("admin")
+    assert permissions_for_role("unknown") == frozenset()
+
+
+def test_notification_route_denies_viewer_before_repository_access(monkeypatch):
+    from isp_radius.security.operator_auth import OperatorPrincipal
+
+    principal = OperatorPrincipal(
+        user_id=str(uuid4()), email="viewer@example.test", tenant_id=str(uuid4()),
+        role="viewer", session_id=str(uuid4()), csrf_token_hash=hash_token("csrf"),
+    )
+    client, _ = _client(monkeypatch, [])
+    app.dependency_overrides[_operator_principal_dependency] = lambda: principal
+    called = False
+
+    def unexpected_repository(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(
+        "isp_radius.api.app.get_operator_notification_dashboard",
+        unexpected_repository,
+    )
+    try:
+        response = client.get("/operator/notifications/dashboard")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+    assert called is False
+
+
+def test_mfa_admin_route_denies_operations_role_before_mutation(monkeypatch):
+    from isp_radius.security.operator_auth import OperatorPrincipal
+
+    principal = OperatorPrincipal(
+        user_id=str(uuid4()), email="ops@example.test", tenant_id=str(uuid4()),
+        role="operations", session_id=str(uuid4()), csrf_token_hash=hash_token("csrf"),
+    )
+    client, _ = _client(monkeypatch, [])
+    app.dependency_overrides[_operator_principal_dependency] = lambda: principal
+    called = False
+
+    def unexpected_mutation(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        return "request-id"
+
+    monkeypatch.setattr(
+        "isp_radius.api.app.create_operator_factor_reset_request",
+        unexpected_mutation,
+    )
+    try:
+        response = client.post(
+            "/operator/mfa/reset-requests",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": "csrf"},
+            json={"target_user_id": str(uuid4()), "reason": "test"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+    assert called is False
