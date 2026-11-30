@@ -16,6 +16,10 @@ Last updated: 2026-11-30
 - Notification dead-letter listing and bounded, audited replay with recent MFA and password re-authentication.
 - Notification dashboard API: tenant-scoped queue health, queue age percentiles, retry counts and hourly successful-delivery trend.
 - Notification API contracts and frontend integration guidance.
+- Centralized per-route operator RBAC for self-service MFA, privileged MFA administration,
+  notification inspection/replay and session monitoring. Admin permissions are explicit and
+  unknown permissions fail closed.
+
 
 ## Current verified baseline
 - Previous completed baseline before dashboard work: `7e553235bfa44764c5d6111bf338c903d15b807b`.
