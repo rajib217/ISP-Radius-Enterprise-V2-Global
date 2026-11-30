@@ -72,3 +72,30 @@ Before browser release:
 
 ## Explicit non-goals for the first release
 No browser-stored service bearer token, no tenant selection by arbitrary request parameter, no write operations, no claim that a stale session is offline, and no automatic cleanup or billing based on monitoring state.
+
+
+## Operator RBAC permission matrix
+
+All protected operator routes use the reusable `require_operator_permission("resource:action")`
+dependency. Unknown roles and unlisted permissions are denied. Permissions are resolved from the
+authenticated server-side membership, never from browser-supplied values.
+
+| Role | Explicit permissions |
+|---|---|
+| owner | All permissions (`*`) |
+| admin | `mfa:self`, `mfa:admin`, `notifications:read`, `notifications:replay`, `sessions:read` |
+| operations | `mfa:self`, `sessions:read`, `sessions:disconnect`, `nas:read`, `nas:write` |
+| billing | `mfa:self`, `billing:read`, `billing:write`, `invoices:read`, `payments:write` |
+| support | `mfa:self`, `sessions:read`, `subscribers:read`, `tickets:write` |
+| viewer | `mfa:self`, `sessions:read`, `subscribers:read`, `billing:read` |
+
+Permission boundaries:
+- `mfa:self`: manage the signed-in operator's own TOTP/passkey and recovery codes.
+- `mfa:admin`: request/approve recovery resets and issue/approve/revoke first-factor invitations.
+- `notifications:read`: view tenant-scoped notification dashboard and dead-letter queue.
+- `notifications:replay`: replay a dead-letter notification with existing CSRF, recent-MFA and password checks.
+- `sessions:read`: access the read-only, tenant-scoped session monitoring BFF.
+
+Owner retains wildcard access. Admin permissions are deliberately explicit, so adding a future permission
+does not silently grant it to every admin. High-risk actions retain recent-MFA, password re-authentication,
+CSRF/Origin and audit controls in addition to RBAC.
