@@ -5,36 +5,38 @@ Last updated: 2026-11-30
 ## Repository
 - Project: ISP RADIUS Enterprise V2
 - Repository: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global
-- Active branch: `main`
+- Active branch: main
 - V1 is out of scope. Do not modify V1.
 
-## Completed and verified
-- Tenant-scoped RADIUS authentication, accounting event ingestion and subscriber session projection.
+## Completed backend capabilities
+- Tenant-scoped RADIUS authentication, accounting event ingestion, idempotent session projection and usage metering.
 - CoA/Disconnect durable outbox, fenced worker leases, retry handling and RFC 5176 UDP transport foundation.
-- Operator authentication, secure sessions, role permissions, WebAuthn/TOTP MFA, recovery codes and dual-control reset/provisioning.
+- Operator authentication, secure sessions, explicit RBAC, WebAuthn/TOTP MFA, recovery codes and dual-control reset/provisioning.
 - Security notification outbox, SMTP delivery worker, retry/dead-letter handling and delivery observability.
 - Notification dead-letter listing and bounded, audited replay with recent MFA and password re-authentication.
-- Notification dashboard API: tenant-scoped queue health, queue age percentiles, retry counts and hourly successful-delivery trend.
-- Notification API contracts and frontend integration guidance.
-- Centralized per-route operator RBAC for self-service MFA, privileged MFA administration,
-  notification inspection/replay and session monitoring. Admin permissions are explicit and
-  unknown permissions fail closed.
+- Notification dashboard API with tenant-scoped queue health and delivery metrics.
+- Centralized per-route operator RBAC with explicit admin permissions and deny-by-default behavior.
+- PostgreSQL-backed distributed API rate limiting for operator routes and RADIUS authentication, authorization and accounting.
+- Rate-limit responses, Retry-After, fixed-window counters, bounded expiry cleanup and security documentation.
 
-
-## Current verified baseline
-- Previous completed baseline before dashboard work: `7e553235bfa44764c5d6111bf338c903d15b807b`.
-- Dashboard feature status is pending CI until its GitHub Actions run completes successfully. Do not mark it complete before CI success.
-
-## Frontend integration invariants
+## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
 - Tenant scope is derived from the server-side operator session.
-- Every tenant-owned query must include the authenticated tenant ID.
+- Every tenant-owned query includes the authenticated tenant ID.
 - Every privileged mutation is backend-authorized, CSRF-protected, MFA-gated where specified, and audited.
-- Keep API request/response schemas in `docs/NOTIFICATION_DASHBOARD_API.md`; update them whenever implementation changes.
-- Keep module architecture in `docs/ARCHITECTURE.md` and frontend request/security rules in `docs/FRONTEND_INTEGRATION.md`.
+- Rate-limit keys are one-way SHA-256 digests. Raw IP addresses and usernames are not stored in the rate-limit table.
+- Operator rate limits are shared across API workers through PostgreSQL. Protected operator routes fail closed if the rate-limit store is unavailable.
+- Client IP uses the direct network peer. Forwarded headers are not trusted implicitly.
+- Frontend must handle 429 responses and Retry-After without retry loops. See docs/FRONTEND_INTEGRATION.md.
+- Keep module architecture in docs/ARCHITECTURE.md and security rules in docs/OPERATOR_CONSOLE_SECURITY.md.
+
+## Database
+- Latest schema migration: 0027_api_rate_limits.sql.
+- Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
+- Schedule bounded cleanup of expired API rate-limit rows.
 
 ## Next work
-1. Run Ruff and the complete unit/PostgreSQL integration suite in CI for the notification dashboard feature.
-2. Fix all failures before starting another feature.
-3. Continue the next backend module with API contract, database notes, authorization matrix and tests updated alongside code.
-4. Begin the full frontend in staged module integration once the core operator APIs and domain contracts are stable.
+1. Run Ruff, unit tests and PostgreSQL integration tests for the rate-limiting feature.
+2. Resolve all CI failures before beginning another feature.
+3. Continue backend AAA protocol and production-hardening work, keeping API contracts and operational notes in Markdown.
+4. Begin full frontend integration only after the required backend APIs and contracts are stable.

@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool, PoolTimeout
 from starlette.concurrency import run_in_threadpool
 
@@ -28,6 +29,7 @@ from isp_radius.persistence.operator_repository import (
     approve_operator_factor_reset,
     approve_operator_provisioning_invitation,
     clear_operator_login_failures,
+    consume_api_rate_limit,
     complete_operator_provisioning_session,
     consume_operator_login_mfa_challenge,
     consume_operator_mfa_challenge,
@@ -159,10 +161,85 @@ app = FastAPI(
 )
 
 
+def _operator_rate_limit_policy(path: str, method: str) -> tuple[str, int, int]:
+    """Return a bounded per-source policy for operator API traffic."""
+    if path == "/operator/login":
+        return "operator-login", 20, 300
+    if path.endswith("/verify") and (
+        path.startswith("/operator/login/")
+        or "/provisioning/" in path
+        or path in {"/operator/totp/enroll/verify", "/operator/webauthn/register/verify"}
+    ):
+        return "operator-mfa-verify", 10, 300
+    if path == "/operator/mfa/provisioning/claim":
+        return "operator-provisioning-claim", 8, 300
+    if method in {"POST", "PUT", "PATCH", "DELETE"}:
+        return "operator-write", 60, 60
+    return "operator-read", 120, 60
+
+
+def _consume_api_rate_limit_from_pool(
+    pool: ConnectionPool, *, key_hash: str, limit: int, window_seconds: int
+) -> tuple[bool, int, int]:
+    """Consume a shared rate-limit slot using a short independent DB transaction."""
+    with pool.connection(timeout=2) as connection:
+        with connection.transaction():
+            return consume_api_rate_limit(
+                connection, key_hash=key_hash, limit=limit,
+                window_seconds=window_seconds,
+            )
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """Apply restrictive headers to API responses without constraining a future UI."""
-    response = await call_next(request)
+    """Apply security headers and shared operator API rate limits."""
+    rate_limit_headers: dict[str, str] = {}
+    if (
+        request.url.path.startswith("/operator/")
+        and request.method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
+        and os.environ.get("APP_ENV", "production").strip().lower() != "test"
+    ):
+        bucket, limit, window_seconds = _operator_rate_limit_policy(
+            request.url.path, request.method,
+        )
+        pool: ConnectionPool | None = getattr(request.app.state, "db_pool", None)
+        if pool is None:
+            response = JSONResponse(
+                status_code=503, content={"detail": "Rate limit service unavailable"},
+            )
+        else:
+            remote_ip = request.client.host if request.client else "unknown"
+            key_hash = hashlib.sha256(
+                f"operator-api:{bucket}:{remote_ip}".encode("utf-8")
+            ).hexdigest()
+            try:
+                allowed, remaining, retry_after = await run_in_threadpool(
+                    _consume_api_rate_limit_from_pool,
+                    pool,
+                    key_hash=key_hash,
+                    limit=limit,
+                    window_seconds=window_seconds,
+                )
+            except (psycopg.Error, PoolTimeout, TimeoutError):
+                response = JSONResponse(
+                    status_code=503, content={"detail": "Rate limit service unavailable"},
+                )
+            else:
+                rate_limit_headers = {
+                    "X-RateLimit-Limit": str(limit),
+                    "X-RateLimit-Remaining": str(remaining),
+                    "X-RateLimit-Reset": str(retry_after),
+                }
+                if allowed:
+                    response = await call_next(request)
+                else:
+                    response = JSONResponse(
+                        status_code=429,
+                        content={"detail": "Too many requests. Try again later."},
+                    )
+                    response.headers["Retry-After"] = str(retry_after)
+    else:
+        response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -179,6 +256,8 @@ async def security_headers(request: Request, call_next):
         )
     if request.url.path.startswith("/operator/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    for header, value in rate_limit_headers.items():
+        response.headers[header] = value
     return response
 
 
@@ -262,7 +341,29 @@ def _operator_cookie_secure() -> bool:
 
 
 def _operator_client_ip(request: Request) -> str:
+    """Use the direct peer address; forwarded headers are never trusted implicitly."""
     return request.client.host if request.client else "unknown"
+
+
+def _enforce_api_rate_limit(
+    connection: psycopg.Connection, *, bucket: str, identifier: str,
+    limit: int, window_seconds: int,
+) -> None:
+    """Apply a shared source/identity limit to RADIUS API operations."""
+    key_hash = hashlib.sha256(
+        f"api-rate-limit:{bucket}:{identifier}".encode("utf-8")
+    ).hexdigest()
+    with connection.transaction():
+        allowed, _remaining, retry_after = consume_api_rate_limit(
+            connection, key_hash=key_hash, limit=limit,
+            window_seconds=window_seconds,
+        )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 def _operator_mfa_enforced() -> bool:
@@ -2343,6 +2444,15 @@ async def radius_authenticate(
     except (UnicodeDecodeError, KeyError, IndexError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid authentication request") from None
 
+    remote_ip = _operator_client_ip(request)
+    _enforce_api_rate_limit(
+        connection, bucket="radius-auth-source", identifier=remote_ip,
+        limit=600, window_seconds=60,
+    )
+    _enforce_api_rate_limit(
+        connection, bucket="radius-auth-identity", identifier=f"{remote_ip}:{username}",
+        limit=10, window_seconds=300,
+    )
     subscriber = await run_in_threadpool(
         authenticate_subscriber, connection, nas_ip=nas_ip, username=username, password=password,
     )
@@ -2369,6 +2479,15 @@ async def radius_authorize(
     except (UnicodeDecodeError, KeyError, IndexError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid authorization request") from None
 
+    remote_ip = _operator_client_ip(request)
+    _enforce_api_rate_limit(
+        connection, bucket="radius-authorize-source", identifier=remote_ip,
+        limit=1200, window_seconds=60,
+    )
+    _enforce_api_rate_limit(
+        connection, bucket="radius-authorize-identity", identifier=f"{remote_ip}:{username}",
+        limit=60, window_seconds=60,
+    )
     try:
         authorization = await run_in_threadpool(
             authorize_subscriber, connection, nas_ip=nas_ip, username=username,
@@ -2424,6 +2543,10 @@ async def radius_accounting(
     except (UnicodeDecodeError, KeyError, IndexError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid accounting request") from None
 
+    _enforce_api_rate_limit(
+        connection, bucket="radius-accounting-source", identifier=_operator_client_ip(request),
+        limit=12000, window_seconds=60,
+    )
     try:
         with connection.transaction():
             cursor = connection.cursor()

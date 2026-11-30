@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0025 in filename order.
+- Apply every numbered migration from 0001 through 0027 in filename order.
 - These migrations assume an empty database for the baseline. Migrations 0013 through 0015 are additive and do not rewrite subscriber or financial data.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -113,3 +113,8 @@ Adds explicit second-person approval metadata for first-factor provisioning of O
 ## 0026: Notification dead-letter administration
 
 Adds bounded replay metadata to the durable notification outbox. Owner/Admin operators can inspect dead-letter metadata only within their active tenant after recent MFA verification. Manual replay requires CSRF validation, recent MFA and password re-authentication; only dead-letter rows can be requeued, attempts are reset, and manual replay is capped at ten per notification. Each successful replay is recorded in the immutable operator audit log in the same database transaction. The listing deliberately omits notification payload contents.
+
+
+## 0027: Shared API rate limits
+
+Creates a PostgreSQL-backed fixed-window counter table. Each bucket key is a SHA-256 digest; raw client IPs, usernames, credentials and tokens are not stored. A single INSERT ... ON CONFLICT DO UPDATE statement increments or resets a counter atomically, so application workers share the same limit. The expiry index supports bounded cleanup. Schedule the repository cleanup helper prune_expired_api_rate_limits or an equivalent maintenance task for rows expired by more than one hour. Apply this migration before starting the updated API.

@@ -164,6 +164,83 @@ def insert_operator_audit_event(
 
 
 
+def consume_api_rate_limit(
+    connection: Any, *, key_hash: str, limit: int, window_seconds: int
+) -> tuple[bool, int, int]:
+    """Atomically consume a shared fixed-window request slot.
+
+    Only a SHA-256 key digest is persisted. The counter and expiry are updated in
+    one PostgreSQL statement, so all API workers observe the same limit.
+    """
+    if (
+        len(key_hash) != 64
+        or any(character not in "0123456789abcdef" for character in key_hash)
+    ):
+        raise ValueError("key_hash must be a lowercase SHA-256 digest")
+    if not 1 <= limit <= 1_000_000:
+        raise ValueError("limit must be between 1 and 1000000")
+    if not 1 <= window_seconds <= 86400:
+        raise ValueError("window_seconds must be between 1 and 86400")
+
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """
+            INSERT INTO api_rate_limits (
+                key_hash, window_started_at, request_count, expires_at, updated_at
+            ) VALUES (%s, now(), 1, now() + (%s * interval '1 second'), now())
+            ON CONFLICT (key_hash) DO UPDATE SET
+                request_count = CASE
+                    WHEN api_rate_limits.expires_at <= now() THEN 1
+                    ELSE api_rate_limits.request_count + 1 END,
+                window_started_at = CASE
+                    WHEN api_rate_limits.expires_at <= now() THEN now()
+                    ELSE api_rate_limits.window_started_at END,
+                expires_at = CASE
+                    WHEN api_rate_limits.expires_at <= now()
+                    THEN now() + (%s * interval '1 second')
+                    ELSE api_rate_limits.expires_at END,
+                updated_at = now()
+            RETURNING request_count,
+                GREATEST(1, CEIL(EXTRACT(EPOCH FROM expires_at - now()))::integer)
+            """,
+            (key_hash, window_seconds, window_seconds),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            raise RuntimeError("rate-limit counter did not return a result")
+        request_count, retry_after = int(row[0]), int(row[1])
+        return request_count <= limit, max(0, limit - request_count), retry_after
+    finally:
+        cursor.close()
+
+
+def prune_expired_api_rate_limits(connection: Any, *, batch_size: int = 1000) -> int:
+    """Delete a bounded batch of expired rate-limit keys for scheduled maintenance."""
+    if not 1 <= batch_size <= 10000:
+        raise ValueError("batch_size must be between 1 and 10000")
+    cursor = _cursor(connection)
+    try:
+        cursor.execute(
+            """
+            WITH expired AS (
+                SELECT key_hash FROM api_rate_limits
+                 WHERE expires_at < now() - interval '1 hour'
+                 ORDER BY expires_at
+                 LIMIT %s
+                 FOR UPDATE SKIP LOCKED
+            )
+            DELETE FROM api_rate_limits AS limits
+             USING expired
+             WHERE limits.key_hash = expired.key_hash
+            """,
+            (batch_size,),
+        )
+        return cursor.rowcount
+    finally:
+        cursor.close()
+
+
 def operator_login_rate_limited(
     connection: Any, *, email_hash: str, ip_hash: str
 ) -> bool:

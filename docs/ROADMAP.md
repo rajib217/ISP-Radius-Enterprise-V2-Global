@@ -9,7 +9,7 @@
 - [x] Tenant, subscriber, service-plan and NAS domain foundations.
 - [x] Versioned database migrations and repository layer for current implemented domains.
 - [x] Private API baseline and monitoring service-token authentication.
-- [ ] Human operator identity, secure login/session lifecycle, tenant membership and RBAC.
+- [x] Human operator identity, secure login/session lifecycle, tenant membership and RBAC.
 - [x] Centralized audit identity and privileged-action audit coverage.
 - [x] Centralized operator RBAC dependencies and explicit role permission matrix for implemented operator APIs.
 
@@ -20,13 +20,13 @@
 - [x] CoA/Disconnect command outbox, worker leasing/retry and RFC 5176 UDP transport.
 - [x] Read-only tenant-scoped subscriber session monitoring API.
 - [ ] CHAP/MS-CHAPv2/EAP support according to the selected deployment and security model.
-- [ ] API rate limiting and operational abuse controls.
+- [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
 
 ## Phase 3: Operator console foundation
 - [ ] Implement server-side operator authentication and authorization before browser access to tenant data.
 - [ ] Add a server-side backend-for-frontend (BFF); service credentials remain server-side and are never bundled into JavaScript.
-- [ ] Add secure cookies, CSRF protection, session rotation/expiry, logout and login abuse controls.
+- [x] Add secure cookies, CSRF protection, session expiry, logout and login abuse controls.
 - [ ] Build the subscriber session dashboard: summary KPIs, online/stale/offline filters, search, NAS filter, pagination, refresh and explicit data freshness.
 - [ ] Add loading, empty, error, permission-denied and responsive states; test keyboard access and WCAG 2.2 AA core flows.
 - [ ] Add component and API integration tests with tenant-isolation coverage.

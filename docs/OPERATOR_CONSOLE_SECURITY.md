@@ -1,7 +1,7 @@
 # Operator Console Security Boundary
 
 ## Status
-Operator authentication includes Argon2id password verification, tenant selection, opaque HttpOnly sessions, CSRF/Origin checks, login throttling, append-only audit, WebAuthn, TOTP/KMS, one-time recovery codes and dual-control factor reset. MFA enforcement defaults to enabled. A password-only login with no enrolled factor is denied in production; legacy sessions without an MFA verification timestamp are also rejected. The approved MFA design is documented in [Operator MFA Design](OPERATOR_MFA_DESIGN.md). The `/monitoring/*` bearer-token mechanism remains service-to-service only. The read-only monitoring BFF is implemented at `/operator/monitoring/sessions` and `/operator/monitoring/sessions/summary`; it derives tenant scope from the operator session and enforces `sessions:read`. Permission enforcement for future write routes remains pending.
+Operator authentication includes Argon2id password verification, tenant selection, opaque HttpOnly sessions, CSRF/Origin checks, persistent login throttling, distributed API rate limits, append-only audit, WebAuthn, TOTP/KMS, one-time recovery codes and dual-control factor reset. MFA enforcement defaults to enabled. A password-only login with no enrolled factor is denied in production; legacy sessions without an MFA verification timestamp are also rejected. The approved MFA design is documented in [Operator MFA Design](OPERATOR_MFA_DESIGN.md). The `/monitoring/*` bearer-token mechanism remains service-to-service only. The read-only monitoring BFF is implemented at `/operator/monitoring/sessions` and `/operator/monitoring/sessions/summary`; it derives tenant scope from the operator session and enforces `sessions:read`. Implemented operator routes use centralized permission dependencies.
 
 ## Required request path
 
@@ -27,7 +27,7 @@ The browser must never receive `MONITORING_API_KEY_HASHES`, a raw monitoring bea
 - Protect state-changing requests with CSRF tokens and origin checks.
 - Rotate session identifiers after login and privilege changes; enforce idle and absolute expiry.
 - Provide server-side logout/revocation and prevent session fixation.
-- Rate-limit login and recovery endpoints; avoid account enumeration.
+- Retain the persistent five-failure login lock and apply shared database-backed request limits to operator APIs and RADIUS authentication, authorization and accounting. Never rely on a process-local counter.
 - Use generic authentication failures and security audit events without logging passwords, cookies, tokens, or secrets.
 - Apply API security headers: CSP for non-HTML API responses, frame/content-type protections, referrer and permissions policies, and HSTS only on HTTPS requests. A future frontend must serve its own document CSP rather than inheriting this API-only policy.
 - Operator API responses use `Cache-Control: no-store`.
@@ -68,7 +68,11 @@ Before browser release:
 - `OPERATOR_MFA_ENFORCED`: defaults to `true`; `false` is permitted only in development/test. Production fails closed if disabled.
 - Session lifetime: 12-hour absolute expiry and 30-minute idle timeout.
 - Login throttling: five failures per email/IP pair or IP in a 15-minute window trigger a 15-minute lock.
-- Apply all migrations through `0020_operator_session_mfa_verification.sql` before enabling operator access. The automated first-factor provisioning workflow is still pending; keep production console rollout blocked until a controlled, tested onboarding procedure exists. Do not enable password-only bootstrap.
+- Operator API limits: login 20/5 minutes per direct peer IP; MFA verification 10/5 minutes; provisioning claim 8/5 minutes; other writes 60/minute; reads 120/minute. Responses include X-RateLimit headers; rejected requests return 429 and Retry-After.
+- RADIUS limits: authentication 600/minute per source plus 10/5 minutes per source/username; authorization 1200/minute per source plus 60/minute per source/username; accounting 12000/minute per source. The source is the direct TCP peer, not a client-supplied NAS field.
+- Rate-limit keys are SHA-256 digests stored in PostgreSQL, shared across API workers. Keep migration 0027_api_rate_limits.sql applied. Schedule bounded cleanup with prune_expired_api_rate_limits or the documented SQL maintenance task.
+- Do not trust X-Forwarded-For or Forwarded unless a separately reviewed trusted-proxy implementation is added.
+- Apply all migrations through `0027_api_rate_limits.sql` before enabling API rate limiting. The automated first-factor provisioning workflow is still pending; keep production console rollout blocked until a controlled, tested onboarding procedure exists. Do not enable password-only bootstrap.
 
 ## Explicit non-goals for the first release
 No browser-stored service bearer token, no tenant selection by arbitrary request parameter, no write operations, no claim that a stale session is offline, and no automatic cleanup or billing based on monitoring state.
@@ -99,3 +103,15 @@ Permission boundaries:
 Owner retains wildcard access. Admin permissions are deliberately explicit, so adding a future permission
 does not silently grant it to every admin. High-risk actions retain recent-MFA, password re-authentication,
 CSRF/Origin and audit controls in addition to RBAC.
+
+
+## API rate limiting and operational abuse controls
+
+- Operator routes are protected centrally in the security middleware. Fixed-window counters are stored in PostgreSQL, so limits are consistent across application workers and restarts.
+- Login, MFA verification and provisioning claim routes have stricter buckets. Other operator writes and reads have separate buckets.
+- RADIUS authentication and authorization use both source-wide and source-plus-username buckets. Accounting uses a higher source-wide ceiling to accommodate interim updates.
+- The key table stores only SHA-256 digests. No raw IP address, username, password, challenge or token is written to the rate-limit table.
+- Rate-limit persistence is fail-closed: if PostgreSQL is unavailable, protected operator requests return 503 rather than bypassing controls.
+- Rate-limit rows are not tenant data. Expired rows older than one hour can be removed in bounded batches using the repository cleanup helper prune_expired_api_rate_limits.
+- The API uses the direct peer IP. Deployments behind a reverse proxy must configure the network so the application sees the trusted proxy peer, or implement and review a trusted-proxy allowlist before enabling forwarded-client-IP handling.
+- Fixed windows can allow a short burst at a boundary. Combine these controls with network firewalling, request-size limits, NAS source restrictions and monitoring; do not describe them as a substitute for volumetric DDoS protection.

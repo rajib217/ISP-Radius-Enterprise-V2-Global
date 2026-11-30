@@ -20,3 +20,12 @@ See [Notification Dashboard API Contract](NOTIFICATION_DASHBOARD_API.md).
 
 ## UI standards
 Follow [Enterprise UI/UX Design System](UI_UX_DESIGN_SYSTEM.md): accessible tables, explicit units, timezone-aware timestamps, meaningful charts, responsive layouts, keyboard support and WCAG 2.2 AA core workflows. Do not use color alone to communicate status.
+
+
+## API rate-limit handling
+
+- Treat HTTP 429 as a temporary policy response, not an authentication or permission failure.
+- Respect the integer Retry-After header before retrying. Do not run immediate retry loops.
+- Operator responses may include X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset. These are per-source bucket hints, not a promise that other routes share the same budget.
+- A 503 from an operator endpoint may mean the shared rate-limit store is unavailable. Show a recoverable service error and avoid aggressive retries.
+- Do not infer the client IP or construct rate-limit keys in browser code. The server owns the policy.
