@@ -211,6 +211,7 @@ def test_operator_monitoring_bff_denies_role_without_sessions_read(monkeypatch):
 
 
 def test_operator_monitoring_bff_rejects_missing_session_before_session_lookup(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
     connection = FakeConnection()
 
     def override_connection():
@@ -253,6 +254,7 @@ def test_security_headers_are_present_and_hsts_requires_https(monkeypatch):
 
 
 def test_operator_responses_are_not_cacheable(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
     connection = FakeConnection()
 
     def override_connection():
