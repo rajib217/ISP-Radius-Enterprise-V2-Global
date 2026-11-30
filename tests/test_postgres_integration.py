@@ -1022,10 +1022,10 @@ def test_notification_dead_letter_admin_listing_and_replay():
 
 
 def test_notification_dashboard_repository_is_tenant_scoped():
+    from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.persistence.operator_repository import (
         get_operator_notification_dashboard,
     )
-    from isp_radius.aaa.authentication import hash_subscriber_password
 
     root = Path(__file__).parents[1]
     connection = psycopg.connect(DATABASE_URL)
