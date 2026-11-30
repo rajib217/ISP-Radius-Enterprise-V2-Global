@@ -1030,8 +1030,11 @@ def test_notification_dashboard_repository_is_tenant_scoped():
     root = Path(__file__).parents[1]
     connection = psycopg.connect(DATABASE_URL)
     try:
-        for migration in sorted((root / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql")):
-            connection.execute(migration.read_text(encoding="utf-8"))
+        if connection.execute(
+            "SELECT to_regclass('public.tenants')"
+        ).fetchone()[0] is None:
+            for migration in sorted((root / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql")):
+                connection.execute(migration.read_text(encoding="utf-8"))
 
         tenant_id, other_tenant_id, user_id = str(uuid4()), str(uuid4()), str(uuid4())
         connection.execute(
