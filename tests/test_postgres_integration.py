@@ -1005,7 +1005,7 @@ def test_notification_dead_letter_admin_listing_and_replay():
                  FROM operator_security_notification_outbox WHERE id = %s""",
             (notification_id,),
         ).fetchone()
-        assert state == ("pending", 0, 1, None, operator_id, None, None)
+        assert state == ("pending", 0, 1, None, UUID(operator_id), None, None)
 
         with connection.transaction():
             assert replay_operator_security_notification(
