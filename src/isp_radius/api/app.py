@@ -322,6 +322,14 @@ _operator_principal_dependency_injected = Depends(_operator_principal_dependency
 _operator_sessions_read_dependency = Depends(
     require_operator_permission("sessions:read")
 )
+_operator_mfa_self_dependency = Depends(require_operator_permission("mfa:self"))
+_operator_mfa_admin_dependency = Depends(require_operator_permission("mfa:admin"))
+_operator_notifications_read_dependency = Depends(
+    require_operator_permission("notifications:read")
+)
+_operator_notifications_replay_dependency = Depends(
+    require_operator_permission("notifications:replay")
+)
 
 
 @app.post("/operator/login")
@@ -974,7 +982,7 @@ async def operator_login_totp_verify(
 async def operator_totp_enroll(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_self_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Create an encrypted pending TOTP factor after password re-authentication."""
@@ -1032,7 +1040,7 @@ async def operator_totp_enroll(
 async def operator_totp_enroll_verify(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_self_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Activate a pending TOTP factor only after a valid authenticator code."""
@@ -1100,7 +1108,7 @@ async def operator_totp_enroll_verify(
 async def operator_recovery_codes_generate(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_self_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Replace the recovery batch after password re-authentication; show plaintext once."""
@@ -1242,13 +1250,11 @@ async def operator_login_recovery_verify(
 async def operator_mfa_reset_request(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Request a high-risk reset that requires a second owner/admin."""
     _operator_csrf_guard(request, principal, x_csrf_token)
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -1290,13 +1296,11 @@ async def operator_mfa_reset_approve(
     request_id: str,
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """A different active owner/admin approves and executes the reset atomically."""
     _operator_csrf_guard(request, principal, x_csrf_token)
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -1359,14 +1363,12 @@ def _operator_provisioning_context_dependency(
 async def operator_mfa_provisioning_invitation(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Issue a short-lived first-factor invitation under MFA and password re-authentication."""
     _operator_origin_guard(request)
     _operator_csrf_guard(request, principal, x_csrf_token)
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -1433,7 +1435,7 @@ async def operator_mfa_provisioning_invitation(
 
 @app.get("/operator/recovery-codes/status")
 async def operator_recovery_codes_status(
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_self_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, int]:
     """Expose only the signed-in operator's remaining recovery-code count."""
@@ -1446,12 +1448,10 @@ async def operator_recovery_codes_status(
 
 @app.get("/operator/mfa/reset-requests/pending")
 async def operator_mfa_reset_requests_pending(
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """List tenant-scoped pending recovery resets for active administrators."""
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     rows = list_operator_mfa_reset_requests(
         connection, tenant_id=principal.tenant_id, limit=50,
     )
@@ -1470,12 +1470,10 @@ async def operator_mfa_reset_requests_pending(
 
 @app.get("/operator/mfa/provisioning/pending-approvals")
 async def operator_mfa_provisioning_pending_approvals(
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """List privileged first-factor invitations awaiting a second administrator."""
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     rows = list_operator_provisioning_approvals(
         connection, tenant_id=principal.tenant_id, limit=50,
     )
@@ -1497,13 +1495,11 @@ async def operator_mfa_provisioning_invitation_approve(
     invitation_id: str,
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Require a second distinct administrator, recent MFA and fresh password."""
     _operator_csrf_guard(request, principal, x_csrf_token)
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -1553,14 +1549,12 @@ async def operator_mfa_provisioning_invitation_revoke(
     invitation_id: str,
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_admin_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Revoke an unclaimed enrollment invitation with fresh admin authentication."""
     _operator_origin_guard(request)
     _operator_csrf_guard(request, principal, x_csrf_token)
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -1954,7 +1948,7 @@ async def operator_mfa_provisioning_totp_verify(
 async def operator_webauthn_registration_options(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_self_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Create a password-reauthenticated, user-bound passkey registration ceremony."""
@@ -2027,7 +2021,7 @@ async def operator_webauthn_registration_options(
 async def operator_webauthn_registration_verify(
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_mfa_self_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Verify attestation, then atomically consume its challenge and store public key."""
@@ -2177,13 +2171,11 @@ def operator_logout(
 
 @app.get("/operator/notifications/dashboard")
 def operator_notification_dashboard(
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_notifications_read_dependency,
     window_hours: int = Query(default=24, ge=1, le=168),
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Return tenant-scoped notification queue health for the admin console."""
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -2196,14 +2188,12 @@ def operator_notification_dashboard(
 
 @app.get("/operator/notifications/dead-letter")
 def operator_notification_dead_letters(
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_notifications_read_dependency,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=1000000),
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """List dead-letter notifications within the authenticated tenant."""
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
@@ -2235,14 +2225,12 @@ async def operator_notification_replay(
     notification_id: str,
     request: Request,
     x_csrf_token: str | None = Header(default=None),
-    principal: OperatorPrincipal = _operator_principal_dependency_injected,
+    principal: OperatorPrincipal = _operator_notifications_replay_dependency,
     connection: psycopg.Connection = _database_dependency,
 ) -> dict[str, object]:
     """Replay one dead-letter notification after fresh MFA and password checks."""
     _operator_origin_guard(request)
     _operator_csrf_guard(request, principal, x_csrf_token)
-    if principal.role not in {"owner", "admin"}:
-        raise HTTPException(status_code=403, detail="Owner or admin role required")
     if not operator_session_recently_mfa_verified(
         connection, session_id=principal.session_id, max_age_seconds=600,
     ):
