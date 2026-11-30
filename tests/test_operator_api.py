@@ -676,3 +676,91 @@ def test_production_rejects_legacy_session_without_mfa_verification(monkeypatch)
 
     assert response.status_code == 401
     assert response.json()["detail"] == "MFA verification is required for this session"
+
+
+
+def test_notification_dead_letter_listing_is_tenant_scoped_and_mfa_gated(monkeypatch):
+    from datetime import UTC, datetime
+
+    from isp_radius.api.app import _operator_principal_dependency
+    from isp_radius.security.operator_auth import OperatorPrincipal
+
+    client, _ = _client(monkeypatch, [])
+    principal = OperatorPrincipal(
+        user_id=str(uuid4()), email="admin@example.test", tenant_id=str(uuid4()),
+        role="admin", session_id=str(uuid4()), csrf_token_hash=hash_token("csrf-value"),
+    )
+    app.dependency_overrides[_operator_principal_dependency] = lambda: principal
+    monkeypatch.setattr(
+        "isp_radius.api.app.operator_session_recently_mfa_verified",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.list_operator_notification_dead_letters",
+        lambda *_a, **_k: [(
+            str(uuid4()), "mfa.factor_reset.requested", "user@example.test", 8,
+            "smtp_permanent_failure", datetime.now(UTC), 0, None,
+        )],
+    )
+    try:
+        response = client.get("/operator/notifications/dead-letter")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["event_type"] == "mfa.factor_reset.requested"
+    assert item["attempts"] == 8
+    assert "payload" not in item
+
+
+def test_notification_dead_letter_replay_requires_csrf_mfa_and_password(monkeypatch):
+    from isp_radius.api.app import _operator_principal_dependency
+    from isp_radius.security.operator_auth import OperatorPrincipal
+
+    client, _ = _client(monkeypatch, [])
+    password_hash = PasswordHasher(
+        time_cost=1, memory_cost=8192, parallelism=1,
+    ).hash("strong-admin-password")
+    csrf = "notification-replay-csrf"
+    principal = OperatorPrincipal(
+        user_id=str(uuid4()), email="admin@example.test", tenant_id=str(uuid4()),
+        role="owner", session_id=str(uuid4()), csrf_token_hash=hash_token(csrf),
+    )
+    app.dependency_overrides[_operator_principal_dependency] = lambda: principal
+    monkeypatch.setattr(
+        "isp_radius.api.app.operator_session_recently_mfa_verified",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.app.find_operator_password_hash",
+        lambda *_a, **_k: (password_hash, "active"),
+    )
+    replayed = []
+    monkeypatch.setattr(
+        "isp_radius.api.app.replay_operator_security_notification",
+        lambda *_a, **kwargs: replayed.append(kwargs) or 1,
+    )
+    audits = []
+    monkeypatch.setattr(
+        "isp_radius.api.app.insert_operator_audit_event",
+        lambda *_a, **kwargs: audits.append(kwargs) or "audit-id",
+    )
+    client.cookies.set("operator_csrf", csrf)
+    try:
+        response = client.post(
+            f"/operator/notifications/{uuid4()}/replay",
+            headers={
+                "Origin": "http://testserver",
+                "X-CSRF-Token": csrf,
+            },
+            json={"password": "strong-admin-password"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "requeued"
+    assert replayed[0]["tenant_id"] == principal.tenant_id
+    assert replayed[0]["actor_user_id"] == principal.user_id
+    assert audits[0]["action"] == "notification.dead_letter.replayed"
