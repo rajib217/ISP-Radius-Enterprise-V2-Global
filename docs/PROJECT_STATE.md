@@ -35,8 +35,13 @@ Last updated: 2026-11-30
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
+## Verified quality gates
+- GitHub Actions CI: successful for commit e952f3fb09d97e179b898fb246b775e8efbc4119.
+- Unit/PostgreSQL test suite: 282 passed.
+- Ruff: passed.
+- Workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
+
 ## Next work
-1. Run Ruff, unit tests and PostgreSQL integration tests for the rate-limiting feature.
-2. Resolve all CI failures before beginning another feature.
-3. Continue backend AAA protocol and production-hardening work, keeping API contracts and operational notes in Markdown.
-4. Begin full frontend integration only after the required backend APIs and contracts are stable.
+1. Continue backend AAA protocol and production-hardening work, keeping API contracts and operational notes in Markdown.
+2. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
+3. Begin full frontend integration only after the required backend APIs and contracts are stable.

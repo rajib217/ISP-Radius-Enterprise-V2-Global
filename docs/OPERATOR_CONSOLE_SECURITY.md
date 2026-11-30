@@ -72,7 +72,7 @@ Before browser release:
 - RADIUS limits: authentication 600/minute per source plus 10/5 minutes per source/username; authorization 1200/minute per source plus 60/minute per source/username; accounting 12000/minute per source. The source is the direct TCP peer, not a client-supplied NAS field.
 - Rate-limit keys are SHA-256 digests stored in PostgreSQL, shared across API workers. Keep migration 0027_api_rate_limits.sql applied. Schedule bounded cleanup with prune_expired_api_rate_limits or the documented SQL maintenance task.
 - Do not trust X-Forwarded-For or Forwarded unless a separately reviewed trusted-proxy implementation is added.
-- Apply all migrations through `0027_api_rate_limits.sql` before enabling API rate limiting. The automated first-factor provisioning workflow is still pending; keep production console rollout blocked until a controlled, tested onboarding procedure exists. Do not enable password-only bootstrap.
+- Apply all migrations through `0027_api_rate_limits.sql` before enabling API rate limiting. First-factor provisioning and privileged approval flows are implemented. Production rollout still requires controlled operator onboarding, KMS/SMTP provider validation and tested recovery runbooks. Do not enable password-only bootstrap.
 
 ## Explicit non-goals for the first release
 No browser-stored service bearer token, no tenant selection by arbitrary request parameter, no write operations, no claim that a stale session is offline, and no automatic cleanup or billing based on monitoring state.
