@@ -618,6 +618,11 @@ def test_production_login_without_mfa_factor_is_denied_without_session(monkeypat
         [(user_id, "operator@example.com", password_hash, "active", tenant_id, "owner", "active")],
     )
     monkeypatch.setenv("APP_ENV", "production")
+    app.state.db_pool = object()
+    monkeypatch.setattr(
+        "isp_radius.api.app._consume_api_rate_limit_from_pool",
+        lambda *_args, **_kwargs: (True, 19, 300),
+    )
     monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "true")
     monkeypatch.setenv("OPERATOR_COOKIE_SECURE", "true")
     sessions = []
@@ -662,6 +667,11 @@ def test_production_rejects_legacy_session_without_mfa_verification(monkeypatch)
     user_id, tenant_id = str(uuid4()), str(uuid4())
     client, _ = _client(monkeypatch, [])
     monkeypatch.setenv("APP_ENV", "production")
+    app.state.db_pool = object()
+    monkeypatch.setattr(
+        "isp_radius.api.app._consume_api_rate_limit_from_pool",
+        lambda *_args, **_kwargs: (True, 19, 300),
+    )
     monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "true")
     csrf = "legacy-session-csrf"
     monkeypatch.setattr(
