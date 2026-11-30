@@ -29,7 +29,7 @@ class FakeConnection:
         return self.query_cursor
 
 
-def test_radius_rest_endpoint_accepts_valid_pap_credentials():
+def test_radius_rest_endpoint_accepts_valid_pap_credentials(monkeypatch):
     password_hash = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash(
         "correct-password"
     )
@@ -40,6 +40,7 @@ def test_radius_rest_endpoint_accepts_valid_pap_credentials():
     def override_connection():
         yield connection
 
+    monkeypatch.setattr("isp_radius.api.app._enforce_api_rate_limit", lambda *_a, **_k: None)
     app.dependency_overrides[_database_connection] = override_connection
     try:
         response = TestClient(app).post(
@@ -56,7 +57,7 @@ def test_radius_rest_endpoint_accepts_valid_pap_credentials():
     assert response.status_code == 204
 
 
-def test_radius_rest_endpoint_rejects_invalid_password():
+def test_radius_rest_endpoint_rejects_invalid_password(monkeypatch):
     password_hash = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash(
         "correct-password"
     )
@@ -67,6 +68,7 @@ def test_radius_rest_endpoint_rejects_invalid_password():
     def override_connection():
         yield connection
 
+    monkeypatch.setattr("isp_radius.api.app._enforce_api_rate_limit", lambda *_a, **_k: None)
     app.dependency_overrides[_database_connection] = override_connection
     try:
         response = TestClient(app).post(

@@ -192,7 +192,7 @@ def consume_api_rate_limit(
             ON CONFLICT (key_hash) DO UPDATE SET
                 request_count = CASE
                     WHEN api_rate_limits.expires_at <= now() THEN 1
-                    ELSE api_rate_limits.request_count + 1 END,
+                    ELSE LEAST(api_rate_limits.request_count + 1, %s) END,
                 window_started_at = CASE
                     WHEN api_rate_limits.expires_at <= now() THEN now()
                     ELSE api_rate_limits.window_started_at END,
@@ -204,7 +204,7 @@ def consume_api_rate_limit(
             RETURNING request_count,
                 GREATEST(1, CEIL(EXTRACT(EPOCH FROM expires_at - now()))::integer)
             """,
-            (key_hash, window_seconds, window_seconds),
+            (key_hash, window_seconds, limit + 1, window_seconds),
         )
         row = cursor.fetchone()
         if row is None:

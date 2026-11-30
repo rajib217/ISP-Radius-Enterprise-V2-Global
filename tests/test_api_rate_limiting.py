@@ -40,7 +40,7 @@ def test_api_rate_limit_uses_atomic_upsert_and_returns_remaining_budget():
     assert "ON CONFLICT (key_hash) DO UPDATE" in cursor.query
     assert "FOR UPDATE" not in cursor.query
     assert "request_count + 1" in cursor.query
-    assert cursor.params == ("a" * 64, 60, 60)
+    assert cursor.params == ("a" * 64, 60, 6, 60)
     assert cursor.closed
 
 

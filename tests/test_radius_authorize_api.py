@@ -26,12 +26,13 @@ class FakeConnection:
         return self.query_cursor
 
 
-def test_radius_authorize_returns_mikrotik_rate_limit():
+def test_radius_authorize_returns_mikrotik_rate_limit(monkeypatch):
     connection = FakeConnection([("mikrotik", 20_000_000, 5_000_000)])
 
     def override_connection():
         yield connection
 
+    monkeypatch.setattr("isp_radius.api.app._enforce_api_rate_limit", lambda *_a, **_k: None)
     app.dependency_overrides[_database_connection] = override_connection
     try:
         response = TestClient(app).post(
@@ -47,12 +48,13 @@ def test_radius_authorize_returns_mikrotik_rate_limit():
     }
 
 
-def test_radius_authorize_rejects_unknown_subscriber():
+def test_radius_authorize_rejects_unknown_subscriber(monkeypatch):
     connection = FakeConnection([])
 
     def override_connection():
         yield connection
 
+    monkeypatch.setattr("isp_radius.api.app._enforce_api_rate_limit", lambda *_a, **_k: None)
     app.dependency_overrides[_database_connection] = override_connection
     try:
         response = TestClient(app).post(

@@ -53,6 +53,7 @@ def test_radius_accounting_persists_normalized_event_and_acknowledges_duplicate(
     def override_connection():
         yield connection
 
+    monkeypatch.setattr("isp_radius.api.app._enforce_api_rate_limit", lambda *_a, **_k: None)
     app.dependency_overrides[_database_connection] = override_connection
     try:
         response = TestClient(app).post(
@@ -103,12 +104,13 @@ def test_radius_accounting_rejects_duplicate_form_fields():
     assert connection.transaction_calls == 0
 
 
-def test_radius_accounting_rejects_unknown_nas_source():
+def test_radius_accounting_rejects_unknown_nas_source(monkeypatch):
     connection = FakeConnection([])
 
     def override_connection():
         yield connection
 
+    monkeypatch.setattr("isp_radius.api.app._enforce_api_rate_limit", lambda *_a, **_k: None)
     app.dependency_overrides[_database_connection] = override_connection
     try:
         response = TestClient(app).post(
