@@ -29,8 +29,8 @@ from isp_radius.persistence.operator_repository import (
     approve_operator_factor_reset,
     approve_operator_provisioning_invitation,
     clear_operator_login_failures,
-    consume_api_rate_limit,
     complete_operator_provisioning_session,
+    consume_api_rate_limit,
     consume_operator_login_mfa_challenge,
     consume_operator_mfa_challenge,
     consume_operator_provisioning_invitation,
@@ -182,12 +182,11 @@ def _consume_api_rate_limit_from_pool(
     pool: ConnectionPool, *, key_hash: str, limit: int, window_seconds: int
 ) -> tuple[bool, int, int]:
     """Consume a shared rate-limit slot using a short independent DB transaction."""
-    with pool.connection(timeout=2) as connection:
-        with connection.transaction():
-            return consume_api_rate_limit(
-                connection, key_hash=key_hash, limit=limit,
-                window_seconds=window_seconds,
-            )
+    with pool.connection(timeout=2) as connection, connection.transaction():
+        return consume_api_rate_limit(
+            connection, key_hash=key_hash, limit=limit,
+            window_seconds=window_seconds,
+        )
 
 
 @app.middleware("http")
@@ -210,7 +209,7 @@ async def security_headers(request: Request, call_next):
         else:
             remote_ip = request.client.host if request.client else "unknown"
             key_hash = hashlib.sha256(
-                f"operator-api:{bucket}:{remote_ip}".encode("utf-8")
+                f"operator-api:{bucket}:{remote_ip}".encode()
             ).hexdigest()
             try:
                 allowed, remaining, retry_after = await run_in_threadpool(
@@ -351,7 +350,7 @@ def _enforce_api_rate_limit(
 ) -> None:
     """Apply a shared source/identity limit to RADIUS API operations."""
     key_hash = hashlib.sha256(
-        f"api-rate-limit:{bucket}:{identifier}".encode("utf-8")
+        f"api-rate-limit:{bucket}:{identifier}".encode()
     ).hexdigest()
     with connection.transaction():
         allowed, _remaining, retry_after = consume_api_rate_limit(
