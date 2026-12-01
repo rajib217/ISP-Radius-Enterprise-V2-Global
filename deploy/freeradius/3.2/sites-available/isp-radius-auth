@@ -3,7 +3,7 @@
 # challenge-response and EAP attributes are explicitly rejected before PAP.
 
 authorize {
-    if (&CHAP-Password || &MS-CHAP-Challenge || &MS-CHAP-Response || &MS-CHAP2-Response || &EAP-Message) {
+    if (&CHAP-Password || &CHAP-Challenge || &MS-CHAP-Challenge || &MS-CHAP-Response || &MS-CHAP2-Response || &EAP-Message) {
         reject
     }
     elsif (&User-Password) {

@@ -69,6 +69,16 @@ radtest test-subscriber 'test-password' 127.0.0.1 0 'LOCAL_TEST_CLIENT_SECRET'
 
 Do not enable production debug logging. Ensure access logs, reverse-proxy logs, tracing, and error reporting never record request bodies, Authorization headers, or subscriber passwords. Restrict API access to the FreeRADIUS host using firewall rules or mTLS at the reverse proxy.
 
+## Automated FreeRADIUS integration test
+
+The repository runs the actual PAP-only policy fragment and REST module in the official FreeRADIUS 3.2.11 container. The test exercises successful and failed PAP authentication, explicit CHAP/MS-CHAPv2/EAP rejection, and accounting Start forwarding against a deterministic mock API. Run it with Docker and Python 3:
+
+~~~bash
+bash scripts/test_freeradius_rest_integration.sh
+~~~
+
+The test pins an immutable official image digest and uses loopback HTTP only inside the isolated test environment. Production configuration remains HTTPS with certificate and hostname verification. See [FreeRADIUS REST integration test](../docs/FREERADIUS_REST_INTEGRATION_TESTS.md) for scope and limitations.
+
 ## Current limitations
 
 - PAP only. The supplied site fragment explicitly rejects CHAP, MS-CHAP and EAP attributes before the PAP branch and rejects requests without User-Password. Merge it into the active virtual server; the fragment is not a complete standalone server configuration.

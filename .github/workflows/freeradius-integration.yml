@@ -1,0 +1,17 @@
+name: FreeRADIUS Integration
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freeradius-rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run FreeRADIUS 3.2.11 REST and PAP policy integration tests
+        run: bash scripts/test_freeradius_rest_integration.sh
