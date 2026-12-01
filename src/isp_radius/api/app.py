@@ -21,7 +21,10 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from starlette.concurrency import run_in_threadpool
 
 from isp_radius.aaa.accounting import normalize_accounting
-from isp_radius.aaa.authentication import authenticate_subscriber
+from isp_radius.aaa.authentication_dispatcher import (
+    AuthenticationMethod,
+    DEFAULT_AUTHENTICATION_DISPATCHER,
+)
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
@@ -2453,7 +2456,12 @@ async def radius_authenticate(
         limit=10, window_seconds=300,
     )
     subscriber = await run_in_threadpool(
-        authenticate_subscriber, connection, nas_ip=nas_ip, username=username, password=password,
+        DEFAULT_AUTHENTICATION_DISPATCHER.authenticate,
+        AuthenticationMethod.PAP,
+        connection,
+        nas_ip=nas_ip,
+        username=username,
+        credentials={"password": password},
     )
     if subscriber is None:
         raise HTTPException(status_code=401, detail="Invalid subscriber credentials")

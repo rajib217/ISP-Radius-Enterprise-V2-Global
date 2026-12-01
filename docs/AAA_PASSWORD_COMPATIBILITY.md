@@ -50,6 +50,7 @@ References:
 ### Stage A: protocol boundary and deployment validation
 
 - Keep PAP as the only enabled method.
+- [x] Add a pluggable application-level authentication dispatcher. The production registry contains only the existing PAP/Argon2id verifier; CHAP, MS-CHAP and EAP are rejected before database access unless a separately reviewed verifier is explicitly registered in a non-production/custom dispatcher.
 - Add FreeRADIUS 3.2 configuration validation that explicitly rejects unsupported CHAP/MS-CHAP/EAP requests rather than allowing them to fall through to another password backend.
 - Build a versioned protocol capability contract so NAS/deployment configuration cannot advertise an unsupported method.
 - Add test fixtures for PAP, CHAP, MS-CHAPv2, and EAP request attribute shapes.
@@ -82,4 +83,6 @@ EAP is a separate project: select the exact method (for example, EAP-TTLS or PEA
 
 ## Current implementation boundary
 
-Until the above gates are satisfied, the only supported subscriber authentication method is PAP over the configured protected FreeRADIUS REST channel. Unsupported methods must be rejected explicitly. No migration or credential-schema change is authorized by this design note.
+The application now routes subscriber verification through a pluggable authentication dispatcher. Its production registry contains only PAP, backed by the existing Argon2id verifier. The FreeRADIUS 3.2 virtual-server policy accepts requests containing `User-Password` and explicitly rejects requests without it. CHAP, MS-CHAPv1/v2 and EAP remain unsupported; the dispatcher rejects an unregistered method before touching the database. A custom verifier can be registered in isolation for development and testing, but that does not enable a method in the production FreeRADIUS configuration or establish protocol support.
+
+No migration or credential-schema change is authorized by this design note. The remaining Stage A deployment-configuration validator and target-package interoperability tests are still required.

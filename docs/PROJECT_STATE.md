@@ -18,6 +18,7 @@ Last updated: 2026-12-01
 - Centralized per-route operator RBAC with explicit admin permissions and deny-by-default behavior.
 - PostgreSQL-backed distributed API rate limiting for operator routes and RADIUS authentication, authorization and accounting.
 - Rate-limit responses, Retry-After, fixed-window counters, bounded expiry cleanup and security documentation.
+- Pluggable subscriber authentication dispatcher with the existing Argon2id PAP verifier as the only production registration.
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
@@ -30,7 +31,7 @@ Last updated: 2026-12-01
 - Frontend must handle 429 responses and Retry-After without retry loops. See docs/FRONTEND_INTEGRATION.md.
 - Keep module architecture in docs/ARCHITECTURE.md and security rules in docs/OPERATOR_CONSOLE_SECURITY.md.
 - All FreeRADIUS integration work must follow the version-pinned FreeRADIUS Server 3.2.12 Concepts and detailed documentation, verify relevant RFC/module behavior, and record unresolved concepts instead of guessing. See docs/FREERADIUS_3_2_REFERENCE_STANDARD.md.
-- Subscriber authentication remains PAP-only over the configured protected FreeRADIUS REST channel. Argon2id hashes cannot be converted into CHAP/MS-CHAPv2 credential material.
+- Subscriber authentication remains PAP-only over the configured protected FreeRADIUS REST channel. The dispatcher rejects unregistered methods before database access; Argon2id hashes cannot be converted into CHAP/MS-CHAPv2 credential material.
 - Do not add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md.
 
 ## Database
@@ -45,9 +46,10 @@ Last updated: 2026-12-01
 - Workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
 
 ## Next work
-1. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
-2. Implement protocol-specific credential provisioning and FreeRADIUS integration only after the verifier decision.
-3. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
-4. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
-5. Apply the FreeRADIUS 3.2.12 reference standard to every AAA integration change and resolve protocol design gates before implementation.
-6. Begin full frontend integration only after the required backend APIs and contracts are stable.
+1. Add FreeRADIUS 3.2 configuration syntax validation and target-distribution integration tests for the PAP-only virtual-server policy.
+2. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
+3. Implement protocol-specific credential provisioning and FreeRADIUS integration only after the verifier decision.
+4. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
+5. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
+6. Apply the FreeRADIUS 3.2.12 reference standard to every AAA integration change and resolve protocol design gates before implementation.
+7. Begin full frontend integration only after the required backend APIs and contracts are stable.
