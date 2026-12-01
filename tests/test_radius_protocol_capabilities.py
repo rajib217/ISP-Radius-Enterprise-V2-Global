@@ -22,7 +22,7 @@ def test_capability_contract_is_versioned_and_pap_only():
     assert set(methods) == {"pap", "chap", "mschapv2", "eap"}
     assert methods["pap"]["status"] == "supported"
     assert methods["pap"]["production_enabled"] is True
-    for method_id in {"chap", "mschapv2", "eap"}:
+    for method_id in ("chap", "mschapv2", "eap"):
         assert methods[method_id]["status"] == "unsupported"
         assert methods[method_id]["production_enabled"] is False
 
