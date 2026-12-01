@@ -30,16 +30,16 @@ echo "Pulling pinned FreeRADIUS test image: $IMAGE"
 docker pull "$IMAGE"
 
 seed="$(docker create "$IMAGE")"
-docker cp "$seed:/etc/raddb" "$WORK/raddb"
+mkdir -p "$WORK/raddb"
+docker cp "$seed:/etc/raddb/." "$WORK/raddb/"
 docker rm "$seed" >/dev/null
 
 CONFIG="$WORK/raddb"
-for directory in sites-enabled mods-enabled mods-available; do
-    if [[ ! -d "$CONFIG/$directory" ]]; then
-        echo "ERROR: Expected FreeRADIUS configuration directory is missing: $directory" >&2
-        exit 1
-    fi
-done
+mkdir -p "$CONFIG/sites-enabled" "$CONFIG/mods-enabled"
+if [[ ! -d "$CONFIG/mods-available" ]]; then
+    echo "ERROR: FreeRADIUS mods-available directory is missing." >&2
+    exit 1
+fi
 
 # Use the production REST module as the source, changing only the transport
 # and pool startup behavior for this isolated HTTP mock test.
