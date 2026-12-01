@@ -61,12 +61,12 @@ See [RADIUS Protocol Capability Contract](RADIUS_PROTOCOL_CAPABILITIES.md) for t
 
 ### Stage B: choose a secure MS-CHAPv2 verifier
 
-Evaluate these alternatives before schema changes:
+- [x] Document threat actors, assets, trust boundaries, verifier options, security controls and release gates in [MS-CHAPv2 Secure Verifier Architecture](MSCHAPV2_VERIFIER_THREAT_MODEL.md).
+- [ ] Build a non-production proof-of-concept for the preferred external verifier authority, after defining tenant-safe external identity mapping and supported Samba/FreeRADIUS versions.
 
-1. External Samba/Active Directory verifier using `ntlm_auth`, with tenant and identity mapping constrained by the application. This avoids storing NT hashes in the application database but introduces a separate identity authority and operational dependency.
-2. A dedicated credential vault holding an encrypted NT hash, with envelope encryption, KMS/HSM-backed key wrapping, narrow decrypt authorization, rotation/re-provisioning procedures, audit, and no API response that reveals the hash. This is a deliberate exception to the Argon2id-only model and requires explicit security review.
+The external Samba/winbind verifier is the preferred candidate because it avoids adding NT hashes to the application database, but it introduces a separate identity authority and operational dependency. Application-managed KMS-encrypted NT hashes are not selected and require a separate explicit risk approval before any implementation.
 
-Do not choose option 2 merely because the project already has an AWS KMS adapter for operator TOTP. Subscriber credentials have a different threat model, key policy, access boundary, recovery procedure, and operational impact.
+Do not choose KMS encryption merely because the project already has an AWS KMS adapter for operator TOTP. Subscriber credentials have a different threat model, key policy, access boundary, recovery procedure and operational impact. See [MS-CHAPv2 Secure Verifier Architecture](MSCHAPV2_VERIFIER_THREAT_MODEL.md) for the full analysis.
 
 ### Stage C: implementation gates
 

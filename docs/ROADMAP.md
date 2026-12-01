@@ -20,6 +20,8 @@
 - [x] Read-only tenant-scoped subscriber session monitoring API.
 - [x] Pluggable authentication dispatcher with PAP-only production registration and fail-closed unsupported-method handling.
 - [ ] CHAP/MS-CHAPv2/EAP support according to the selected deployment and security model.
+- [x] Document MS-CHAPv2 verifier threat model, architecture options, security controls and release gates; keep production MS-CHAPv2 disabled.
+- [ ] Non-production external-verifier proof-of-concept with tenant-safe identity mapping, pinned Samba/FreeRADIUS versions, fail-closed tests and load measurements.
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
 - [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
