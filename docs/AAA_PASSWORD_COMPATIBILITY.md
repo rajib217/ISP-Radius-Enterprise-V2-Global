@@ -54,8 +54,10 @@ References:
 - [x] Add a pluggable application-level authentication dispatcher. The production registry contains only the existing PAP/Argon2id verifier; CHAP, MS-CHAP and EAP are rejected before database access unless a separately reviewed verifier is explicitly registered in a non-production/custom dispatcher.
 - [x] Add a FreeRADIUS 3.2.x configuration-validation command that checks the installed server version and invokes the server's own active-configuration syntax check.
 - [ ] Verify the merged policy and REST module on each supported target distribution, and perform live NAS interoperability tests.
-- Build a versioned protocol capability contract so NAS/deployment configuration cannot advertise an unsupported method.
-- Add test fixtures for PAP, CHAP, MS-CHAPv2, and EAP request attribute shapes.
+- [x] Build a versioned backend protocol capability contract at `GET /radius/capabilities`; PAP is the only production-enabled method.
+- [x] Add representative request-attribute fixtures for PAP, CHAP, MS-CHAPv2 and EAP. These are structural fixtures, not valid packet captures or cryptographic test vectors.
+
+See [RADIUS Protocol Capability Contract](RADIUS_PROTOCOL_CAPABILITIES.md) for the response schema, compatibility rules and fixture scope.
 
 ### Stage B: choose a secure MS-CHAPv2 verifier
 

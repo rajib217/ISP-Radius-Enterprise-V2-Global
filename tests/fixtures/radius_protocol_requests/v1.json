@@ -1,0 +1,42 @@
+{
+  "contract_version": "1.0.0",
+  "fixture_scope": "Representative RADIUS request attribute shapes only; not valid packet captures or cryptographic test vectors.",
+  "fixtures": [
+    {
+      "method": "pap",
+      "expected_supported": true,
+      "attributes": {
+        "User-Name": "subscriber-example",
+        "User-Password": "<redacted-password>",
+        "NAS-IP-Address": "192.0.2.10"
+      }
+    },
+    {
+      "method": "chap",
+      "expected_supported": false,
+      "attributes": {
+        "User-Name": "subscriber-example",
+        "CHAP-Password": "<redacted-17-octet-value>",
+        "CHAP-Challenge": "<redacted-challenge>"
+      }
+    },
+    {
+      "method": "mschapv2",
+      "expected_supported": false,
+      "attributes": {
+        "User-Name": "subscriber-example",
+        "MS-CHAP-Challenge": "<redacted-16-octet-challenge>",
+        "MS-CHAP2-Response": "<redacted-50-octet-response>"
+      }
+    },
+    {
+      "method": "eap",
+      "expected_supported": false,
+      "attributes": {
+        "User-Name": "subscriber-example",
+        "EAP-Message": ["<redacted-eap-fragment>"],
+        "Message-Authenticator": "<redacted-16-octet-authenticator>"
+      }
+    }
+  ]
+}

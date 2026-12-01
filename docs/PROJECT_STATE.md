@@ -18,6 +18,7 @@ Last updated: 2026-12-01
 - PostgreSQL-backed distributed API rate limiting for operator routes and RADIUS authentication, authorization and accounting.
 - Rate-limit responses, Retry-After, fixed-window counters, bounded expiry cleanup and security documentation.
 - Pluggable subscriber authentication dispatcher with the existing Argon2id PAP verifier as the only production registration.
+- Versioned RADIUS protocol capability contract at GET /radius/capabilities, with PAP as the only production-enabled method and representative request-attribute fixtures for PAP, CHAP, MS-CHAPv2 and EAP.
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
@@ -33,7 +34,7 @@ Last updated: 2026-12-01
 - Subscriber authentication remains PAP-only over the configured protected FreeRADIUS REST channel. The dispatcher rejects unregistered methods before database access; Argon2id hashes cannot be converted into CHAP/MS-CHAPv2 credential material.
 - The FreeRADIUS policy fragment explicitly rejects CHAP/MS-CHAP/EAP attributes before the PAP branch when merged into the active virtual server. See deploy/freeradius/README.md.
 - Never add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md.
-- Frontend must not advertise CHAP, MS-CHAP or EAP as available subscriber authentication methods. The current work changes deployment validation, not browser API payloads or endpoints.
+- Frontend must not advertise CHAP, MS-CHAP or EAP as available subscriber authentication methods. Read the versioned capability contract instead; see docs/RADIUS_PROTOCOL_CAPABILITIES.md.
 
 ## Database
 - Latest schema migration: 0027_api_rate_limits.sql.
@@ -42,14 +43,14 @@ Last updated: 2026-12-01
 
 ## Verified quality gates
 - GitHub Actions CI: successful for PR #2 head commit b0664903a415dd8457ec6b964d039a03206c39f4 (workflow run 46648396058).
+- PR #3 FreeRADIUS validator: GitHub Actions CI successful for head e4ee71fe9ccbdfdd6a7022b50a642607416508a1 (workflow run 46654120601).
 - Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the same working tree after import sorting.
 - Earlier baseline workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
 
 ## Next work
 1. Verify the PAP-only policy and REST module with the exact FreeRADIUS 3.2 package on each supported target distribution; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests.
-2. Add a versioned protocol capability contract and request-attribute fixtures before any NAS/deployment profile can advertise methods.
-3. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
-4. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
-5. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
-6. Apply the FreeRADIUS 3.2.12 reference standard to every AAA integration change and resolve protocol design gates before implementation.
-7. Begin full frontend integration only after the required backend APIs and contracts are stable.
+2. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
+3. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
+4. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
+5. Apply the FreeRADIUS 3.2.12 reference standard to every AAA integration change and resolve protocol design gates before implementation.
+6. Begin full frontend integration only after the required backend APIs and contracts are stable.
