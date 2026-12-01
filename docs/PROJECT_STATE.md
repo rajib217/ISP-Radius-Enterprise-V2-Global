@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -29,6 +29,8 @@ Last updated: 2026-11-30
 - Client IP uses the direct network peer. Forwarded headers are not trusted implicitly.
 - Frontend must handle 429 responses and Retry-After without retry loops. See docs/FRONTEND_INTEGRATION.md.
 - Keep module architecture in docs/ARCHITECTURE.md and security rules in docs/OPERATOR_CONSOLE_SECURITY.md.
+- Subscriber authentication remains PAP-only over the configured protected FreeRADIUS REST channel. Argon2id hashes cannot be converted into CHAP/MS-CHAPv2 credential material.
+- Do not add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md.
 
 ## Database
 - Latest schema migration: 0027_api_rate_limits.sql.
@@ -42,6 +44,8 @@ Last updated: 2026-11-30
 - Workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
 
 ## Next work
-1. Continue backend AAA protocol and production-hardening work, keeping API contracts and operational notes in Markdown.
-2. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
-3. Begin full frontend integration only after the required backend APIs and contracts are stable.
+1. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
+2. Implement protocol-specific credential provisioning and FreeRADIUS integration only after the verifier decision.
+3. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
+4. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
+5. Begin full frontend integration only after the required backend APIs and contracts are stable.
