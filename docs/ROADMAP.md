@@ -19,6 +19,7 @@
 - [x] Usage-delta metering evidence.
 - [x] CoA/Disconnect command outbox, worker leasing/retry and RFC 5176 UDP transport.
 - [x] Read-only tenant-scoped subscriber session monitoring API.
+- [x] Pluggable authentication dispatcher with PAP-only production registration and fail-closed unsupported-method handling.
 - [ ] CHAP/MS-CHAPv2/EAP support according to the selected deployment and security model.
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
