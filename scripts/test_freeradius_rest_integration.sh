@@ -80,6 +80,7 @@ PY
 # default modules (for example EAP and preprocess) from imposing unrelated setup.
 find "$CONFIG/mods-enabled" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 ln -s ../mods-available/expr "$CONFIG/mods-enabled/expr"
+ln -s ../mods-available/always "$CONFIG/mods-enabled/reject"
 ln -s ../mods-available/rest_isp_radius "$CONFIG/mods-enabled/rest_isp_radius"
 
 # The actual production policy fragment is wrapped in a dedicated test server.
