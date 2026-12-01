@@ -77,6 +77,8 @@ Path(sys.argv[2]).write_text(source)
 PY
 
 ln -sfn ../mods-available/rest_isp_radius "$CONFIG/mods-enabled/rest_isp_radius"
+# The test policy rejects EAP before authentication, so the EAP module is intentionally disabled.
+rm -f "$CONFIG/mods-enabled/eap"
 
 # The actual production policy fragment is wrapped in a dedicated test server.
 {
