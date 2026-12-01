@@ -22,8 +22,8 @@ from starlette.concurrency import run_in_threadpool
 
 from isp_radius.aaa.accounting import normalize_accounting
 from isp_radius.aaa.authentication_dispatcher import (
-    AuthenticationMethod,
     DEFAULT_AUTHENTICATION_DISPATCHER,
+    AuthenticationMethod,
 )
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.persistence.operator_repository import (
