@@ -25,8 +25,8 @@ from isp_radius.aaa.authentication_dispatcher import (
     DEFAULT_AUTHENTICATION_DISPATCHER,
     AuthenticationMethod,
 )
-from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.aaa.authorization import authorize_subscriber
+from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
     activate_operator_totp_factor,
