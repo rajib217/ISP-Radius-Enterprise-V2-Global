@@ -29,6 +29,7 @@ Last updated: 2026-12-01
 - Client IP uses the direct network peer. Forwarded headers are not trusted implicitly.
 - Frontend must handle 429 responses and Retry-After without retry loops. See docs/FRONTEND_INTEGRATION.md.
 - Keep module architecture in docs/ARCHITECTURE.md and security rules in docs/OPERATOR_CONSOLE_SECURITY.md.
+- All FreeRADIUS integration work must follow the version-pinned FreeRADIUS Server 3.2.12 Concepts and detailed documentation, verify relevant RFC/module behavior, and record unresolved concepts instead of guessing. See docs/FREERADIUS_3_2_REFERENCE_STANDARD.md.
 - Subscriber authentication remains PAP-only over the configured protected FreeRADIUS REST channel. Argon2id hashes cannot be converted into CHAP/MS-CHAPv2 credential material.
 - Do not add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md.
 
@@ -48,4 +49,5 @@ Last updated: 2026-12-01
 2. Implement protocol-specific credential provisioning and FreeRADIUS integration only after the verifier decision.
 3. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
 4. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
-5. Begin full frontend integration only after the required backend APIs and contracts are stable.
+5. Apply the FreeRADIUS 3.2.12 reference standard to every AAA integration change and resolve protocol design gates before implementation.
+6. Begin full frontend integration only after the required backend APIs and contracts are stable.
