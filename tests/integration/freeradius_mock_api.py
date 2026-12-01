@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deterministic HTTP fixture for the FreeRADIUS REST integration test."""
 
 from __future__ import annotations
@@ -12,10 +11,10 @@ class Handler(BaseHTTPRequestHandler):
         # Never log request bodies: they contain a test PAP password.
         return
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         self.send_error(404)
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length", "0"))
         if length > 8192:
             self.send_error(413)

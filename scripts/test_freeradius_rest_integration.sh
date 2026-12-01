@@ -34,7 +34,12 @@ docker cp "$seed:/etc/raddb" "$WORK/raddb"
 docker rm "$seed" >/dev/null
 
 CONFIG="$WORK/raddb"
-mkdir -p "$CONFIG/sites-enabled" "$CONFIG/mods-enabled"
+for directory in sites-enabled mods-enabled mods-available; do
+    if [[ ! -d "$CONFIG/$directory" ]]; then
+        echo "ERROR: Expected FreeRADIUS configuration directory is missing: $directory" >&2
+        exit 1
+    fi
+done
 
 # Use the production REST module as the source, changing only the transport
 # and pool startup behavior for this isolated HTTP mock test.
