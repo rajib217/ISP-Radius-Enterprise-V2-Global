@@ -39,3 +39,11 @@ jobs:
         run: pytest -q
       - name: Lint
         run: ruff check src tests
+
+  freeradius-rest-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run pinned FreeRADIUS REST and PAP policy integration tests
+        run: bash scripts/test_freeradius_rest_integration.sh
