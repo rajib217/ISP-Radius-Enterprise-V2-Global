@@ -71,7 +71,7 @@ Do not enable production debug logging. Ensure access logs, reverse-proxy logs, 
 
 ## Automated FreeRADIUS integration test
 
-The repository runs the actual PAP-only policy fragment and REST module in the official FreeRADIUS 3.2.11 container. The test exercises successful and failed PAP authentication, explicit CHAP/MS-CHAPv2/EAP rejection, and accounting Start forwarding against a deterministic mock API. Run it with Docker and Python 3:
+The repository runs the actual PAP-only policy fragment and REST module in the official FreeRADIUS 3.2.11 container. The test exercises successful and failed PAP authentication, explicit CHAP/MS-CHAPv2/EAP rejection, and accounting Start forwarding against a deterministic mock API that never logs request bodies. Run it with Docker and Python 3:
 
 ~~~bash
 bash scripts/test_freeradius_rest_integration.sh

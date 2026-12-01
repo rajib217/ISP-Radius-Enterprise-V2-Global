@@ -20,7 +20,7 @@ Update the test image only as a deliberate dependency change. Record the exact i
 - Sends CHAP, MS-CHAPv2 and EAP requests and verifies that the PAP-only policy rejects them.
 - Sends an accounting Start packet and verifies Accounting-Response.
 - Uses a local deterministic mock HTTP API. It checks the exact username, password, NAS source IP and accounting fields expected by the application's REST endpoints.
-- Suppresses mock HTTP request logging so the test password is not written to the CI log.
+- Logs only the HTTP request line and status, never request bodies, so the test password is not written to the mock API log.
 
 ## Run locally
 

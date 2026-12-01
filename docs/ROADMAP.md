@@ -24,7 +24,7 @@
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
 - [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
 - [x] Add a versioned protocol capability contract and representative PAP, CHAP, MS-CHAPv2 and EAP request-attribute fixtures.
-- [ ] Add and pass a containerized FreeRADIUS 3.2.11 REST/PAP integration test covering config parsing, PAP accept/reject, unsupported-method rejection and accounting Start forwarding.
+- [x] Add and pass a containerized FreeRADIUS 3.2.11 REST/PAP integration test covering config parsing, PAP accept/reject, unsupported-method rejection and accounting Start forwarding.
 
 ## Phase 3: Operator console foundation
 - [ ] Implement server-side operator authentication and authorization before browser access to tenant data.

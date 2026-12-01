@@ -45,6 +45,7 @@ Last updated: 2026-12-01
 ## Verified quality gates
 - GitHub Actions CI: successful for PR #2 head commit b0664903a415dd8457ec6b964d039a03206c39f4 (workflow run 46648396058).
 - PR #3 FreeRADIUS validator: GitHub Actions CI successful for head e4ee71fe9ccbdfdd6a7022b50a642607416508a1 (workflow run 46654120601).
+- PR #5 live FreeRADIUS REST integration: GitHub Actions CI successful for head b9732928a22c1992780b5a1763781426996569e9 (workflow run 46684532534); 301 passed, 1 warning; Ruff passed; FreeRADIUS 3.2.11 PAP/negative-method/accounting integration passed.
 - Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the same working tree after import sorting.
 - Earlier baseline workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
 
