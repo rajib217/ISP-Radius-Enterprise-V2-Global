@@ -23,7 +23,7 @@
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
 - [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
-- [ ] Add a versioned protocol capability contract and request-attribute fixtures for PAP, CHAP, MS-CHAPv2 and EAP.
+- [x] Add a versioned protocol capability contract and representative PAP, CHAP, MS-CHAPv2 and EAP request-attribute fixtures.
 
 ## Phase 3: Operator console foundation
 - [ ] Implement server-side operator authentication and authorization before browser access to tenant data.

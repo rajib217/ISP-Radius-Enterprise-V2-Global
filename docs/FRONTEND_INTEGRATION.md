@@ -20,9 +20,11 @@ See [Notification Dashboard API Contract](NOTIFICATION_DASHBOARD_API.md).
 
 ## Subscriber authentication method boundary
 - The current production subscriber authentication method is PAP, backed by the server-side Argon2id verifier over the protected FreeRADIUS REST channel.
-- Do not display CHAP, MS-CHAPv1/v2 or EAP as selectable/supported methods. These methods are not implemented.
-- The current FreeRADIUS deployment-validation work does not add or change any browser endpoint, request field, response field or permission.
-- Any future protocol capability selector must be driven by a versioned backend capability contract, not by hard-coded frontend assumptions.
+- Read `GET /radius/capabilities` for the versioned backend-owned protocol capability contract. Do not hard-code protocol availability in frontend code.
+- Display only methods with `production_enabled: true`; the current contract enables PAP only.
+- Do not display CHAP, MS-CHAPv1/v2 or EAP as selectable/supported methods.
+- The capabilities endpoint is static deployment metadata. It does not enable a protocol or replace deployment validation.
+- Any future capability selector must preserve the contract version and handle unknown future method identifiers safely.
 
 ## UI standards
 Follow [Enterprise UI/UX Design System](UI_UX_DESIGN_SYSTEM.md): accessible tables, explicit units, timezone-aware timestamps, meaningful charts, responsive layouts, keyboard support and WCAG 2.2 AA core workflows. Do not use color alone to communicate status.

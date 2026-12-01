@@ -26,6 +26,7 @@ from isp_radius.aaa.authentication_dispatcher import (
     AuthenticationMethod,
 )
 from isp_radius.aaa.authorization import authorize_subscriber
+from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
     activate_operator_totp_factor,
@@ -2425,6 +2426,13 @@ def live() -> dict[str, str]:
 def ready(connection: psycopg.Connection = _database_dependency) -> dict[str, str]:
     connection.execute("SELECT 1")
     return {"status": "ready"}
+
+
+@app.get("/radius/capabilities")
+def radius_capabilities(response: Response) -> dict[str, object]:
+    """Return static, versioned protocol capability metadata without database access."""
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return get_protocol_capabilities()
 
 
 @app.post("/radius/authenticate", status_code=status.HTTP_204_NO_CONTENT)
