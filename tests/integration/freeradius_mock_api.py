@@ -7,9 +7,9 @@ from urllib.parse import parse_qs
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, _format: str, *args: object) -> None:
+    def log_message(self, message: str, *args: object) -> None:
         # The request line is safe; request bodies are deliberately never logged.
-        print(args[0] % args[1:], flush=True)
+        print(message % args, flush=True)
 
     def do_GET(self) -> None:
         self.send_error(404)
