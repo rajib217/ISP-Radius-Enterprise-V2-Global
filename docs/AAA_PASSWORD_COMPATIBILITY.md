@@ -1,0 +1,85 @@
+# Subscriber authentication protocol compatibility and security design
+
+## Status
+
+- Current production path: PAP over the protected FreeRADIUS 3.2 REST integration.
+- Current credential at rest: Argon2id password hash only.
+- CHAP: not supported.
+- MS-CHAPv1/v2: not supported.
+- EAP: not supported. EAP-MSCHAPv2 is also not supported.
+- This document records the security constraints and implementation gates. It does not claim that any additional protocol has been implemented.
+
+## Why the current Argon2id hash is insufficient
+
+Challenge-response protocols do not submit the original password to the application for ordinary Argon2id verification. The server must possess protocol-compatible credential material or delegate verification to a trusted authentication authority.
+
+FreeRADIUS documents only three viable MS-CHAP credential paths: cleartext password, the corresponding NT/LM hash, or delegation to a Samba/Windows domain controller through `ntlm_auth`. A salted Argon2id hash is not interchangeable with an NT hash and cannot be converted into one.
+
+The FreeRADIUS 3.2 `rlm_mschap` module requires either `Password.Cleartext` or `Password.NT` for local verification. EAP-MSCHAPv2 uses the same MS-CHAP credential requirements; enabling EAP does not remove them.
+
+References:
+- FreeRADIUS MS-CHAP module guidance: https://github.com/FreeRADIUS/freeradius-server/blob/master/doc/antora/modules/howto/pages/modules/mschap/index.adoc
+- FreeRADIUS 3.2 request processing and Auth-Type selection: https://www.freeradius.org/documentation/freeradius-server/3.2.12/concepts/session/processing.html
+- RFC 1994, PPP Challenge Handshake Authentication Protocol (CHAP): https://www.rfc-editor.org/rfc/rfc1994
+- RFC 2759, Microsoft PPP CHAP Extensions, Version 2: https://www.rfc-editor.org/rfc/rfc2759
+- RFC 3748, Extensible Authentication Protocol (EAP): https://www.rfc-editor.org/rfc/rfc3748
+
+## Protocol assessment
+
+| Method | Required server-side material | Current status | Security decision |
+|---|---|---|---|
+| PAP | Submitted password, verified against Argon2id | Implemented | Keep as the default where the NAS and protected transport support it |
+| CHAP | Cleartext-equivalent password material to calculate/verify the challenge response | Unsupported | Do not add a plaintext or generally retrievable password column |
+| MS-CHAPv2 | Cleartext-equivalent material, an NT hash, or a trusted external verifier | Unsupported | Prefer delegated verification; if local NT-hash support is ever selected, require a separate threat model and protected credential lifecycle |
+| EAP | A selected EAP method, supplicant compatibility, certificates/keys as applicable, and method-specific backend | Unsupported | Separate architecture and rollout; do not claim generic EAP support |
+| EAP-MSCHAPv2 | EAP-TTLS/PEAP or other appropriate EAP method plus valid MS-CHAPv2 credential backend | Unsupported | Must not be marked supported until both EAP and MS-CHAPv2 are independently validated |
+
+## Security constraints
+
+1. Never store subscriber plaintext passwords.
+2. Never derive an NT hash from the existing Argon2id hash. That operation is cryptographically impossible.
+3. Never treat an NT hash as a harmless one-way password hash. It is password-equivalent material and enables offline guessing and pass-the-hash-style abuse.
+4. Never return cleartext passwords or NT hashes from a general-purpose REST endpoint to FreeRADIUS or a browser.
+5. Keep tenant resolution bound to the authenticated NAS source. Unknown or ambiguous NAS mappings must fail closed.
+6. Do not weaken PAP's Argon2id verification path while introducing another method.
+7. Do not accept client-supplied tenant identifiers to select subscriber credentials.
+8. All new credential operations require audit events, strict rate limits, bounded request sizes, secret redaction, and negative cross-tenant tests.
+
+## Recommended implementation sequence
+
+### Stage A: protocol boundary and deployment validation
+
+- Keep PAP as the only enabled method.
+- Add FreeRADIUS 3.2 configuration validation that explicitly rejects unsupported CHAP/MS-CHAP/EAP requests rather than allowing them to fall through to another password backend.
+- Build a versioned protocol capability contract so NAS/deployment configuration cannot advertise an unsupported method.
+- Add test fixtures for PAP, CHAP, MS-CHAPv2, and EAP request attribute shapes.
+
+### Stage B: choose a secure MS-CHAPv2 verifier
+
+Evaluate these alternatives before schema changes:
+
+1. External Samba/Active Directory verifier using `ntlm_auth`, with tenant and identity mapping constrained by the application. This avoids storing NT hashes in the application database but introduces a separate identity authority and operational dependency.
+2. A dedicated credential vault holding an encrypted NT hash, with envelope encryption, KMS/HSM-backed key wrapping, narrow decrypt authorization, rotation/re-provisioning procedures, audit, and no API response that reveals the hash. This is a deliberate exception to the Argon2id-only model and requires explicit security review.
+
+Do not choose option 2 merely because the project already has an AWS KMS adapter for operator TOTP. Subscriber credentials have a different threat model, key policy, access boundary, recovery procedure, and operational impact.
+
+### Stage C: implementation gates
+
+Before enabling MS-CHAPv2:
+
+- Select and document the verifier architecture.
+- Define how new and rotated subscriber passwords provision both Argon2id and any method-specific verifier material atomically.
+- Define how existing subscribers migrate. Existing Argon2id hashes cannot be backfilled into NT hashes; subscribers must re-enter/reset their password or authenticate against an external authority.
+- Validate FreeRADIUS 3.2 behavior on supported distributions, including MPPE key handling if required by the NAS.
+- Add RFC known-answer tests, malformed-input tests, replay/duplicate handling, tenant-isolation tests, and verifier-unavailable fail-closed tests.
+- Add operational procedures for key rotation, external verifier outage, credential reset, backup/restore, and incident response.
+
+### Stage D: CHAP and EAP separately
+
+CHAP needs its own secure verification path because ordinary Argon2id verification cannot validate a CHAP response. Do not expose cleartext credentials to FreeRADIUS merely to make its built-in CHAP module work.
+
+EAP is a separate project: select the exact method (for example, EAP-TTLS or PEAP), certificate issuance and renewal model, supplicant support matrix, server identity validation, key derivation, and NAS interoperability tests. EAP-MSCHAPv2 inherits the MS-CHAPv2 credential requirements.
+
+## Current implementation boundary
+
+Until the above gates are satisfied, the only supported subscriber authentication method is PAP over the configured protected FreeRADIUS REST channel. Unsupported methods must be rejected explicitly. No migration or credential-schema change is authorized by this design note.
