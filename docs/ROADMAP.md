@@ -13,7 +13,6 @@
 - [x] Centralized audit identity and privileged-action audit coverage.
 - [x] Centralized operator RBAC dependencies and explicit role permission matrix for implemented operator APIs.
 
-
 ## Phase 2: AAA core
 - [x] Idempotent accounting ingestion and transactional session projection.
 - [x] Usage-delta metering evidence.
@@ -23,6 +22,8 @@
 - [ ] CHAP/MS-CHAPv2/EAP support according to the selected deployment and security model.
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
+- [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
+- [ ] Add a versioned protocol capability contract and request-attribute fixtures for PAP, CHAP, MS-CHAPv2 and EAP.
 
 ## Phase 3: Operator console foundation
 - [ ] Implement server-side operator authentication and authorization before browser access to tenant data.

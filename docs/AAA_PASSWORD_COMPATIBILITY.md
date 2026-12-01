@@ -7,6 +7,7 @@
 - CHAP: not supported.
 - MS-CHAPv1/v2: not supported.
 - EAP: not supported. EAP-MSCHAPv2 is also not supported.
+- The deployment policy fragment explicitly rejects CHAP, MS-CHAP and EAP request attributes before evaluating PAP, when that fragment is merged into the active virtual server.
 - This document records the security constraints and implementation gates. It does not claim that any additional protocol has been implemented.
 
 ## Why the current Argon2id hash is insufficient
@@ -51,7 +52,8 @@ References:
 
 - Keep PAP as the only enabled method.
 - [x] Add a pluggable application-level authentication dispatcher. The production registry contains only the existing PAP/Argon2id verifier; CHAP, MS-CHAP and EAP are rejected before database access unless a separately reviewed verifier is explicitly registered in a non-production/custom dispatcher.
-- Add FreeRADIUS 3.2 configuration validation that explicitly rejects unsupported CHAP/MS-CHAP/EAP requests rather than allowing them to fall through to another password backend.
+- [x] Add a FreeRADIUS 3.2.x configuration-validation command that checks the installed server version and invokes the server's own active-configuration syntax check.
+- [ ] Verify the merged policy and REST module on each supported target distribution, and perform live NAS interoperability tests.
 - Build a versioned protocol capability contract so NAS/deployment configuration cannot advertise an unsupported method.
 - Add test fixtures for PAP, CHAP, MS-CHAPv2, and EAP request attribute shapes.
 
@@ -83,6 +85,8 @@ EAP is a separate project: select the exact method (for example, EAP-TTLS or PEA
 
 ## Current implementation boundary
 
-The application now routes subscriber verification through a pluggable authentication dispatcher. Its production registry contains only PAP, backed by the existing Argon2id verifier. The FreeRADIUS 3.2 virtual-server policy accepts requests containing `User-Password` and explicitly rejects requests without it. CHAP, MS-CHAPv1/v2 and EAP remain unsupported; the dispatcher rejects an unregistered method before touching the database. A custom verifier can be registered in isolation for development and testing, but that does not enable a method in the production FreeRADIUS configuration or establish protocol support.
+The application routes subscriber verification through a pluggable authentication dispatcher. Its production registry contains only PAP, backed by the existing Argon2id verifier. The supplied FreeRADIUS virtual-server policy fragment rejects CHAP, MS-CHAP and EAP attributes before the PAP branch, and rejects all requests without `User-Password`. The fragment must be merged into the active virtual server; it is not a complete standalone server configuration. The deployment validator checks that the selected binary is FreeRADIUS 3.2.x and invokes `freeradius -XC` against the selected active configuration directory. Neither the validator nor a successful syntax check proves NAS interoperability.
 
-No migration or credential-schema change is authorized by this design note. The remaining Stage A deployment-configuration validator and target-package interoperability tests are still required.
+CHAP, MS-CHAPv1/v2 and EAP remain unsupported; the dispatcher rejects an unregistered method before touching the database. A custom verifier can be registered in isolation for development and testing, but that does not enable a method in the production FreeRADIUS configuration or establish protocol support.
+
+No migration or credential-schema change is authorized by this design note.
