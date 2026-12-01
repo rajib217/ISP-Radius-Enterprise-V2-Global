@@ -19,6 +19,7 @@ Last updated: 2026-12-01
 - Rate-limit responses, Retry-After, fixed-window counters, bounded expiry cleanup and security documentation.
 - Pluggable subscriber authentication dispatcher with the existing Argon2id PAP verifier as the only production registration.
 - Versioned RADIUS protocol capability contract at GET /radius/capabilities, with PAP as the only production-enabled method and representative request-attribute fixtures for PAP, CHAP, MS-CHAPv2 and EAP.
+- MS-CHAPv2 verifier threat model and architecture decision gate documented; external verifier is the preferred proof-of-concept candidate, with no credential or production protocol changes.
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
@@ -33,7 +34,7 @@ Last updated: 2026-12-01
 - All FreeRADIUS integration work must follow the version-pinned FreeRADIUS Server 3.2.12 Concepts and detailed documentation, verify relevant RFC/module behavior, and record unresolved concepts instead of guessing. See docs/FREERADIUS_3_2_REFERENCE_STANDARD.md.
 - Subscriber authentication remains PAP-only over the configured protected FreeRADIUS REST channel. The dispatcher rejects unregistered methods before database access; Argon2id hashes cannot be converted into CHAP/MS-CHAPv2 credential material.
 - The FreeRADIUS policy fragment explicitly rejects CHAP/MS-CHAP/EAP attributes before the PAP branch when merged into the active virtual server. See deploy/freeradius/README.md.
-- Never add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md.
+- Never add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md and docs/MSCHAPV2_VERIFIER_THREAT_MODEL.md.
 - Frontend must not advertise CHAP, MS-CHAP or EAP as available subscriber authentication methods. Read the versioned capability contract instead; see docs/RADIUS_PROTOCOL_CAPABILITIES.md.
 - FreeRADIUS integration now has a containerized runtime test harness that executes the production PAP-only policy fragment and REST module against an isolated mock API. Its CI result is a release gate; it does not replace target-distribution or physical-NAS validation. See docs/FREERADIUS_REST_INTEGRATION_TESTS.md.
 
@@ -50,7 +51,8 @@ Last updated: 2026-12-01
 - Earlier baseline workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
 
 ## Next work
-1. Verify the PAP-only policy and REST module with the exact FreeRADIUS 3.2 package on each supported target distribution; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests. The containerized 3.2.11 mock-API integration test is an additional CI gate, not a substitute for this deployment validation.
+1. Build a non-production external-verifier proof-of-concept only after defining tenant-safe external identity mapping and pinning supported Samba/FreeRADIUS package versions. No production credential or protocol changes are approved.
+2. Verify the PAP-only policy and REST module with the exact FreeRADIUS 3.2 package on each supported target distribution; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests. The containerized 3.2.11 mock-API integration test is an additional CI gate, not a substitute for this deployment validation.
 2. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
 3. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
 4. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
