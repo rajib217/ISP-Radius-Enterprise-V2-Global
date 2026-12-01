@@ -8,8 +8,8 @@ from urllib.parse import parse_qs
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, _format: str, *args: object) -> None:
-        # Never log request bodies: they contain a test PAP password.
-        return
+        # The request line is safe; request bodies are deliberately never logged.
+        print(args[0] % args[1:], flush=True)
 
     def do_GET(self) -> None:
         self.send_error(404)
@@ -20,7 +20,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(413)
             return
         raw = self.rfile.read(length).decode("utf-8")
-        form = parse_qs(raw, keep_blank_values=True, strict_parsing=True)
+        try:
+            form = parse_qs(raw, keep_blank_values=True, strict_parsing=True)
+        except ValueError:
+            self.send_error(400)
+            return
 
         if self.path == "/radius/authorize":
             if (
@@ -66,4 +70,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("127.0.0.1", 18080), Handler).serve_forever()
+    print("Mock REST API ready", flush=True)
+    HTTPServer(("0.0.0.0", 18080), Handler).serve_forever()

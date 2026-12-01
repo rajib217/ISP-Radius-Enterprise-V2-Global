@@ -2,17 +2,16 @@
 set -euo pipefail
 
 IMAGE="${FREERADIUS_TEST_IMAGE:-freeradius/freeradius-server:3.2.11@sha256:41846934e7c38c17ac43be6a9e66413849a63d76d6457c1683822063f8392219}"
+MOCK_IMAGE="${FREERADIUS_MOCK_IMAGE:-python:3.12-slim}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 CONTAINER="isp-radius-freeradius-test-$$"
-MOCK_PID=""
+MOCK_CONTAINER="${CONTAINER}-mock"
+NETWORK="${CONTAINER}-network"
 
 cleanup() {
-    if [[ -n "$MOCK_PID" ]]; then
-        kill "$MOCK_PID" >/dev/null 2>&1 || true
-        wait "$MOCK_PID" 2>/dev/null || true
-    fi
-    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    docker rm -f "$CONTAINER" "$MOCK_CONTAINER" >/dev/null 2>&1 || true
+    docker network rm "$NETWORK" >/dev/null 2>&1 || true
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -22,12 +21,14 @@ command -v docker >/dev/null 2>&1 || {
     exit 127
 }
 command -v python3 >/dev/null 2>&1 || {
-    echo "ERROR: Python 3 is required for the mock REST API." >&2
+    echo "ERROR: Python 3 is required to prepare the test configuration." >&2
     exit 127
 }
 
 echo "Pulling pinned FreeRADIUS test image: $IMAGE"
 docker pull "$IMAGE"
+docker pull "$MOCK_IMAGE"
+docker network create "$NETWORK" >/dev/null
 
 seed="$(docker create "$IMAGE")"
 mkdir -p "$WORK/raddb"
@@ -42,7 +43,7 @@ if [[ ! -d "$CONFIG/mods-available" ]]; then
 fi
 
 # Use the production REST module as the source, changing only the transport
-# and pool startup behavior for this isolated HTTP mock test.
+# for this isolated mock test. Production remains HTTPS with certificate checks.
 python3 - "$ROOT/deploy/freeradius/3.2/mods-available/rest_isp_radius" \
     "$CONFIG/mods-available/rest_isp_radius" <<'PY'
 from pathlib import Path
@@ -52,7 +53,7 @@ import sys
 source = Path(sys.argv[1]).read_text()
 source = source.replace(
     "https://127.0.0.1:8443",
-    "http://127.0.0.1:18080",
+    "http://freeradius-mock:18080",
 )
 source = re.sub(
     r"(?ms)^[ \t]*tls[ \t]*\{\n.*?^[ \t]*\}\n",
@@ -64,7 +65,7 @@ source = source.rstrip()
 if not source.endswith("}"):
     raise SystemExit("REST module source does not end with its instance block")
 source = source[:-1] + """
-    # Do not require the mock API to be reachable during module instantiation.
+    # The mock API is started separately; do not connect during module startup.
     pool {
         start = 0
         min = 0
@@ -76,8 +77,7 @@ source = source[:-1] + """
 Path(sys.argv[2]).write_text(source)
 PY
 
-# Keep only the modules required by this isolated policy. This prevents unrelated
-# default modules (for example EAP and preprocess) from imposing unrelated setup.
+# Keep only the modules required by this isolated policy.
 find "$CONFIG/mods-enabled" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 ln -s ../mods-available/expr "$CONFIG/mods-enabled/expr"
 ln -s ../mods-available/always "$CONFIG/mods-enabled/reject"
@@ -113,34 +113,37 @@ client integration_test {
 }
 EOF
 
+echo "Starting isolated mock REST API"
+docker run -d --name "$MOCK_CONTAINER" --network "$NETWORK" \
+    --network-alias freeradius-mock \
+    -v "$ROOT/tests/integration:/app:ro" \
+    --entrypoint python3 "$MOCK_IMAGE" /app/freeradius_mock_api.py >/dev/null
+
+mock_ready=0
+for _ in $(seq 1 50); do
+    if docker logs "$MOCK_CONTAINER" 2>&1 | grep -q "Mock REST API ready"; then
+        mock_ready=1
+        break
+    fi
+    if ! docker inspect -f '{{.State.Running}}' "$MOCK_CONTAINER" 2>/dev/null | grep -q true; then
+        docker logs "$MOCK_CONTAINER" >&2
+        exit 1
+    fi
+    sleep 0.2
+done
+if [[ "$mock_ready" -ne 1 ]]; then
+    docker logs "$MOCK_CONTAINER" >&2
+    echo "ERROR: Mock REST API did not become ready." >&2
+    exit 1
+fi
+
 echo "Checking active FreeRADIUS configuration"
-docker run --rm --network host \
+docker run --rm --network "$NETWORK" \
     -v "$CONFIG:/etc/raddb" \
     --entrypoint freeradius \
     "$IMAGE" -XC -d /etc/raddb
 
-python3 "$ROOT/tests/integration/freeradius_mock_api.py" \
-    >"$WORK/mock-api.log" 2>&1 &
-MOCK_PID=$!
-
-python3 - <<'PY'
-import time
-import urllib.request
-
-for _ in range(50):
-    try:
-        urllib.request.urlopen("http://127.0.0.1:18080/", timeout=0.2)
-    except Exception as exc:
-        if getattr(exc, "code", None) == 404:
-            break
-        time.sleep(0.1)
-    else:
-        break
-else:
-    raise SystemExit("Mock REST API did not start")
-PY
-
-docker run -d --name "$CONTAINER" --network host \
+docker run -d --name "$CONTAINER" --network "$NETWORK" \
     -v "$CONFIG:/etc/raddb" \
     --entrypoint freeradius \
     "$IMAGE" -X -d /etc/raddb >/dev/null
@@ -170,11 +173,12 @@ run_radius() {
     local packet="$4"
     local output
     output="$(printf '%s\n' "$packet" | docker exec -i "$CONTAINER" \
-        radclient -r 1 -t 3 "127.0.0.1:${port}" "$packet_type" testing123 2>&1 || true)"
+        radclient -r 1 -t 8 "127.0.0.1:${port}" "$packet_type" testing123 2>&1 || true)"
     if ! grep -Fq "$expected" <<<"$output"; then
         echo "ERROR: Expected $expected from $packet_type on port $port." >&2
         echo "$output" >&2
         docker logs "$CONTAINER" >&2
+        docker logs "$MOCK_CONTAINER" >&2
         exit 1
     fi
     echo "PASS: $expected"
@@ -197,5 +201,11 @@ run_radius 18120 auth "Access-Reject" "$EAP_PACKET"
 
 ACCOUNTING_PACKET=$'User-Name = "integration-user"\nAcct-Status-Type = Start\nAcct-Session-Id = "integration-session"\nAcct-Delay-Time = 0'
 run_radius 18130 acct "Accounting-Response" "$ACCOUNTING_PACKET"
+
+# Verify that FreeRADIUS debug output did not disclose the synthetic PAP secret.
+if docker logs "$CONTAINER" 2>&1 | grep -Fq "correct-test-password"; then
+    echo "ERROR: FreeRADIUS debug output exposed the PAP test password." >&2
+    exit 1
+fi
 
 echo "FreeRADIUS REST integration checks passed against $IMAGE"
