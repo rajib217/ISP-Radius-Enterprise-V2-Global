@@ -49,13 +49,16 @@ On Debian/Ubuntu, install FreeRADIUS 3.2 and its REST module using the distribut
 
 ## Validate
 
-Run the config parser before restarting:
+Run the version-checked validator after the REST module and PAP-only virtual-server policy have been enabled and merged into the active configuration:
 
 ```bash
-freeradius -XC
-# Debian/Ubuntu alternative:
-freeradius -XC -d /etc/freeradius/3.0
+FREERADIUS_CONFIG_DIR=/etc/freeradius/3.0 \
+  bash scripts/validate_freeradius_3_2.sh
 ```
+
+The validator requires a FreeRADIUS 3.2.x executable and invokes the server's own `-XC` syntax/configuration check. Set `FREERADIUS_BIN` if the executable has a different name, and `FREERADIUS_CONFIG_DIR` for distributions with another configuration path.
+
+A successful syntax check proves only that the selected active configuration parses. It does not prove that the intended policy fragment is enabled, that REST requests reach the API, or that a NAS interoperates correctly.
 
 Then test in a maintenance window with debug logging on a staging NAS:
 
@@ -68,14 +71,15 @@ Do not enable production debug logging. Ensure access logs, reverse-proxy logs, 
 
 ## Current limitations
 
-- PAP only. The site fragment rejects requests without User-Password; do not enable CHAP/MS-CHAP/EAP until a compatible verifier is implemented and tested.
+- PAP only. The supplied site fragment explicitly rejects CHAP, MS-CHAP and EAP attributes before the PAP branch and rejects requests without User-Password. Merge it into the active virtual server; the fragment is not a complete standalone server configuration.
 - Bandwidth reply attributes are implemented for explicit `generic_wispr` and `mikrotik` NAS profiles. MikroTik uses `Mikrotik-Rate-Limit` with client upload as RouterOS rx and download as tx. Framed IP, VLAN, IPv6 pools and per-device capability discovery remain pending.
-- Accounting REST forwarding and the transactional PostgreSQL event/session repositories are implemented and covered by unit and PostgreSQL integration tests. The FreeRADIUS config itself has not yet been validated against your exact package build or a live NAS.
+- Accounting REST forwarding and the transactional PostgreSQL event/session repositories are implemented and covered by unit and PostgreSQL integration tests. Live FreeRADIUS package validation and NAS interoperability remain deployment release gates.
 - NAS source-IP mapping assumes direct RADIUS packets and globally unambiguous tenant mapping. Proxy support needs trusted proxy identity and explicit tenant/NAS mapping.
 - The API uses a bounded per-worker PostgreSQL connection pool. Pool sizing must account for worker count and the PostgreSQL connection budget. Rate limiting, request metrics, and load tests remain required before high-volume production use.
 
 ## References
 
+- [FreeRADIUS 3.2.12 Concepts and engineering standard](../docs/FREERADIUS_3_2_REFERENCE_STANDARD.md)
 - [FreeRADIUS REST module configuration](https://www.freeradius.org/documentation/freeradius-server/4.0.0/howto/modules/rest/configuration.html)
 - [FreeRADIUS REST response-code behavior](https://github.com/FreeRADIUS/freeradius-server/blob/master/src/modules/rlm_rest/rlm_rest.c)
 - [MikroTik RADIUS attributes and rate-limit direction](https://help.mikrotik.com/docs/spaces/ROS/pages/328097/RADIUS)
