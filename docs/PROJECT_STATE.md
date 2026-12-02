@@ -52,15 +52,16 @@ Last updated: 2026-12-02
 - Schedule bounded cleanup of expired API rate-limit rows.
 
 ## Verified quality gates
-- Ubuntu 24.04 amd64 native-package smoke test and package-matched REST/PAP policy integration are configured in CI. The first smoke-test run exposed a missing `freeradius-config` dependency; the workflow now installs it explicitly. The new corrected run is still pending. Do not claim either native package validation or Ubuntu policy integration passed until the current CI run and artifact are checked. These checks do not validate an MS-CHAPv2 domain integration.
+- Ubuntu 24.04 amd64 native-package smoke test and package-matched REST/PAP policy integration are configured in CI. The first run installed the expected packages but the validation script's hard-coded `/etc/freeradius/3.0` directory check failed. The script now derives the active configuration directory from the installed `freeradius-config` package file list and emits package/path diagnostics if `radiusd.conf` is absent. The corrected CI run is pending. Do not claim either native package validation or Ubuntu policy integration passed until the run and artifact are checked. These checks do not validate an MS-CHAPv2 domain integration.
 - Main branch CI after PR #6 consolidation: successful (workflow run 46686674268).
 - PR #7 threat-model documentation CI: successful (workflow run 46686836212; FreeRADIUS integration and unit/PostgreSQL/Ruff jobs passed).
 - PR #5 live FreeRADIUS REST integration: 301 passed, 1 warning; Ruff passed; FreeRADIUS 3.2.11 PAP/negative-method/accounting integration passed.
 - Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the earlier verified working tree.
 
 ## Current CI validation
-- Latest full validation run: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46824621107. It must finish all three jobs successfully before PR #8 is merged.
-- The Ubuntu package-matched job builds a clean Ubuntu 24.04 image using the exact FreeRADIUS package versions inventoried on the native runner, then runs the existing PAP/REST integration suite against `/etc/freeradius/3.0`.
+- Latest full validation run before the config-path fix: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46824621107. Unit/PostgreSQL/Ruff and upstream FreeRADIUS REST/PAP jobs passed; the Ubuntu job installed the packages but failed its hard-coded config-directory check, so package-matched integration was skipped.
+- The config-path fix is committed on the PR #8 branch; verify the new push-triggered CI run before merging.
+- The Ubuntu package-matched job must build a clean Ubuntu 24.04 image using exact FreeRADIUS package versions inventoried on the native runner, then run the existing PAP/REST integration suite against the package-provided configuration directory.
 - CI validation remains pending; package versions are evidence from the CI runner, not immutable production pins.
 
 ## Next work
