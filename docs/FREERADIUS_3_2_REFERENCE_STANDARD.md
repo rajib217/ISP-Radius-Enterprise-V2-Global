@@ -36,6 +36,10 @@ The Concepts index identifies these sections and links to the detailed guides. U
 9. **Deployment validation:** validate configuration using the target FreeRADIUS binary and package, run debug mode in a controlled environment, test with representative NAS packets, and maintain an interoperability matrix. Documentation review alone is not deployment validation.
 10. **Evidence and traceability:** record the documentation section, applicable RFC, chosen behavior, tests and any version-specific caveat in the relevant design document or pull request.
 
+## Supported deployment baseline
+
+The initial supported server profile is Ubuntu Server 24.04 LTS (Noble), amd64. Other OS releases and architectures are not officially supported until independently validated. The Ubuntu 24.04 repository FreeRADIUS package is the deployment candidate; capture its exact installed version and run the configuration and integration gates against that binary. The project's 3.2.12 documentation remains the engineering reference, not proof that the distribution package is 3.2.12. Record and resolve any version-specific behavior differences explicitly. See [MS-CHAPv2 External Verifier POC](MSCHAPV2_EXTERNAL_VERIFIER_POC.md) for package evidence commands and gates.
+
 ## Current project boundary
 
 - Current implemented subscriber authentication: PAP through the protected FreeRADIUS REST integration, with Argon2id verification in the application.
