@@ -30,8 +30,8 @@ and mode \`0640\`.
 Run from the repository root:
 
 ~~~bash
-ISP_RADIUS_API_URL=https://staging-api.example.net \\
-ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \\
+ISP_RADIUS_API_URL=https://staging-api.example.net \
+ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
   bash scripts/deploy_freeradius_3_2.sh --prepare-only
 ~~~
 
@@ -53,9 +53,9 @@ query or fragment. Certificate and hostname verification remain enabled.
 Only after reviewing the generated files, run install mode:
 
 ~~~bash
-ISP_RADIUS_API_URL=https://staging-api.example.net \\
-ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \\
-  sudo --preserve-env=ISP_RADIUS_API_URL,ISP_RADIUS_CA_FILE \\
+ISP_RADIUS_API_URL=https://staging-api.example.net \
+ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
+  sudo --preserve-env=ISP_RADIUS_API_URL,ISP_RADIUS_CA_FILE \
   bash scripts/deploy_freeradius_3_2.sh --install
 ~~~
 
