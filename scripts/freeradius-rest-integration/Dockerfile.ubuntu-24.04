@@ -1,0 +1,24 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+ARG FREERADIUS_VERSION
+ARG FREERADIUS_CONFIG_VERSION
+ARG FREERADIUS_REST_VERSION
+ARG FREERADIUS_UTILS_VERSION
+
+RUN test -n "$FREERADIUS_VERSION" \
+    && test -n "$FREERADIUS_CONFIG_VERSION" \
+    && test -n "$FREERADIUS_REST_VERSION" \
+    && test -n "$FREERADIUS_UTILS_VERSION" \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        "freeradius=$FREERADIUS_VERSION" \
+        "freeradius-config=$FREERADIUS_CONFIG_VERSION" \
+        "freeradius-rest=$FREERADIUS_REST_VERSION" \
+        "freeradius-utils=$FREERADIUS_UTILS_VERSION" \
+        python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENTRYPOINT ["freeradius"]
