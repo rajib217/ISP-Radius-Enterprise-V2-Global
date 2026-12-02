@@ -42,8 +42,8 @@ Last updated: 2026-12-02
 - Initial officially supported server profile: Ubuntu Server 24.04 LTS (Noble), amd64 only.
 - Ubuntu 22.04, Debian, other Ubuntu releases and non-amd64 architectures are not officially supported until separate compatibility validation is completed and documented.
 - PostgreSQL target: version 16 or newer; this is a database requirement, not a promise that every PostgreSQL packaging source is supported.
-- FreeRADIUS target: Ubuntu 24.04 repository FreeRADIUS 3.2.x packages, including the separate `freeradius-rest` module package. Ubuntu Noble updates currently lists `3.2.5+dfsg-3~ubuntu24.04.3`; this is a repository candidate, not yet a validated production pin. CI now installs the native packages, validates `rlm_rest.so`, and runs the package's active configuration check. Exact versions remain evidence, not immutable release pins, until target-host and live integration tests pass.
-- Samba/winbind candidate packages must come from the Ubuntu 24.04 repositories. Current Noble updates candidates include Samba `2:4.19.5+dfsg-4ubuntu9.8`; the exact installed `samba-common-bin` and `winbind` versions are captured by CI. These are not approved immutable production pins. `ntlm_auth` presence is checked, but no domain join or verifier behavior is claimed by this package smoke test.
+- FreeRADIUS target: Ubuntu 24.04 repository FreeRADIUS 3.2.x packages, including the separate `freeradius-rest` module package. The successful CI inventory from run [46835852406](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46835852406) recorded `3.2.5+dfsg-3~ubuntu24.04.3` for `freeradius`, `freeradius-common`, `freeradius-config`, `freeradius-rest` and `freeradius-utils` on amd64. The package's active configuration check and package-matched PAP/REST integration passed. These are observed package versions, not immutable release pins, until clean target-host and live NAS integration tests pass.
+- The same CI inventory recorded `2:4.19.5+dfsg-4ubuntu9.8` for both `samba-common-bin` and `winbind`; `ntlm_auth` was present at `/usr/bin/ntlm_auth` and Samba reported `4.19.5-Ubuntu`. This verifies package availability only. No domain join, trust establishment or external verifier behavior is claimed.
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
@@ -52,20 +52,19 @@ Last updated: 2026-12-02
 - Schedule bounded cleanup of expired API rate-limit rows.
 
 ## Verified quality gates
-- Ubuntu 24.04 amd64 native-package smoke test and package-matched REST/PAP policy integration are configured in CI. The first run installed the expected packages but the validation script's hard-coded `/etc/freeradius/3.0` directory check failed. The script now derives the active configuration directory from the installed `freeradius-config` package file list and emits package/path diagnostics if `radiusd.conf` is absent. The corrected CI run is pending. Do not claim either native package validation or Ubuntu policy integration passed until the run and artifact are checked. These checks do not validate an MS-CHAPv2 domain integration.
+- Ubuntu 24.04 amd64 native-package smoke test and package-matched REST/PAP policy integration passed in CI run [46835852406](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46835852406). All three jobs passed: `ubuntu-24-04-radius-packages`, `test`, and `freeradius-rest-integration`. The uploaded `ubuntu-24.04-amd64-radius-package-inventory` artifact recorded exact installed versions. The Ubuntu job also validated the installed FreeRADIUS configuration and ran the PAP/REST policy integration against an image built with the inventoried package versions. This is CI evidence, not a clean target-host installation or MS-CHAPv2 domain integration.
 - Main branch CI after PR #6 consolidation: successful (workflow run 46686674268).
 - PR #7 threat-model documentation CI: successful (workflow run 46686836212; FreeRADIUS integration and unit/PostgreSQL/Ruff jobs passed).
 - PR #5 live FreeRADIUS REST integration: 301 passed, 1 warning; Ruff passed; FreeRADIUS 3.2.11 PAP/negative-method/accounting integration passed.
 - Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the earlier verified working tree.
 
 ## Current CI validation
-- Latest full validation run before the config-path fix: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46824621107. Unit/PostgreSQL/Ruff and upstream FreeRADIUS REST/PAP jobs passed; the Ubuntu job installed the packages but failed its hard-coded config-directory check, so package-matched integration was skipped.
-- The config-path fix is committed on the PR #8 branch; verify the new push-triggered CI run before merging.
-- The Ubuntu package-matched job must build a clean Ubuntu 24.04 image using exact FreeRADIUS package versions inventoried on the native runner, then run the existing PAP/REST integration suite against the package-provided configuration directory.
-- CI validation remains pending; package versions are evidence from the CI runner, not immutable production pins.
+- Latest verified CI run: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46835852406. All required jobs passed: Ubuntu 24.04 native package validation, unit/PostgreSQL/lint tests, and upstream FreeRADIUS REST/PAP integration.
+- The Ubuntu package-matched integration built against the exact FreeRADIUS package versions installed on the native runner and passed the existing PAP accept/reject, unsupported-method rejection and accounting checks. Test-only debug configuration enables `suppress_secrets = yes`; this change is confined to the disposable integration-test configuration.
+- Exact package inventory is retained as the `ubuntu-24.04-amd64-radius-package-inventory` workflow artifact. The recorded versions are evidence from the CI runner, not immutable production pins.
 
 ## Next work
-1. After CI passes, record the exact FreeRADIUS/Samba/winbind package versions from the artifact and validate a clean Ubuntu Server 24.04 LTS amd64 target-host installation.
+1. Use the CI-recorded package inventory as the baseline, then validate a clean Ubuntu Server 24.04 LTS amd64 target-host installation and live PAP/NAS interoperability.
 2. Define and test tenant-safe external identity mapping and mapped-principal handoff using synthetic lab tenants.
 3. Build the non-production external-verifier POC only after items 1 and 2 are resolved. Keep production PAP-only and make no credential schema changes.
 4. Verify the PAP-only policy and REST module with exact FreeRADIUS packages on supported target distributions; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests.
