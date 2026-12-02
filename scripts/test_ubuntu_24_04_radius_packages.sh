@@ -55,14 +55,20 @@ for command_name in ntlm_auth winbindd; do
     }
 done
 
-CONFIG_DIR="/etc/freeradius/3.0"
-if [[ ! -d "$CONFIG_DIR" ]]; then
-    echo "ERROR: Expected Ubuntu FreeRADIUS config directory is missing: $CONFIG_DIR" >&2
-    echo "Check that the freeradius-config package is installed." >&2
+CONFIG_FILE="$(dpkg-query -L freeradius-config | grep -E '/radiusd\\.conf
+echo "PASS: Ubuntu 24.04 amd64 FreeRADIUS, REST module and Samba/Winbind package smoke test"
+ | head -n 1 || true)"
+if [[ -z "$CONFIG_FILE" || ! -f "$CONFIG_FILE" ]]; then
+    echo "ERROR: freeradius-config did not provide an installed radiusd.conf." >&2
+    echo "Package-owned configuration paths:" >&2
+    dpkg-query -L freeradius-config >&2
+    echo "Existing FreeRADIUS configuration paths:" >&2
+    find /etc -maxdepth 4 -iname '*radius*' -print >&2 || true
     exit 1
 fi
+CONFIG_DIR="$(dirname "$CONFIG_FILE")"
 
-echo "Checking Ubuntu-packaged FreeRADIUS active configuration"
+echo "Checking Ubuntu-packaged FreeRADIUS active configuration at $CONFIG_DIR"
 freeradius -XC -d "$CONFIG_DIR"
 
 echo "PASS: Ubuntu 24.04 amd64 FreeRADIUS, REST module and Samba/Winbind package smoke test"
