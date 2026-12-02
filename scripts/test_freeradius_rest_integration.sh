@@ -41,6 +41,30 @@ docker rm "$seed" >/dev/null
 
 CONFIG="$WORK/raddb"
 mkdir -p "$CONFIG/sites-enabled" "$CONFIG/mods-enabled"
+
+# Debug mode prints received RADIUS attributes. Explicitly enable FreeRADIUS
+# secret suppression in this disposable test config before sending PAP traffic.
+python3 - "$CONFIG/radiusd.conf" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+config = path.read_text()
+match = re.search(r"(?ms)^([ \\t]*log[ \\t]*\\{)(.*?)(^[ \\t]*\\})", config)
+if not match:
+    raise SystemExit(f"No log {{...}} section found in {path}")
+body = match.group(2)
+directive = re.compile(r"(?m)^[ \\t]*#?[ \\t]*suppress_secrets[ \\t]*=[^\\n]*")
+if directive.search(body):
+    body = directive.sub("    suppress_secrets = yes", body, count=1)
+else:
+    body = "\\n    suppress_secrets = yes" + body
+config = config[:match.start(2)] + body + config[match.end(2):]
+path.write_text(config)
+if not re.search(r"(?m)^\\s*suppress_secrets\\s*=\\s*yes\\s*$", body):
+    raise SystemExit("Failed to enable FreeRADIUS debug secret suppression")
+PY
 if [[ ! -d "$CONFIG/mods-available" ]]; then
     echo "ERROR: FreeRADIUS mods-available directory is missing." >&2
     exit 1
