@@ -21,7 +21,12 @@
 - [x] Pluggable authentication dispatcher with PAP-only production registration and fail-closed unsupported-method handling.
 - [ ] CHAP/MS-CHAPv2/EAP support according to the selected deployment and security model.
 - [x] Document MS-CHAPv2 verifier threat model, architecture options, security controls and release gates; keep production MS-CHAPv2 disabled.
-- [ ] Non-production external-verifier proof-of-concept with tenant-safe identity mapping, pinned Samba/FreeRADIUS versions, fail-closed tests and load measurements.
+- [x] Document external-verifier POC scope, tenant-safe identity contract, package compatibility inventory and security acceptance criteria.
+- [x] Select Ubuntu Server 24.04 LTS (Noble) amd64 as the sole initial supported server baseline; other OS releases/architectures remain unsupported pending separate validation.
+- [x] Add Ubuntu 24.04 amd64 CI package smoke test for FreeRADIUS, `freeradius-rest`, Samba/winbind, active-config validation and package-version evidence.
+- [ ] Validate the project's custom REST/PAP policy against the native Ubuntu 24.04 FreeRADIUS 3.2.5 package; then approve the package/security-update pinning policy.
+- [ ] Prove tenant-safe mapped-principal handoff in an isolated lab with synthetic tenants.
+- [ ] Non-production external-verifier POC with RFC 2759 vectors, fail-closed tests, MPPE validation where required, and load measurements.
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
 - [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
