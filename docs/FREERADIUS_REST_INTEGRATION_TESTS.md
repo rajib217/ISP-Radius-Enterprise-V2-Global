@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The repository includes a repeatable integration test that runs the actual production REST module and PAP-only policy fragment inside the official FreeRADIUS container. It checks that the FreeRADIUS configuration parses and that RADIUS packets exercise the expected HTTP REST requests and response mapping.
+The repository includes a repeatable integration test that runs the actual production REST module and PAP-only policy fragment against two runtimes: a digest-pinned upstream FreeRADIUS container and an Ubuntu 24.04 image built from the exact FreeRADIUS package versions installed by the native Ubuntu CI job. It checks that each configuration parses and that RADIUS packets exercise the expected HTTP REST requests and response mapping.
 
 ## Pinned test runtime
 
@@ -10,7 +10,7 @@ The CI test currently pins the image freeradius/freeradius-server:3.2.11 at sha2
 
 Update the test image only as a deliberate dependency change. Record the exact image tag and digest in CI output when the runtime is updated.
 
-## What the integration test covers
+## Runtime matrix\n\n- Upstream reference runtime: the pinned FreeRADIUS 3.2.11 image and digest described above.\n- Initial deployment package runtime: Ubuntu 24.04 Noble packages (`freeradius`, `freeradius-config`, `freeradius-rest`, and `freeradius-utils`). CI captures the installed package versions on the native `ubuntu-24.04` runner, builds a clean Ubuntu 24.04 test image with those exact versions, and runs the same policy integration harness against `/etc/freeradius/3.0`. This validates the project's actual REST/PAP policy against the target package build, not just the package's default configuration.\n\n## What the integration test covers
 
 - Uses the actual deploy/freeradius/3.2/mods-available/rest_isp_radius module configuration. For the isolated test only, it changes HTTPS to loopback HTTP and disables the TLS block. Production configuration remains HTTPS with certificate and hostname verification.
 - Wraps the actual deploy/freeradius/3.2/sites-available/isp-radius-auth policy fragment in a dedicated test virtual server.
@@ -40,7 +40,7 @@ The test uses loopback ports TCP 18080, UDP 18120 and UDP 18130. Ensure these po
 - It does not test a physical MikroTik, Juniper or other vendor NAS.
 - It does not validate the production TLS certificate chain or reverse-proxy deployment.
 - It does not establish support for CHAP, MS-CHAPv2 or EAP. Those methods are explicitly expected to be rejected.
-- It does not replace target-distribution package testing. Each supported distribution still requires a deployment validation run with its installed FreeRADIUS package and configuration directory.
+- It does not prove a domain join or MS-CHAPv2 verifier operation. Samba/winbind packages are inventoried separately; no domain is joined in CI.\n- The Ubuntu image reproduces the exact FreeRADIUS package versions installed during that CI run, but it is still an isolated container test. A clean physical/VM target-host installation and staging NAS test remain required before production rollout.
 
 ## Release gate
 
