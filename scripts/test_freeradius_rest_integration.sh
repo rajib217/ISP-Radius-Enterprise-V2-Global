@@ -3,6 +3,8 @@ set -euo pipefail
 
 IMAGE="${FREERADIUS_TEST_IMAGE:-freeradius/freeradius-server:3.2.11@sha256:41846934e7c38c17ac43be6a9e66413849a63d76d6457c1683822063f8392219}"
 MOCK_IMAGE="${FREERADIUS_MOCK_IMAGE:-python:3.12-slim}"
+CONFIG_SOURCE_PATH="${FREERADIUS_CONFIG_SOURCE_PATH:-/etc/raddb}"
+CONFIG_MOUNT_PATH="${FREERADIUS_CONFIG_MOUNT_PATH:-/etc/raddb}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 CONTAINER="isp-radius-freeradius-test-$$"
@@ -26,13 +28,15 @@ command -v python3 >/dev/null 2>&1 || {
 }
 
 echo "Pulling pinned FreeRADIUS test image: $IMAGE"
-docker pull "$IMAGE"
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    docker pull "$IMAGE"
+fi
 docker pull "$MOCK_IMAGE"
 docker network create "$NETWORK" >/dev/null
 
 seed="$(docker create "$IMAGE")"
 mkdir -p "$WORK/raddb"
-docker cp "$seed:/etc/raddb/." "$WORK/raddb/"
+docker cp "$seed:$CONFIG_SOURCE_PATH/." "$WORK/raddb/"
 docker rm "$seed" >/dev/null
 
 CONFIG="$WORK/raddb"
@@ -139,14 +143,14 @@ fi
 
 echo "Checking active FreeRADIUS configuration"
 docker run --rm --network "$NETWORK" \
-    -v "$CONFIG:/etc/raddb" \
+    -v "$CONFIG:$CONFIG_MOUNT_PATH" \
     --entrypoint freeradius \
-    "$IMAGE" -XC -d /etc/raddb
+    "$IMAGE" -XC -d "$CONFIG_MOUNT_PATH"
 
 docker run -d --name "$CONTAINER" --network "$NETWORK" \
-    -v "$CONFIG:/etc/raddb" \
+    -v "$CONFIG:$CONFIG_MOUNT_PATH" \
     --entrypoint freeradius \
-    "$IMAGE" -X -d /etc/raddb >/dev/null
+    "$IMAGE" -X -d "$CONFIG_MOUNT_PATH" >/dev/null
 
 ready=0
 for _ in $(seq 1 50); do
