@@ -52,14 +52,19 @@ Last updated: 2026-12-02
 - Schedule bounded cleanup of expired API rate-limit rows.
 
 ## Verified quality gates
-- Ubuntu 24.04 amd64 native-package smoke test is enforced by CI; package inventory artifact records FreeRADIUS, REST module, Samba and winbind versions. This is package/configuration validation, not an MS-CHAPv2 domain integration test.
+- Ubuntu 24.04 amd64 native-package smoke test and package-matched REST/PAP policy integration are configured in CI. The first smoke-test run exposed a missing `freeradius-config` dependency; the workflow now installs it explicitly. The new corrected run is still pending. Do not claim either native package validation or Ubuntu policy integration passed until the current CI run and artifact are checked. These checks do not validate an MS-CHAPv2 domain integration.
 - Main branch CI after PR #6 consolidation: successful (workflow run 46686674268).
 - PR #7 threat-model documentation CI: successful (workflow run 46686836212; FreeRADIUS integration and unit/PostgreSQL/Ruff jobs passed).
 - PR #5 live FreeRADIUS REST integration: 301 passed, 1 warning; Ruff passed; FreeRADIUS 3.2.11 PAP/negative-method/accounting integration passed.
 - Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the earlier verified working tree.
 
+## Current CI validation
+- Latest full validation run: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46824621107. It must finish all three jobs successfully before PR #8 is merged.
+- The Ubuntu package-matched job builds a clean Ubuntu 24.04 image using the exact FreeRADIUS package versions inventoried on the native runner, then runs the existing PAP/REST integration suite against `/etc/freeradius/3.0`.
+- CI validation remains pending; package versions are evidence from the CI runner, not immutable production pins.
+
 ## Next work
-1. Validate the Ubuntu Server 24.04 LTS amd64 baseline and record exact FreeRADIUS/Samba/winbind package versions from the target repository and installed system.
+1. After CI passes, record the exact FreeRADIUS/Samba/winbind package versions from the artifact and validate a clean Ubuntu Server 24.04 LTS amd64 target-host installation.
 2. Define and test tenant-safe external identity mapping and mapped-principal handoff using synthetic lab tenants.
 3. Build the non-production external-verifier POC only after items 1 and 2 are resolved. Keep production PAP-only and make no credential schema changes.
 4. Verify the PAP-only policy and REST module with exact FreeRADIUS packages on supported target distributions; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests.
