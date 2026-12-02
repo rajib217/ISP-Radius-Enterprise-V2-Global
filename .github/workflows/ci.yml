@@ -60,6 +60,29 @@ jobs:
             freeradius freeradius-config freeradius-rest freeradius-utils samba-common-bin winbind
       - name: Validate native package set and active FreeRADIUS configuration
         run: bash scripts/test_ubuntu_24_04_radius_packages.sh
+      - name: Export Ubuntu FreeRADIUS configuration directory
+        run: |
+          CONFIG_FILE="$(dpkg-query -L freeradius-config | grep -E '/radiusd\\.conf            --build-arg FREERADIUS_VERSION="$(dpkg-query -W -f='${Version}' freeradius)" \
+            --build-arg FREERADIUS_CONFIG_VERSION="$(dpkg-query -W -f='${Version}' freeradius-config)" \
+            --build-arg FREERADIUS_REST_VERSION="$(dpkg-query -W -f='${Version}' freeradius-rest)" \
+            --build-arg FREERADIUS_UTILS_VERSION="$(dpkg-query -W -f='${Version}' freeradius-utils)" \
+            -f scripts/freeradius-rest-integration/Dockerfile.ubuntu-24.04 \
+            -t isp-radius-freeradius-ubuntu24:ci .
+      - name: Run project REST/PAP policy integration against Ubuntu packages
+        env:
+          FREERADIUS_TEST_IMAGE: isp-radius-freeradius-ubuntu24:ci
+        run: bash scripts/test_freeradius_rest_integration.sh
+      - name: Upload package compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-24.04-amd64-radius-package-inventory
+          path: ${{ runner.temp }}/ubuntu-24.04-radius-package-inventory.txt
+          if-no-files-found: warn
+ | head -n 1)"
+          CONFIG_DIR="$(dirname "$CONFIG_FILE")"
+          echo "FREERADIUS_CONFIG_SOURCE_PATH=$CONFIG_DIR" >> "$GITHUB_ENV"
+          echo "FREERADIUS_CONFIG_MOUNT_PATH=$CONFIG_DIR" >> "$GITHUB_ENV"
       - name: Build Ubuntu package-matched FreeRADIUS integration image
         run: |
           docker build \
