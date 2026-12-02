@@ -62,7 +62,8 @@ jobs:
         run: bash scripts/test_ubuntu_24_04_radius_packages.sh
       - name: Export Ubuntu FreeRADIUS configuration directory
         run: |
-          CONFIG_FILE="$(dpkg-query -L freeradius-config | grep -E '/radiusd[.]conf$' | head -n 1)"
+          CONFIG_FILE="$(sudo find /etc/freeradius /etc/raddb -maxdepth 4 -type f -name radiusd.conf -print -quit 2>/dev/null)"
+          test -n "$CONFIG_FILE"
           CONFIG_DIR="$(dirname "$CONFIG_FILE")"
           echo "FREERADIUS_CONFIG_SOURCE_PATH=$CONFIG_DIR" >> "$GITHUB_ENV"
           echo "FREERADIUS_CONFIG_MOUNT_PATH=$CONFIG_DIR" >> "$GITHUB_ENV"
