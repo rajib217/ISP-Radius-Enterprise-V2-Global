@@ -39,7 +39,7 @@ References:
 
 1. Never store subscriber plaintext passwords.
 2. Never derive an NT hash from the existing Argon2id hash. That operation is cryptographically impossible.
-3. Never treat an NT hash as a harmless one-way password hash. It is password-equivalent material and enables offline guessing and pass-the-hash-style abuse.
+3. Never treat an NT hash as a harmless one-way password hash. It is password-equivalent material and enables offline password guessing and pass-the-hash-style abuse.
 4. Never return cleartext passwords or NT hashes from a general-purpose REST endpoint to FreeRADIUS or a browser.
 5. Keep tenant resolution bound to the authenticated NAS source. Unknown or ambiguous NAS mappings must fail closed.
 6. Do not weaken PAP's Argon2id verification path while introducing another method.
@@ -59,10 +59,13 @@ References:
 
 See [RADIUS Protocol Capability Contract](RADIUS_PROTOCOL_CAPABILITIES.md) for the response schema, compatibility rules and fixture scope.
 
-### Stage B: choose a secure MS-CHAPv2 verifier
+### Stage B: choose and validate an MS-CHAPv2 verifier
 
 - [x] Document threat actors, assets, trust boundaries, verifier options, security controls and release gates in [MS-CHAPv2 Secure Verifier Architecture](MSCHAPV2_VERIFIER_THREAT_MODEL.md).
-- [ ] Build a non-production proof-of-concept for the preferred external verifier authority, after defining tenant-safe external identity mapping and supported Samba/FreeRADIUS versions.
+- [x] Document the isolated external-verifier POC plan, tenant-safe identity contract, package inventory and acceptance criteria in [MS-CHAPv2 External Verifier POC Plan](MSCHAPV2_EXTERNAL_VERIFIER_POC.md).
+- [x] Define the initial supported OS as Ubuntu Server 24.04 LTS (Noble), amd64. CI run [46835852406](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46835852406) recorded FreeRADIUS packages `3.2.5+dfsg-3~ubuntu24.04.3` (`freeradius`, `freeradius-common`, `freeradius-config`, `freeradius-rest`, `freeradius-utils`) and Samba packages `2:4.19.5+dfsg-4ubuntu9.8` (`samba-common-bin`, `winbind`). These are observed CI package versions, not immutable production pins; clean target-host and release validation remain required.
+- [ ] Prove the server-owned mapped-principal handoff with synthetic tenants before writing runtime integration code.
+- [ ] Run the non-production external-verifier POC only after the preceding gates pass.
 
 The external Samba/winbind verifier is the preferred candidate because it avoids adding NT hashes to the application database, but it introduces a separate identity authority and operational dependency. Application-managed KMS-encrypted NT hashes are not selected and require a separate explicit risk approval before any implementation.
 
@@ -73,7 +76,7 @@ Do not choose KMS encryption merely because the project already has an AWS KMS a
 Before enabling MS-CHAPv2:
 
 - Select and document the verifier architecture.
-- Define how new and rotated subscriber passwords provision both Argon2id and any method-specific verifier material atomically.
+- Define how new and rotated subscriber passwords provision both Argon2id and any method-specific verifier material.
 - Define how existing subscribers migrate. Existing Argon2id hashes cannot be backfilled into NT hashes; subscribers must re-enter/reset their password or authenticate against an external authority.
 - Validate FreeRADIUS 3.2 behavior on supported distributions, including MPPE key handling if required by the NAS.
 - Add RFC known-answer tests, malformed-input tests, replay/duplicate handling, tenant-isolation tests, and verifier-unavailable fail-closed tests.
@@ -91,4 +94,4 @@ The application routes subscriber verification through a pluggable authenticatio
 
 CHAP, MS-CHAPv1/v2 and EAP remain unsupported; the dispatcher rejects an unregistered method before touching the database. A custom verifier can be registered in isolation for development and testing, but that does not enable a method in the production FreeRADIUS configuration or establish protocol support.
 
-No migration or credential-schema change is authorized by this design note.
+No migration or credential-schema change is authorized by this design.

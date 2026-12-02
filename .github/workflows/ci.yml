@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   pull_request:
 
 permissions:
@@ -47,3 +47,43 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run pinned FreeRADIUS REST and PAP policy integration tests
         run: bash scripts/test_freeradius_rest_integration.sh
+
+  ubuntu-24-04-radius-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ubuntu 24.04 FreeRADIUS and Samba/Winbind packages
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            freeradius freeradius-config freeradius-rest freeradius-utils samba-common-bin winbind
+      - name: Validate native package set and active FreeRADIUS configuration
+        run: bash scripts/test_ubuntu_24_04_radius_packages.sh
+      - name: Export Ubuntu FreeRADIUS configuration directory
+        run: |
+          CONFIG_FILE="$(sudo find /etc/freeradius /etc/raddb -maxdepth 4 -type f -name radiusd.conf -print -quit 2>/dev/null)"
+          test -n "$CONFIG_FILE"
+          CONFIG_DIR="$(dirname "$CONFIG_FILE")"
+          echo "FREERADIUS_CONFIG_SOURCE_PATH=$CONFIG_DIR" >> "$GITHUB_ENV"
+          echo "FREERADIUS_CONFIG_MOUNT_PATH=$CONFIG_DIR" >> "$GITHUB_ENV"
+      - name: Build Ubuntu package-matched FreeRADIUS integration image
+        run: |
+          docker build \
+            --build-arg FREERADIUS_VERSION="$(dpkg-query -W -f='${Version}' freeradius)" \
+            --build-arg FREERADIUS_CONFIG_VERSION="$(dpkg-query -W -f='${Version}' freeradius-config)" \
+            --build-arg FREERADIUS_REST_VERSION="$(dpkg-query -W -f='${Version}' freeradius-rest)" \
+            --build-arg FREERADIUS_UTILS_VERSION="$(dpkg-query -W -f='${Version}' freeradius-utils)" \
+            -f scripts/freeradius-rest-integration/Dockerfile.ubuntu-24.04 \
+            -t isp-radius-freeradius-ubuntu24:ci .
+      - name: Run project REST/PAP policy integration against Ubuntu packages
+        env:
+          FREERADIUS_TEST_IMAGE: isp-radius-freeradius-ubuntu24:ci
+        run: bash scripts/test_freeradius_rest_integration.sh
+      - name: Upload package compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-24.04-amd64-radius-package-inventory
+          path: ${{ runner.temp }}/ubuntu-24.04-radius-package-inventory.txt
+          if-no-files-found: warn

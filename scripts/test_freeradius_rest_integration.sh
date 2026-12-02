@@ -3,6 +3,8 @@ set -euo pipefail
 
 IMAGE="${FREERADIUS_TEST_IMAGE:-freeradius/freeradius-server:3.2.11@sha256:41846934e7c38c17ac43be6a9e66413849a63d76d6457c1683822063f8392219}"
 MOCK_IMAGE="${FREERADIUS_MOCK_IMAGE:-python:3.12-slim}"
+CONFIG_SOURCE_PATH="${FREERADIUS_CONFIG_SOURCE_PATH:-/etc/raddb}"
+CONFIG_MOUNT_PATH="${FREERADIUS_CONFIG_MOUNT_PATH:-/etc/raddb}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 CONTAINER="isp-radius-freeradius-test-$$"
@@ -26,17 +28,43 @@ command -v python3 >/dev/null 2>&1 || {
 }
 
 echo "Pulling pinned FreeRADIUS test image: $IMAGE"
-docker pull "$IMAGE"
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    docker pull "$IMAGE"
+fi
 docker pull "$MOCK_IMAGE"
 docker network create "$NETWORK" >/dev/null
 
 seed="$(docker create "$IMAGE")"
 mkdir -p "$WORK/raddb"
-docker cp "$seed:/etc/raddb/." "$WORK/raddb/"
+docker cp "$seed:$CONFIG_SOURCE_PATH/." "$WORK/raddb/"
 docker rm "$seed" >/dev/null
 
 CONFIG="$WORK/raddb"
 mkdir -p "$CONFIG/sites-enabled" "$CONFIG/mods-enabled"
+
+# Debug mode prints received RADIUS attributes. Explicitly enable FreeRADIUS
+# secret suppression in this disposable test config before sending PAP traffic.
+python3 - "$CONFIG/radiusd.conf" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+config = path.read_text()
+match = re.search(r"(?ms)^([ \t]*log[ \t]*\{)(.*?)(^[ \t]*\})", config)
+if not match:
+    raise SystemExit(f"No log {{...}} section found in {path}")
+body = match.group(2)
+directive = re.compile(r"(?m)^[ \t]*#?[ \t]*suppress_secrets[ \t]*=[^\n]*")
+if directive.search(body):
+    body = directive.sub("    suppress_secrets = yes", body, count=1)
+else:
+    body = "\n    suppress_secrets = yes" + body
+config = config[:match.start(2)] + body + config[match.end(2):]
+path.write_text(config)
+if not re.search(r"(?m)^\s*suppress_secrets\s*=\s*yes\s*$", body):
+    raise SystemExit("Failed to enable FreeRADIUS debug secret suppression")
+PY
 if [[ ! -d "$CONFIG/mods-available" ]]; then
     echo "ERROR: FreeRADIUS mods-available directory is missing." >&2
     exit 1
@@ -139,14 +167,14 @@ fi
 
 echo "Checking active FreeRADIUS configuration"
 docker run --rm --network "$NETWORK" \
-    -v "$CONFIG:/etc/raddb" \
+    -v "$CONFIG:$CONFIG_MOUNT_PATH" \
     --entrypoint freeradius \
-    "$IMAGE" -XC -d /etc/raddb
+    "$IMAGE" -XC -d "$CONFIG_MOUNT_PATH"
 
 docker run -d --name "$CONTAINER" --network "$NETWORK" \
-    -v "$CONFIG:/etc/raddb" \
+    -v "$CONFIG:$CONFIG_MOUNT_PATH" \
     --entrypoint freeradius \
-    "$IMAGE" -X -d /etc/raddb >/dev/null
+    "$IMAGE" -X -d "$CONFIG_MOUNT_PATH" >/dev/null
 
 ready=0
 for _ in $(seq 1 50); do
