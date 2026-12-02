@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -19,7 +19,7 @@ Last updated: 2026-12-01
 - Rate-limit responses, Retry-After, fixed-window counters, bounded expiry cleanup and security documentation.
 - Pluggable subscriber authentication dispatcher with the existing Argon2id PAP verifier as the only production registration.
 - Versioned RADIUS protocol capability contract at GET /radius/capabilities, with PAP as the only production-enabled method and representative request-attribute fixtures for PAP, CHAP, MS-CHAPv2 and EAP.
-- MS-CHAPv2 verifier threat model and architecture decision gate documented; external verifier is the preferred proof-of-concept candidate, with no credential or production protocol changes.
+- MS-CHAPv2 verifier threat model and external-verifier non-production POC plan documented; no credential or production protocol changes.
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
@@ -36,7 +36,15 @@ Last updated: 2026-12-01
 - The FreeRADIUS policy fragment explicitly rejects CHAP/MS-CHAP/EAP attributes before the PAP branch when merged into the active virtual server. See deploy/freeradius/README.md.
 - Never add plaintext subscriber passwords or unprotected NT hashes. See docs/AAA_PASSWORD_COMPATIBILITY.md and docs/MSCHAPV2_VERIFIER_THREAT_MODEL.md.
 - Frontend must not advertise CHAP, MS-CHAP or EAP as available subscriber authentication methods. Read the versioned capability contract instead; see docs/RADIUS_PROTOCOL_CAPABILITIES.md.
-- FreeRADIUS integration now has a containerized runtime test harness that executes the production PAP-only policy fragment and REST module against an isolated mock API. Its CI result is a release gate; it does not replace target-distribution or physical-NAS validation. See docs/FREERADIUS_REST_INTEGRATION_TESTS.md.
+- FreeRADIUS integration has a containerized runtime test harness that executes the production PAP-only policy fragment and REST module against an isolated mock API. CI covers both a digest-pinned upstream FreeRADIUS runtime and an Ubuntu 24.04 image built with the exact FreeRADIUS package versions inventoried on the native runner. Its CI result is a release gate; it does not replace a clean target-host installation or physical-NAS validation. See docs/FREERADIUS_REST_INTEGRATION_TESTS.md.
+
+## Supported server baseline
+- Initial officially supported server profile: Ubuntu Server 24.04 LTS (Noble), amd64 only.
+- Ubuntu 22.04, Debian, other Ubuntu releases and non-amd64 architectures are not officially supported until separate compatibility validation is completed and documented.
+- PostgreSQL target: version 16 or newer; this is a database requirement, not a promise that every PostgreSQL packaging source is supported.
+- FreeRADIUS target: Ubuntu 24.04 repository FreeRADIUS 3.2.x packages, including the separate `freeradius-rest` module package. Ubuntu Noble updates currently lists `3.2.5+dfsg-3~ubuntu24.04.3`; this is a repository candidate, not yet a validated production pin. CI now installs the native packages, validates `rlm_rest.so`, and runs the package's active configuration check. Exact versions remain evidence, not immutable release pins, until target-host and live integration tests pass.
+- Samba/winbind candidate packages must come from the Ubuntu 24.04 repositories. Current Noble updates candidates include Samba `2:4.19.5+dfsg-4ubuntu9.8`; the exact installed `samba-common-bin` and `winbind` versions are captured by CI. These are not approved immutable production pins. `ntlm_auth` presence is checked, but no domain join or verifier behavior is claimed by this package smoke test.
+- Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
 - Latest schema migration: 0027_api_rate_limits.sql.
@@ -44,17 +52,17 @@ Last updated: 2026-12-01
 - Schedule bounded cleanup of expired API rate-limit rows.
 
 ## Verified quality gates
-- GitHub Actions CI: successful for PR #2 head commit b0664903a415dd8457ec6b964d039a03206c39f4 (workflow run 46648396058).
-- PR #3 FreeRADIUS validator: GitHub Actions CI successful for head e4ee71fe9ccbdfdd6a7022b50a642607416508a1 (workflow run 46654120601).
-- PR #5 live FreeRADIUS REST integration: GitHub Actions CI successful for head b9732928a22c1992780b5a1763781426996569e9 (workflow run 46684532534); 301 passed, 1 warning; Ruff passed; FreeRADIUS 3.2.11 PAP/negative-method/accounting integration passed.
-- Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the same working tree after import sorting.
-- Earlier baseline workflow: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46439163222
+- Ubuntu 24.04 amd64 native-package smoke test is enforced by CI; package inventory artifact records FreeRADIUS, REST module, Samba and winbind versions. This is package/configuration validation, not an MS-CHAPv2 domain integration test.
+- Main branch CI after PR #6 consolidation: successful (workflow run 46686674268).
+- PR #7 threat-model documentation CI: successful (workflow run 46686836212; FreeRADIUS integration and unit/PostgreSQL/Ruff jobs passed).
+- PR #5 live FreeRADIUS REST integration: 301 passed, 1 warning; Ruff passed; FreeRADIUS 3.2.11 PAP/negative-method/accounting integration passed.
+- Local unit/PostgreSQL test suite: 285 passed, 5 skipped; Ruff passed on the earlier verified working tree.
 
 ## Next work
-1. Build a non-production external-verifier proof-of-concept only after defining tenant-safe external identity mapping and pinning supported Samba/FreeRADIUS package versions. No production credential or protocol changes are approved.
-2. Verify the PAP-only policy and REST module with the exact FreeRADIUS 3.2 package on each supported target distribution; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests. The containerized 3.2.11 mock-API integration test is an additional CI gate, not a substitute for this deployment validation.
-2. Select and threat-model a secure MS-CHAPv2 verifier architecture before changing credential storage.
-3. Keep CHAP and EAP as separate design/implementation gates; do not claim support prematurely.
-4. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
-5. Apply the FreeRADIUS 3.2.12 reference standard to every AAA integration change and resolve protocol design gates before implementation.
-6. Begin full frontend integration only after the required backend APIs and contracts are stable.
+1. Validate the Ubuntu Server 24.04 LTS amd64 baseline and record exact FreeRADIUS/Samba/winbind package versions from the target repository and installed system.
+2. Define and test tenant-safe external identity mapping and mapped-principal handoff using synthetic lab tenants.
+3. Build the non-production external-verifier POC only after items 1 and 2 are resolved. Keep production PAP-only and make no credential schema changes.
+4. Verify the PAP-only policy and REST module with exact FreeRADIUS packages on supported target distributions; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests.
+5. Keep CHAP and EAP as separate design/implementation gates.
+6. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
+7. Begin full frontend integration only after required backend APIs and contracts are stable.
