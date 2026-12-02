@@ -24,11 +24,11 @@
 - [x] Document external-verifier POC scope, tenant-safe identity contract, package compatibility inventory and security acceptance criteria.
 - [x] Select Ubuntu Server 24.04 LTS (Noble) amd64 as the sole initial supported server baseline; other OS releases/architectures remain unsupported pending separate validation.
 - [x] Add Ubuntu 24.04 amd64 CI package smoke test for FreeRADIUS, `freeradius-rest`, Samba/winbind, active-config validation and package-version evidence.
-- [ ] Validate the project's custom REST/PAP policy against the native Ubuntu 24.04 FreeRADIUS 3.2.5 package; then approve the package/security-update pinning policy.
+- [ ] Execute [the clean Ubuntu 24.04 host validation runbook](UBUNTU_24_04_CLEAN_HOST_VALIDATION.md), including native package/config checks, staging API TLS, controlled PAP accept/reject, CHAP/MS-CHAPv2/EAP rejection, accounting, API-outage fail-closed behavior and a staging NAS test; then approve the package/security-update pinning policy.
 - [ ] Prove tenant-safe mapped-principal handoff in an isolated Samba AD lab with two independent synthetic authorities and no trust relationship.
 - [ ] Non-production Samba AD external-verifier POC with RFC 2759 vectors, fail-closed tests, MPPE validation where required, and load measurements. Do not start until clean target-host and safe principal-handoff gates pass.
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
-- [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
+- [ ] Complete clean Ubuntu 24.04 target-host configuration validation and live staging NAS interoperability before any production rollout.
 - [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
 - [x] Add a versioned protocol capability contract and representative PAP, CHAP, MS-CHAPv2 and EAP request-attribute fixtures.
 - [x] Add and pass a containerized FreeRADIUS 3.2.11 REST/PAP integration test covering config parsing, PAP accept/reject, unsupported-method rejection and accounting Start forwarding.
@@ -60,3 +60,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Select Samba AD as the first isolated non-production authority; defer Windows AD compatibility to a separate validation phase.
 - [x] Document isolated two-authority topology, synthetic identity fixtures, package evidence, helper research gates, tenant-isolation acceptance tests and cleanup in `docs/SAMBA_AD_ISOLATED_VERIFIER_LAB.md`.
 - [ ] Provision and validate the disposable lab only after the clean Ubuntu 24.04 target-host and live PAP/NAS validation gate is complete.
+
+
+### Clean target-host validation
+- [x] Document the reproducible fresh-host package, configuration, TLS, NAS interoperability, service-recovery and evidence checklist in `docs/UBUNTU_24_04_CLEAN_HOST_VALIDATION.md`.
+- [ ] Execute the runbook on a clean Ubuntu Server 24.04 LTS amd64 staging host and review sanitized evidence. Documentation and CI are not substitutes for this target-host test.
