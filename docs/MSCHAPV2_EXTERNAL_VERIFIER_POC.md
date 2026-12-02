@@ -1,0 +1,192 @@
+# MS-CHAPv2 External Verifier: Non-Production POC Plan
+
+## Status and scope
+
+**Planning and compatibility gate only. No verifier is enabled, no production credentials are used, and no production authentication behavior changes.**
+
+The first candidate is FreeRADIUS 3.2 `rlm_mschap` delegating MS-CHAPv2 verification to Samba/winbind `ntlm_auth`. This uses the external identity authority and avoids adding NT hashes to the ISP RADIUS database.
+
+The POC must run in an isolated lab with synthetic subscribers and a dedicated test directory/domain. It must not connect to a production domain controller, production NAS, production database, or production subscriber dataset.
+
+PAP/Argon2id remains the only production-enabled method. CHAP, MS-CHAPv2, EAP and EAP-MSCHAPv2 remain disabled.
+
+## 1. What the POC must prove
+
+1. A RADIUS request is first bound to a tenant through the configured NAS source address and server-owned NAS record.
+2. The subscriber is resolved inside that tenant. A server-owned mapping selects the external authority and immutable external principal.
+3. The external domain and principal are never selected from NAS-supplied tenant IDs, User-Name realm/domain text, NAS-Identifier, Called-Station-Id, or other untrusted request attributes.
+4. FreeRADIUS 3.2 invokes the exact pinned Samba/winbind verifier safely and returns Access-Accept only after an authoritative success.
+5. Unknown, disabled, locked, expired, ambiguous, unmapped and cross-tenant identities fail closed.
+6. Verifier timeout, process failure, malformed helper result, directory outage and trust failure never fall back to PAP, CHAP, a local NT hash, or another verifier.
+7. The lab measures authentication latency and sustainable request rate, including verifier saturation and recovery after outage.
+8. Logs, process inspection, metrics, CI output and diagnostic bundles do not disclose passwords, NT hashes, machine secrets or reusable challenge-response material.
+
+## 2. Supported target and compatibility inventory before implementation
+
+### Initial supported server baseline
+
+The project's initial supported server profile is **Ubuntu Server 24.04 LTS (Noble), amd64**. This is the only OS/architecture combination to be treated as officially supported for the initial release. Ubuntu 22.04, other Ubuntu releases, Debian and non-amd64 architectures remain outside the support promise until each receives its own documented compatibility and integration test run.
+
+The application database target is PostgreSQL 16 or newer. This does not imply that an arbitrary third-party PostgreSQL repository or package build is supported.
+
+Ubuntu's Noble updates package index currently lists FreeRADIUS and `freeradius-rest` `3.2.5+dfsg-3~ubuntu24.04.3`. The Samba `samba-common-bin` and `winbind` packages currently have Noble updates candidate `2:4.19.5+dfsg-4ubuntu9.8` for amd64. These are repository observations, not approved immutable production pins. Package revisions can change as Ubuntu publishes security updates. CI now installs these native packages on `ubuntu-24.04`, records their exact installed versions as an artifact, checks that `rlm_rest.so` and `ntlm_auth` are present, and runs `freeradius -XC` against the package's default active configuration. A second isolated Ubuntu 24.04 image is then built using the exact FreeRADIUS package versions observed on that runner, and the project's REST/PAP policy integration harness is executed against the package-native configuration path (`/etc/freeradius/3.0`). This validates the custom PAP/REST policy against the selected package build. It does not prove that a domain is joined or that MS-CHAPv2 works. The tested release matrix must still record exact target-host versions and pass the full project policy/integration suite. Do not treat these package versions as immutable production pins.
+
+Suggested evidence-collection commands on a clean Ubuntu 24.04 amd64 host:
+
+```bash
+. /etc/os-release
+printf 'OS=%s %s (%s)\n' "$NAME" "$VERSION_ID" "$VERSION_CODENAME"
+dpkg --print-architecture
+apt-cache policy freeradius freeradius-config freeradius-rest freeradius-utils freeradius-common samba-common-bin winbind
+sudo apt-get update
+sudo apt-get install --no-install-recommends freeradius freeradius-config freeradius-rest freeradius-utils samba-common-bin winbind
+freeradius -v
+dpkg-query -W -f='${binary:Package} ${Version} ${Architecture}\n' freeradius freeradius-config freeradius-rest freeradius-utils freeradius-common samba-common-bin winbind
+command -v ntlm_auth
+ntlm_auth --help | head -n 20
+```
+
+The command list is an inventory aid, not an installer specification. Confirm package availability and dependency selection on the clean target before using it in automation. Capture the full `apt-cache policy` output and installed package manifest as build evidence. The repository CI job `ubuntu-24.04-radius-packages` performs the native package/config smoke test and uploads the inventory artifact. Separately run the project's custom REST policy and live integration tests against that exact installed package set.
+
+
+Do not assume that a documentation version is available as a package on every supported distribution. For every target deployment profile, record and pin:
+
+| Component | Required evidence |
+|---|---|
+| Operating system | Distribution, release, architecture and package repository |
+| FreeRADIUS | Exact package version, build options, binary path and active config path |
+| Samba | Exact package version and package source |
+| Winbind | Exact version, service name, runtime user/group and service health |
+| `ntlm_auth` | Absolute binary path, version/help output and supported helper options |
+| Domain authority | Samba AD DC or Windows AD, domain/forest functional level and trust topology |
+| Runtime permissions | Required winbind socket paths, ownership, group membership and least-privilege access |
+| NAS | Model, firmware, MS-CHAPv2/MPPE behavior and test method |
+
+The project's FreeRADIUS 3.2.12 reference standard remains authoritative for configuration semantics, but the Ubuntu 24.04 repository package is the initial deployment candidate and is version 3.2.5 at the currently observed repository revision. This version difference must be explicitly tested against the project's 3.2.12 engineering reference. Do not assume 3.2.5 and 3.2.12 are interchangeable. The POC must record the exact package available on the target and must not silently substitute FreeRADIUS 4.0 or an unverified 3.2 build. If the supported Ubuntu package cannot pass the configuration and integration gates, the POC is blocked and the supported packaging strategy must be revisited rather than silently using an untested external package.
+
+Samba's `ntlm_auth` documentation states that many operations require `winbindd` to be running and that some operations require access to the protected `winbindd_privileged` directory. Do not grant world access to that directory. Record the exact service and permission requirements from the selected package.
+
+## 3. Tenant-safe external identity contract
+
+The eventual application-owned mapping must represent:
+
+- tenant ID;
+- subscriber ID;
+- external authority ID;
+- immutable external principal identifier (for example, a directory object SID);
+- canonical external username;
+- canonical external domain/realm;
+- mapping state and lifecycle timestamps.
+
+Required invariants:
+
+- The mapping is created and changed only through an authorized server-side workflow.
+- The external authority and principal are resolved only after the NAS source address has been matched to a trusted NAS record and tenant.
+- The mapping must belong to the same tenant as the resolved subscriber.
+- The immutable principal identifier is unique within its external authority; duplicate and ambiguous mappings are rejected.
+- A packet-supplied realm/domain is not an authority selector. It may be checked for consistency, but never used to choose the verifier.
+- Username normalization is deterministic and documented. Case folding, separator handling, Unicode normalization and aliases must not merge distinct principals.
+- Deleting, disabling, transferring or offboarding a subscriber revokes or disables the mapping through an audited lifecycle operation.
+- A stale or unavailable mapping fails closed.
+
+The POC may use a static, reviewed fixture to demonstrate this contract. It must not introduce a production database migration or pretend that a fixture is a production identity-management workflow.
+
+### Tenant isolation scenarios
+
+Use at least two synthetic tenants and deliberately create:
+- the same visible username in both tenants;
+- different external domains/authorities;
+- an attempt to submit tenant A's username through tenant B's NAS;
+- a request with a forged `DOMAIN\\username` or `user@domain` realm;
+- duplicate external principal mappings;
+- a disabled or stale mapping.
+
+Only the trusted NAS-to-tenant resolution and server-owned subscriber mapping may select the external principal.
+
+## 4. FreeRADIUS and helper integration decision
+
+The preferred first experiment is the native `rlm_mschap` `ntlm_auth` integration documented by FreeRADIUS. Do not build a custom verifier process or custom parser for Samba's `ntlm-server-1` protocol unless the native integration demonstrably cannot meet the identity-binding and security requirements.
+
+The POC must verify against the exact selected FreeRADIUS package:
+
+- supported `mschap` module configuration fields and expansion syntax;
+- the exact `ntlm_auth` command behavior and timeout control;
+- whether `--allow-mschapv2` is required by the selected directory configuration;
+- whether `--request-nt-key` and MPPE key return are required by the tested NAS;
+- how the server-owned mapped principal/domain is supplied without trusting packet realm/domain data;
+- how helper command arguments and challenge-response values appear to local processes and diagnostics;
+- the process exit/result mapping for success, bad password, unknown user, disabled account, unavailable domain controller and helper failure.
+
+Do not copy a generic upstream command template directly into production. FreeRADIUS examples contain request-derived username expansions; this project requires the tenant-safe mapping above to be proven first. Never pass a subscriber plaintext password to `ntlm_auth` on the MS-CHAPv2 path.
+
+Samba also documents a stdio helper protocol named `ntlm-server-1`, with fields such as `Username`, `NT-Domain`, `LANMAN-Challenge` and `NT-Response`. Its documentation warns that user-controlled values containing newlines must be safely encoded. This is a candidate for a separately reviewed adapter only, not an assumption that FreeRADIUS `rlm_mschap` natively speaks that protocol.
+
+## 5. Isolation and operational controls
+
+- Dedicated lab VM/network and synthetic domain only.
+- No production database, subscriber passwords, NAS shared secrets or domain credentials.
+- Separate test accounts per tenant; no shared privileged identity.
+- Dedicated unprivileged FreeRADIUS/helper runtime identity.
+- Restrict winbind privileged socket access to the minimum required service identity.
+- Fixed executable path; no shell interpolation or request-controlled executable/argument fragments.
+- Bounded helper execution time, concurrency, queue depth, output size and process resources.
+- No password, NT hash, machine secret, challenge, response, or MPPE key in application logs, FreeRADIUS logs, helper logs, traces, metrics labels or CI artifacts.
+- No production debug mode. Lab debug logs must be reviewed for secret leakage before being attached to CI.
+- Verifier outage is a hard reject/fail-closed condition, not an invitation to retry indefinitely.
+- No automatic failover to PAP or a different authentication method.
+
+## 6. Test matrix and acceptance criteria
+
+| Scenario | Expected result |
+|---|---|
+| Correct synthetic MS-CHAPv2 credentials | Access-Accept only when external authority confirms success |
+| Incorrect password | Access-Reject |
+| Unknown external principal | Access-Reject |
+| Disabled, locked or expired account | Reject or explicitly documented directory policy result; never accept |
+| Missing or duplicate identity mapping | Fail closed |
+| Cross-tenant identity mapping | Fail closed; no external lookup under the wrong tenant |
+| Forged NAS tenant/domain/realm attributes | Cannot change tenant or external principal selection |
+| External authority unavailable | Fail closed within the configured timeout |
+| Helper missing, non-zero unexpected exit, malformed output | Fail closed; no fallback |
+| Helper timeout or concurrency exhaustion | Bounded failure; service remains responsive |
+| PAP request during POC | Existing production PAP/Argon2id behavior remains unchanged |
+| CHAP/EAP/EAP-MSCHAPv2 request | Remains rejected |
+| Valid/invalid RFC 2759 vectors | Match known-answer expectations |
+| MPPE key handling | Tested only if required by the selected NAS; no key leakage |
+| Verifier recovery | Authentication resumes without stale success state or retry storm |
+
+Performance evidence must include p50, p95 and p99 latency, sustained requests per second, peak concurrency, timeout/reject rate, CPU/memory use and recovery after a controlled domain outage. Establish an explicit latency budget before load testing; do not invent a target after observing results.
+
+The POC is successful only if all security and correctness cases pass, the target package matrix is pinned, and operational performance is acceptable for the intended NAS population. A successful lab POC is not production approval.
+
+## 7. Password and account lifecycle boundary
+
+For the POC, synthetic directory accounts are provisioned manually through the lab's documented process. No production password synchronization is implemented.
+
+Before production design, decide which system is authoritative for subscriber password changes. If the external directory is authoritative for MS-CHAPv2 while the application stores Argon2id for PAP, password creation/reset must coordinate both systems with explicit partial-failure recovery, audit, retry, disablement and reconciliation. A PostgreSQL transaction cannot make a remote directory update atomic.
+
+Existing Argon2id hashes cannot be backfilled into the external directory or converted into NT hashes. Existing subscribers would need an explicit password reset/re-enrollment or a separately approved migration path.
+
+## 8. Explicit non-goals
+
+This POC plan does not:
+- enable MS-CHAPv2, CHAP, EAP or EAP-MSCHAPv2 in production;
+- change the production FreeRADIUS policy fragment;
+- add an NT hash, plaintext password or reversible credential field;
+- add a database migration or subscriber API;
+- change the PAP/Argon2id verifier;
+- update `GET /radius/capabilities`;
+- perform production directory joins, trust changes or account provisioning;
+- approve the external verifier for production.
+
+## 9. References
+
+- FreeRADIUS 3.2.12 Concepts and project engineering standard: https://www.freeradius.org/documentation/freeradius-server/3.2.12/concepts/index.html
+- FreeRADIUS MS-CHAP module guidance: https://github.com/FreeRADIUS/freeradius-server/blob/master/doc/antora/modules/howto/pages/modules/mschap/index.adoc
+- Samba `ntlm_auth(1)` helper protocols and operational requirements: https://www.samba.org/samba/docs/current/man-html/ntlm_auth.1.html
+- RFC 2759, Microsoft PPP CHAP Extensions, Version 2: https://www.rfc-editor.org/rfc/rfc2759
+- RFC 3079, Deriving Keys for use with Microsoft Point-to-Point Encryption: https://www.rfc-editor.org/rfc/rfc3079
+
+## 10. Next decision
+
+The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only. Before writing runtime integration code, select the external authority type (Samba AD or Windows AD) and the tenant-to-authority model. Then capture and validate the exact Ubuntu 24.04 FreeRADIUS/Samba/winbind package set, and prove the mapped-principal handoff using synthetic tenants. Until those inputs are recorded, implementation would require guessing about identity authority and package behavior.
