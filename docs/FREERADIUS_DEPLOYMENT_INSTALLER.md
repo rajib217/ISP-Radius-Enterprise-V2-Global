@@ -2,17 +2,17 @@
 
 ## Purpose
 
-\`scripts/deploy_freeradius_3_2.sh\` prepares and optionally installs the project's
+`scripts/deploy_freeradius_3_2.sh` prepares and optionally installs the project's
 FreeRADIUS REST module configuration for Ubuntu Server 24.04 LTS (Noble) amd64.
 
 The default mode is **prepare-only**. It renders a review bundle and does not
-modify \`/etc/freeradius\`, start/restart services, change NAS clients or edit the
+modify `/etc/freeradius`, start/restart services, change NAS clients or edit the
 active virtual server.
 
 ## Requirements
 
 - Ubuntu 24.04 LTS amd64 for install mode.
-- FreeRADIUS 3.2.x and the distribution \`freeradius-rest\` package for install mode.
+- FreeRADIUS 3.2.x and the distribution `freeradius-rest` package for install mode.
 - Python 3.
 - A staging API HTTPS origin.
 - A CA certificate file readable by the FreeRADIUS service account.
@@ -24,8 +24,8 @@ in environment variables passed to the script or in generated review files.
 ## 1. Prepare a review bundle
 
 Place the staging CA certificate at a protected local path. On Ubuntu, the
-service account normally needs read access, for example ownership \`root:freerad\`
-and mode \`0640\`.
+service account normally needs read access, for example ownership `root:freerad`
+and mode `0640`.
 
 Run from the repository root:
 
@@ -35,15 +35,15 @@ ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
   bash scripts/deploy_freeradius_3_2.sh --prepare-only
 ~~~
 
-The default output directory is \`/tmp/isp-radius-deployment-review\`. Override
-it with \`ISP_RADIUS_OUTPUT_DIR\` if needed.
+The default output directory is `/tmp/isp-radius-deployment-review`. Override
+it with `ISP_RADIUS_OUTPUT_DIR` if needed.
 
 Review the generated files:
 
-- \`rest_isp_radius\`: rendered REST module with the API origin and CA path.
-- \`isp-radius-auth.fragment\`: PAP-only policy sections to merge into the existing virtual server.
-- \`clients.conf.example\`: example only; never use its placeholder secrets.
-- \`REVIEW_BEFORE_INSTALL.md\`: safety boundaries and manual integration steps.
+- `rest_isp_radius`: rendered REST module with the API origin and CA path.
+- `isp-radius-auth.fragment`: PAP-only policy sections to merge into the existing virtual server.
+- `clients.conf.example`: example only; never use its placeholder secrets.
+- `REVIEW_BEFORE_INSTALL.md`: safety boundaries and manual integration steps.
 
 The API URL must be an HTTPS origin only, with no embedded credentials, path,
 query or fragment. Certificate and hostname verification remain enabled.
@@ -60,23 +60,23 @@ ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
 ~~~
 
 Install mode refuses platforms other than Ubuntu 24.04 Noble amd64 and requires
-FreeRADIUS 3.2.x, \`rlm_rest.so\`, the \`freerad\` group and a CA file readable by
-the \`freerad\` service account.
+FreeRADIUS 3.2.x, `rlm_rest.so`, the `freerad` group and a CA file readable by
+the `freerad` service account.
 
 It backs up any existing REST module and enabled-module entry under
-\`/var/backups/isp-radius-freeradius/\` before replacing them. It installs the
-rendered module under \`mods-available\` and creates the \`mods-enabled\` symlink.
+`/var/backups/isp-radius-freeradius/` before replacing them. It installs the
+rendered module under `mods-available` and creates the `mods-enabled` symlink.
 
-**It does not edit \`clients.conf\` or the active virtual server.** This is
+**It does not edit `clients.conf` or the active virtual server.** This is
 intentional. The PAP policy fragment contains sections that must be merged into
-the corresponding sections of the existing \`sites-enabled/default\` server.
+the corresponding sections of the existing `sites-enabled/default` server.
 Do not replace the complete default server with the fragment.
 
 ## 3. Complete the operator-reviewed integration
 
 1. Back up the existing active virtual-server configuration.
-2. Merge the \`authorize\`, \`authenticate\` and \`accounting\` contents from
-   \`isp-radius-auth.fragment\` into the corresponding sections of the existing
+2. Merge the `authorize`, `authenticate` and `accounting` contents from
+   `isp-radius-auth.fragment` into the corresponding sections of the existing
    default virtual server. Preserve unrelated existing policy.
 3. Add one lab NAS client with its exact source IP and a unique high-entropy
    secret generated and stored locally. Never commit or paste the secret.
