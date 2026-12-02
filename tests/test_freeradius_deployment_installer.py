@@ -3,7 +3,14 @@ import subprocess
 from pathlib import Path
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "deploy_freeradius_3_2.sh"
-TEMPLATE = Path(__file__).parents[1] / "deploy" / "freeradius" / "3.2" / "mods-available" / "rest_isp_radius"
+TEMPLATE = (
+    Path(__file__).parents[1]
+    / "deploy"
+    / "freeradius"
+    / "3.2"
+    / "mods-available"
+    / "rest_isp_radius"
+)
 
 
 def _run_prepare(tmp_path: Path, *, api_url: str = "https://staging.example.net"):
