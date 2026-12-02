@@ -55,18 +55,17 @@ for command_name in ntlm_auth winbindd; do
     }
 done
 
-CONFIG_FILE="$(dpkg-query -L freeradius-config | grep -E '/radiusd[.]conf$' | head -n 1 || true)"
-if [[ -z "$CONFIG_FILE" || ! -f "$CONFIG_FILE" ]]; then
-    echo "ERROR: freeradius-config did not provide an installed radiusd.conf." >&2
-    echo "Package-owned configuration paths:" >&2
-    dpkg-query -L freeradius-config >&2
-    echo "Existing FreeRADIUS configuration paths:" >&2
-    find /etc -maxdepth 4 -iname '*radius*' -print >&2 || true
+# Ubuntu's package splits the configuration tree across binary packages, and
+# /etc/freeradius may not be readable by the unprivileged Actions runner.
+CONFIG_FILE="$(sudo find /etc/freeradius /etc/raddb -maxdepth 4 -type f -name radiusd.conf -print -quit 2>/dev/null || true)"
+if [[ -z "$CONFIG_FILE" ]]; then
+    echo "ERROR: No installed FreeRADIUS radiusd.conf found under /etc/freeradius or /etc/raddb." >&2
     exit 1
 fi
 CONFIG_DIR="$(dirname "$CONFIG_FILE")"
+printf 'FREERADIUS_CONFIG_SOURCE_PATH=%s\n' "$CONFIG_DIR" >> "${GITHUB_ENV:-/dev/null}"
 
 echo "Checking Ubuntu-packaged FreeRADIUS active configuration at $CONFIG_DIR"
-freeradius -XC -d "$CONFIG_DIR"
+sudo freeradius -XC -d "$CONFIG_DIR"
 
 echo "PASS: Ubuntu 24.04 amd64 FreeRADIUS, REST module and Samba/Winbind package smoke test"
