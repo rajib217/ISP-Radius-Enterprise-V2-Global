@@ -32,7 +32,7 @@ if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
     exit 1
 fi
 
-if ! freeradius -v 2>&1 | grep -Eq 'FreeRADIUS Version 3\.2\.[0-9]+'; then
+if ! freeradius -v 2>&1 | grep -Eq 'FreeRADIUS Version 3[.]2[.][0-9]+'; then
     echo "ERROR: Ubuntu package is not FreeRADIUS 3.2.x." >&2
     exit 1
 fi
@@ -55,9 +55,7 @@ for command_name in ntlm_auth winbindd; do
     }
 done
 
-CONFIG_FILE="$(dpkg-query -L freeradius-config | grep -E '/radiusd\\.conf
-echo "PASS: Ubuntu 24.04 amd64 FreeRADIUS, REST module and Samba/Winbind package smoke test"
- | head -n 1 || true)"
+CONFIG_FILE="$(dpkg-query -L freeradius-config | grep -E '/radiusd[.]conf$' | head -n 1 || true)"
 if [[ -z "$CONFIG_FILE" || ! -f "$CONFIG_FILE" ]]; then
     echo "ERROR: freeradius-config did not provide an installed radiusd.conf." >&2
     echo "Package-owned configuration paths:" >&2
