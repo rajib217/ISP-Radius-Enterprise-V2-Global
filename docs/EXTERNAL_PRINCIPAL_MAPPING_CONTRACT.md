@@ -41,7 +41,7 @@ This is a logical model for fixtures and design review, not a migration specific
 
 - `authority_id`: opaque server-generated identifier.
 - `tenant_id`: owning tenant; one authority belongs to exactly one tenant in the initial design.
-- `authority_type`: explicitly selected implementation, initially either Samba AD or Windows AD only after a separate decision.
+- `authority_type`: `samba_ad` for the first isolated non-production POC. Windows AD is deferred to a separate compatibility phase.
 - `canonical_domain`: configured canonical directory domain/realm.
 - `forest_or_directory_id`: stable configured directory identity, not a packet field.
 - `enabled`: explicit administrative state.
@@ -145,11 +145,12 @@ Tests must assert the exact resolved opaque IDs and helper invocation count. Log
 
 ## 9. Decisions still required before runtime implementation
 
-1. Select Samba AD or Windows AD as the lab authority. Do not implement both implicitly.
-2. Confirm the exact FreeRADIUS 3.2.5 Ubuntu package behavior and Samba 4.19.5 helper options from the CI-inventoried package set and target-host evidence.
+1. Samba AD is selected for the first isolated, synthetic, non-production lab. Use two independent authorities with no trust relationship; Windows AD is deferred.
+2. Confirm the exact FreeRADIUS 3.2.5 Ubuntu package behavior and Samba 4.19.5 helper options from clean target-host evidence. CI package availability alone is insufficient.
 3. Prove that the selected native `rlm_mschap` integration can receive the mapped canonical principal without request-derived domain/realm expansion. If it cannot, stop and design a narrowly scoped adapter; do not interpolate request data into a shell command.
 4. Decide whether the external directory is authoritative for password lifecycle in any future production design. No password synchronization is implemented by this contract.
 5. Complete the clean Ubuntu Server 24.04 LTS amd64 host validation and live PAP/NAS test before the external-verifier POC.
+6. Follow the isolated setup, evidence, acceptance and cleanup plan in [Samba AD Isolated Verifier Lab](SAMBA_AD_ISOLATED_VERIFIER_LAB.md).
 
 ## 10. Explicit non-goals
 
