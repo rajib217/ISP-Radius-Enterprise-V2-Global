@@ -63,7 +63,7 @@ See [RADIUS Protocol Capability Contract](RADIUS_PROTOCOL_CAPABILITIES.md) for t
 
 - [x] Document threat actors, assets, trust boundaries, verifier options, security controls and release gates in [MS-CHAPv2 Secure Verifier Architecture](MSCHAPV2_VERIFIER_THREAT_MODEL.md).
 - [x] Document the isolated external-verifier POC plan, tenant-safe identity contract, package inventory and acceptance criteria in [MS-CHAPv2 External Verifier POC Plan](MSCHAPV2_EXTERNAL_VERIFIER_POC.md).
-- [ ] Pin supported operating systems and exact FreeRADIUS/Samba packages for each deployment profile.
+- [x] Define the initial supported OS as Ubuntu Server 24.04 LTS (Noble), amd64. CI run [46835852406](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/46835852406) recorded FreeRADIUS packages `3.2.5+dfsg-3~ubuntu24.04.3` (`freeradius`, `freeradius-common`, `freeradius-config`, `freeradius-rest`, `freeradius-utils`) and Samba packages `2:4.19.5+dfsg-4ubuntu9.8` (`samba-common-bin`, `winbind`). These are observed CI package versions, not immutable production pins; clean target-host and release validation remain required.
 - [ ] Prove the server-owned mapped-principal handoff with synthetic tenants before writing runtime integration code.
 - [ ] Run the non-production external-verifier POC only after the preceding gates pass.
 
