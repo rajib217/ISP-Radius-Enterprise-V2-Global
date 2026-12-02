@@ -64,10 +64,18 @@ Last updated: 2026-12-02
 - Exact package inventory is retained as the `ubuntu-24.04-amd64-radius-package-inventory` workflow artifact. The recorded versions are evidence from the CI runner, not immutable production pins.
 
 ## Next work
-1. Use the CI-recorded package inventory as the baseline, then validate a clean Ubuntu Server 24.04 LTS amd64 target-host installation and live PAP/NAS interoperability.
-2. Select Samba AD or Windows AD as the isolated lab authority, then validate tenant-safe mapped-principal handoff using the synthetic two-tenant contract in docs/EXTERNAL_PRINCIPAL_MAPPING_CONTRACT.md.
-3. Build the non-production external-verifier POC only after clean target-host validation and the mapped-principal acceptance tests pass. Keep production PAP-only and make no credential schema changes.
+1. Validate a clean Ubuntu Server 24.04 LTS amd64 target-host installation and live PAP/NAS interoperability; CI package inventory is not a substitute.
+2. Complete the isolated Samba AD lab plan in docs/SAMBA_AD_ISOLATED_VERIFIER_LAB.md using two independent synthetic authorities and no trust relationship.
+3. Prove tenant-safe mapped-principal handoff and all fail-closed acceptance cases before any verifier runtime implementation.
+4. Build the non-production external-verifier POC only after target-host validation and mapped-principal acceptance tests pass. Keep production PAP-only and make no credential schema changes.
 4. Verify the PAP-only policy and REST module with exact FreeRADIUS packages on supported target distributions; run controlled PAP and negative CHAP/MS-CHAP/EAP NAS tests.
 5. Keep CHAP and EAP as separate design/implementation gates.
 6. Tune rate-limit thresholds against real NAS and operator-console traffic before production rollout.
 7. Begin full frontend integration only after required backend APIs and contracts are stable.
+
+
+## Isolated verifier lab decision (2026-12-02)
+- Selected first non-production authority: Samba AD, in a disposable isolated lab. Windows AD is deferred to a separate compatibility phase.
+- Lab topology, version evidence, synthetic fixtures, helper research gates, security acceptance cases and cleanup requirements are documented in docs/SAMBA_AD_ISOLATED_VERIFIER_LAB.md.
+- CI confirms Ubuntu 24.04 package availability only. It does not establish Samba AD provisioning, domain join, trust, helper semantics or MS-CHAPv2 integration.
+- No runtime verifier, database migration, API, production directory join, credential change or production protocol enablement is authorized. PAP/Argon2id remains the sole production subscriber authentication method.

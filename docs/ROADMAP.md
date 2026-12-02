@@ -25,8 +25,8 @@
 - [x] Select Ubuntu Server 24.04 LTS (Noble) amd64 as the sole initial supported server baseline; other OS releases/architectures remain unsupported pending separate validation.
 - [x] Add Ubuntu 24.04 amd64 CI package smoke test for FreeRADIUS, `freeradius-rest`, Samba/winbind, active-config validation and package-version evidence.
 - [ ] Validate the project's custom REST/PAP policy against the native Ubuntu 24.04 FreeRADIUS 3.2.5 package; then approve the package/security-update pinning policy.
-- [ ] Prove tenant-safe mapped-principal handoff in an isolated lab with synthetic tenants.
-- [ ] Non-production external-verifier POC with RFC 2759 vectors, fail-closed tests, MPPE validation where required, and load measurements.
+- [ ] Prove tenant-safe mapped-principal handoff in an isolated Samba AD lab with two independent synthetic authorities and no trust relationship.
+- [ ] Non-production Samba AD external-verifier POC with RFC 2759 vectors, fail-closed tests, MPPE validation where required, and load measurements. Do not start until clean target-host and safe principal-handoff gates pass.
 - [x] PostgreSQL-backed API rate limiting and operational abuse controls for operator and RADIUS endpoints.
 - [ ] FreeRADIUS configuration validation on target distributions and live NAS interoperability tests.
 - [x] Add a version-checked FreeRADIUS 3.2.x active-configuration validation command with automated command/exit-code tests.
@@ -54,3 +54,9 @@
 
 ## Release gates
 No phase is complete from documentation alone. Each phase requires code, automated tests, security review, deployment instructions and demonstrated recovery behavior. Never expose service credentials in browser bundles. Never represent an enqueued CoA/Disconnect command as a completed NAS operation until a verified response is recorded.
+
+
+### Samba AD lab decision
+- [x] Select Samba AD as the first isolated non-production authority; defer Windows AD compatibility to a separate validation phase.
+- [x] Document isolated two-authority topology, synthetic identity fixtures, package evidence, helper research gates, tenant-isolation acceptance tests and cleanup in `docs/SAMBA_AD_ISOLATED_VERIFIER_LAB.md`.
+- [ ] Provision and validate the disposable lab only after the clean Ubuntu 24.04 target-host and live PAP/NAS validation gate is complete.
