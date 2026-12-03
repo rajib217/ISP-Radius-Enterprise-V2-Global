@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from ipaddress import IPv4Address
 
 import pytest
@@ -36,7 +36,7 @@ class SessionAdapter(FakeAdapter):
     async def list_sessions(self, query, context):
         return SessionPage(
             items=(),
-            observed_at=datetime.now(timezone.utc),
+            observed_at=datetime.now(UTC),
         )
 
 
@@ -103,7 +103,7 @@ def test_device_session_accepts_ip_address_and_aware_timestamp():
         subscriber_id="subscriber-1",
         nas_id="nas-1",
         state=SessionState.ACTIVE,
-        started_at=datetime(2026, 12, 3, tzinfo=timezone.utc),
+        started_at=datetime(2026, 12, 3, tzinfo=UTC),
         framed_ip_address=IPv4Address("192.0.2.10"),
     )
     assert str(session.framed_ip_address) == "192.0.2.10"
