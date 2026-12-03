@@ -230,7 +230,7 @@ class MikroTikRouterOSAdapter:
                 "RouterOS CA bundle could not be loaded",
             ) from None
         credentials = base64.b64encode(
-            f"{self.username}:{self.password}".encode("utf-8")
+            f"{self.username}:{self.password}".encode()
         ).decode("ascii")
         query = urllib.parse.urlencode({".proplist": _ROUTEROS_PROPERTIES})
         url = f"{self.base_url.rstrip('/')}/ppp/active?{query}"
@@ -242,7 +242,7 @@ class MikroTikRouterOSAdapter:
                 timeout_seconds=self.timeout_seconds,
                 max_response_bytes=self.max_response_bytes,
             )
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             raise AdapterError(
                 AdapterErrorCode.TIMEOUT, "RouterOS request timed out", retryable=True
             ) from None
@@ -254,11 +254,6 @@ class MikroTikRouterOSAdapter:
             raise AdapterError(
                 AdapterErrorCode.UNAVAILABLE, "RouterOS endpoint is unavailable", retryable=True
             ) from None
-        except Exception:
-            raise AdapterError(
-                AdapterErrorCode.UNAVAILABLE, "RouterOS transport failed", retryable=True
-            ) from None
-
         if status == 401:
             raise AdapterError(
                 AdapterErrorCode.AUTHENTICATION_FAILED,
@@ -325,7 +320,7 @@ class MikroTikRouterOSAdapter:
             seen_session_ids.add(session_id)
             try:
                 subscriber_id = self.subscriber_id_resolver(username)
-            except Exception:
+            except Exception:  # noqa: BLE001 - keep resolver/database details out of errors
                 raise AdapterError(
                     AdapterErrorCode.UNAVAILABLE,
                     "Tenant-scoped subscriber mapping lookup failed",
