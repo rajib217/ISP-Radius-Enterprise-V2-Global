@@ -7,7 +7,7 @@ mutating device operations require a separate reviewed contract.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from ipaddress import IPv4Address, IPv6Address
 from typing import Protocol
