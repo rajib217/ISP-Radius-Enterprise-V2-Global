@@ -135,8 +135,7 @@ Prepare-only mode does not modify /etc/freeradius, start/restart services,
 change NAS clients, alter the active virtual server, or create credentials.
 
 Install mode installs the REST module and creates its mods-enabled symlink only.
-It does NOT merge the policy fragment into sites-enabled/default. It does NOT
-modify clients.conf. Those steps require operator review of the existing server.
+It does NOT merge the policy fragment into sites-enabled/default. It does NOT modify clients.conf. Those steps require operator review of the existing server.
 
 ## Manual integration still required
 
