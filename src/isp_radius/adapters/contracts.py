@@ -7,7 +7,7 @@ mutating device operations require a separate reviewed contract.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from enum import StrEnum
 from ipaddress import IPv4Address, IPv6Address
 from typing import Protocol
@@ -202,4 +202,4 @@ def require_session_inventory(adapter: NetworkAdapter) -> SessionInventoryAdapte
 
 def utc_now() -> datetime:
     """Small utility for adapters to timestamp observations consistently."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
