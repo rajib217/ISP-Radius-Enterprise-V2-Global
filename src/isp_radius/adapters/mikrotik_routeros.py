@@ -209,7 +209,13 @@ class MikroTikRouterOSAdapter:
     async def _fetch_active_sessions(
         self, *, observed_at: datetime | None = None
     ) -> tuple[DeviceSession, ...]:
-        context = ssl.create_default_context(cafile=self.ca_bundle)
+        try:
+            context = ssl.create_default_context(cafile=self.ca_bundle)
+        except (OSError, ssl.SSLError):
+            raise AdapterError(
+                AdapterErrorCode.UNAVAILABLE,
+                "RouterOS CA bundle could not be loaded",
+            ) from None
         credentials = base64.b64encode(
             f"{self.username}:{self.password}".encode("utf-8")
         ).decode("ascii")
@@ -312,7 +318,7 @@ class MikroTikRouterOSAdapter:
                     "Tenant-scoped subscriber mapping lookup failed",
                     retryable=True,
                 ) from None
-            if not subscriber_id or not subscriber_id.strip():
+            if not isinstance(subscriber_id, str) or not subscriber_id.strip():
                 raise AdapterError(
                     AdapterErrorCode.INVALID_RESPONSE,
                     "An active RouterOS user has no tenant-scoped subscriber mapping",
