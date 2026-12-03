@@ -50,8 +50,11 @@ def test_undeclared_capability_fails_closed():
 
 
 def test_session_capability_requires_protocol_implementation():
+    class DeclaredButIncompleteAdapter(FakeAdapter):
+        capabilities = frozenset({Capability.DEVICE_HEALTH_READ, Capability.SESSION_LIST})
+
     with pytest.raises(TypeError, match="does not implement list_sessions"):
-        require_session_inventory(FakeAdapter())
+        require_session_inventory(DeclaredButIncompleteAdapter())
 
 
 def test_session_inventory_contract_is_capability_gated():
