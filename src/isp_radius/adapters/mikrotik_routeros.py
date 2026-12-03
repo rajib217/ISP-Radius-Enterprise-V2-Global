@@ -137,6 +137,7 @@ class MikroTikRouterOSAdapter:
             raise ValueError("base_url must be an HTTPS RouterOS REST URL ending in /rest")
         if (
             not self.username
+            or not self.password
             or ":" in self.username
             or any(ord(char) < 32 for char in self.username + self.password)
         ):
