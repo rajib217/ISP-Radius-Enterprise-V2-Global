@@ -9,6 +9,7 @@ import asyncio
 import base64
 import json
 import re
+import secrets
 import ssl
 import time
 import urllib.error
@@ -87,6 +88,7 @@ class _SessionSnapshot:
     items: tuple[DeviceSession, ...]
     observed_at: datetime
     expires_at: float
+    offset: int
 
 
 @dataclass(slots=True)
@@ -178,7 +180,7 @@ class MikroTikRouterOSAdapter:
             snapshot = self._take_snapshot(query.cursor, context.tenant_id)
             sessions = snapshot.items
             observed_at = snapshot.observed_at
-            offset = self._cursor_offset(query.cursor)
+            offset = snapshot.offset
         else:
             observed_at = datetime.now(UTC)
             sessions = await self._fetch_active_sessions(observed_at=observed_at)
@@ -346,24 +348,22 @@ class MikroTikRouterOSAdapter:
         offset: int,
     ) -> str:
         self._expire_snapshots()
-        token = base64.urlsafe_b64encode(
-            __import__("secrets").token_bytes(32)
-        ).decode("ascii").rstrip("=")
+        token = secrets.token_urlsafe(32)
         self._snapshots[token] = _SessionSnapshot(
             tenant_id=tenant_id,
             items=sessions,
             observed_at=observed_at,
             expires_at=time.monotonic() + self.snapshot_ttl_seconds,
+            offset=offset,
         )
         self._snapshots.move_to_end(token)
         while len(self._snapshots) > 16:
             self._snapshots.popitem(last=False)
-        # Offset is kept in a second token component and is validated separately.
-        return f"{token}.{offset}"
+        return token
 
     def _take_snapshot(self, cursor: str, tenant_id: str) -> _SessionSnapshot:
         self._expire_snapshots()
-        token, offset = self._split_cursor(cursor)
+        token = cursor
         snapshot = self._snapshots.get(token)
         if snapshot is None or snapshot.tenant_id != tenant_id:
             raise AdapterError(
@@ -371,26 +371,9 @@ class MikroTikRouterOSAdapter:
                 "RouterOS pagination cursor is expired or invalid",
             )
         self._snapshots.move_to_end(token)
-        # A cursor is single-use to prevent concurrent replay and offset confusion.
+        # Cursors are single-use and opaque; a new token is issued for each page.
         self._snapshots.pop(token, None)
-        self._snapshots[token] = snapshot
         return snapshot
-
-    @staticmethod
-    def _split_cursor(cursor: str) -> tuple[str, int]:
-        try:
-            token, raw_offset = cursor.rsplit(".", 1)
-            offset = int(raw_offset)
-            if not token or offset < 1:
-                raise ValueError
-            return token, offset
-        except (ValueError, TypeError):
-            raise AdapterError(
-                AdapterErrorCode.CONFLICT, "RouterOS pagination cursor is invalid"
-            ) from None
-
-    def _cursor_offset(self, cursor: str) -> int:
-        return self._split_cursor(cursor)[1]
 
     def _expire_snapshots(self) -> None:
         now = time.monotonic()
