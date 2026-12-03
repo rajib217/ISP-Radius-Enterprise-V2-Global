@@ -2,6 +2,7 @@ import asyncio
 import json
 import ssl
 from datetime import UTC, datetime
+from urllib.request import Request
 
 import pytest
 
@@ -12,7 +13,10 @@ from isp_radius.adapters.contracts import (
     Capability,
     SessionQuery,
 )
-from isp_radius.adapters.mikrotik_routeros import MikroTikRouterOSAdapter
+from isp_radius.adapters.mikrotik_routeros import (
+    MikroTikRouterOSAdapter,
+    _NoRedirectHandler,
+)
 
 
 class FakeTransport:
@@ -91,6 +95,8 @@ def test_adapter_requires_https_rest_endpoint_and_credentials():
         make_adapter(base_url="https://router.example/")
     with pytest.raises(ValueError, match="credentials"):
         make_adapter(username="", password="secret")
+    with pytest.raises(ValueError, match="credentials"):
+        make_adapter(username="readonly-user", password="")
 
 
 def test_adapter_declares_only_read_capabilities():
@@ -276,3 +282,11 @@ def test_health_reports_reachability_without_exposing_details():
     health = run(adapter.health())
     assert health.reachable is True
     assert datetime.fromisoformat(health.observed_at).tzinfo is not None
+
+
+def test_redirect_handler_never_forwards_basic_credentials():
+    handler = _NoRedirectHandler()
+    request = Request("https://router.example/rest/ppp/active")
+    assert handler.redirect_request(
+        request, None, 302, "Found", {}, "https://attacker.example/collect"
+    ) is None
