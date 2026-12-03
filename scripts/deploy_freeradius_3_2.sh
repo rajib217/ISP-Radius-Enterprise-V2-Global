@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
+umask 077
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TEMPLATE="$ROOT/deploy/freeradius/3.2/mods-available/rest_isp_radius"
@@ -66,7 +67,10 @@ done
     fail "CA certificate file is missing or unreadable: $ISP_RADIUS_CA_FILE"
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is required."
 
-mkdir -p "$OUTPUT_DIR"
+mkdir -p -- "$OUTPUT_DIR"
+[[ ! -L "$OUTPUT_DIR" && -d "$OUTPUT_DIR" ]] || fail "Review bundle directory must be a real directory, not a symlink."
+OUTPUT_OWNER="$(stat -c '%u' -- "$OUTPUT_DIR")"
+[[ "$OUTPUT_OWNER" == "$EUID" ]] || fail "Review bundle directory must be owned by the user running this mode."
 chmod 700 "$OUTPUT_DIR"
 
 python3 - "$TEMPLATE" "$OUTPUT_DIR/rest_isp_radius" "$ISP_RADIUS_API_URL" "$ISP_RADIUS_CA_FILE" <<'PY'
