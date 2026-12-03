@@ -9,6 +9,7 @@ from isp_radius.adapters.contracts import (
     AdapterError,
     AdapterErrorCode,
     AdapterRequestContext,
+    Capability,
     SessionQuery,
 )
 from isp_radius.adapters.mikrotik_routeros import MikroTikRouterOSAdapter
@@ -58,16 +59,20 @@ def record(session_id, username="alice", uptime="1d2h3m4s", address="192.0.2.10"
 
 def make_adapter(transport=None, records=None, **kwargs):
     fake = transport or FakeTransport(body=records or [])
-    adapter = MikroTikRouterOSAdapter(
-        base_url="https://router.example/rest",
-        username="readonly-user",
-        password="never-log-this-password",
-        tenant_id="tenant-1",
-        nas_id="nas-1",
-        subscriber_id_resolver={"alice": "subscriber-1", "bob": "subscriber-2"}.get,
-        transport=fake,
-        **kwargs,
-    )
+    config = {
+        "base_url": "https://router.example/rest",
+        "username": "readonly-user",
+        "password": "never-log-this-password",
+        "tenant_id": "tenant-1",
+        "nas_id": "nas-1",
+        "subscriber_id_resolver": {
+            "alice": "subscriber-1",
+            "bob": "subscriber-2",
+        }.get,
+        "transport": fake,
+    }
+    config.update(kwargs)
+    adapter = MikroTikRouterOSAdapter(**config)
     return adapter, fake
 
 
@@ -93,8 +98,8 @@ def test_adapter_declares_only_read_capabilities():
     assert adapter.metadata.vendor == "MikroTik"
     assert "RouterOS 7.1beta4+" in adapter.metadata.supported_firmware
     assert adapter.capabilities == {
-        __import__("isp_radius.adapters.contracts", fromlist=["Capability"]).Capability.DEVICE_HEALTH_READ,
-        __import__("isp_radius.adapters.contracts", fromlist=["Capability"]).Capability.SESSION_LIST,
+        Capability.DEVICE_HEALTH_READ,
+        Capability.SESSION_LIST,
     }
 
 
