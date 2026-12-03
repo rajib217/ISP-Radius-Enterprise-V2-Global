@@ -27,16 +27,22 @@ Place the staging CA certificate at a protected local path. On Ubuntu, the
 service account normally needs read access, for example ownership `root:freerad`
 and mode `0640`.
 
-Run from the repository root:
+Run from the repository root. Because the installer later consumes this
+bundle with elevated privileges, create it as root so the directory and files
+are root-owned from the start:
 
 ~~~bash
-ISP_RADIUS_API_URL=https://staging-api.example.net \
-ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
+sudo env \
+  ISP_RADIUS_API_URL=https://staging-api.example.net \
+  ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
   bash scripts/deploy_freeradius_3_2.sh --prepare-only
 ~~~
 
 The default output directory is `/tmp/isp-radius-deployment-review`. Override
-it with `ISP_RADIUS_OUTPUT_DIR` if needed.
+it with `ISP_RADIUS_OUTPUT_DIR` if needed. The installer rejects symlink output
+directories and directories not owned by the user running the current mode.
+It applies a private `0700` directory mode and `0600` file modes. Review the
+bundle with elevated privileges because the default directory is root-only.
 
 Review the generated files:
 
@@ -50,12 +56,13 @@ query or fragment. Certificate and hostname verification remain enabled.
 
 ## 2. Install the REST module
 
-Only after reviewing the generated files, run install mode:
+Only after reviewing the generated files, run install mode with the same
+root-owned review bundle and matching API/CA settings:
 
 ~~~bash
-ISP_RADIUS_API_URL=https://staging-api.example.net \
-ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
-  sudo --preserve-env=ISP_RADIUS_API_URL,ISP_RADIUS_CA_FILE \
+sudo env \
+  ISP_RADIUS_API_URL=https://staging-api.example.net \
+  ISP_RADIUS_CA_FILE=/etc/freeradius/certs/staging-api-ca.pem \
   bash scripts/deploy_freeradius_3_2.sh --install
 ~~~
 
