@@ -98,3 +98,44 @@ def test_rest_module_template_keeps_https_certificate_verification():
     assert 'connect_uri = "https://127.0.0.1:8443"' in source
     assert "check_cert = yes" in source
     assert "check_cert_cn = yes" in source
+
+
+
+def test_prepare_only_rejects_symlink_output_directory(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    output_dir = tmp_path / "review-link"
+    output_dir.symlink_to(target, target_is_directory=True)
+    ca_file = tmp_path / "ca.pem"
+    ca_file.write_text("synthetic test CA placeholder\\n", encoding="utf-8")
+    env = os.environ | {
+        "ISP_RADIUS_API_URL": "https://staging.example.net",
+        "ISP_RADIUS_CA_FILE": str(ca_file),
+        "ISP_RADIUS_OUTPUT_DIR": str(output_dir),
+    }
+
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "--prepare-only"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+    assert result.returncode != 0
+    assert "real directory, not a symlink" in result.stderr
+    assert list(target.iterdir()) == []
+
+
+def test_prepare_only_creates_private_review_bundle(tmp_path):
+    result, output_dir, _ = _run_prepare(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert output_dir.stat().st_mode & 0o777 == 0o700
+    for name in (
+        "rest_isp_radius",
+        "isp-radius-auth.fragment",
+        "clients.conf.example",
+        "REVIEW_BEFORE_INSTALL.md",
+    ):
+        assert (output_dir / name).stat().st_mode & 0o777 == 0o600
