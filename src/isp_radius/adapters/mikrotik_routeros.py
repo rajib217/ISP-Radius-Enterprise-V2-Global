@@ -53,6 +53,11 @@ class RouterOSTransport(Protocol):
     ) -> tuple[int, bytes]: ...
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class UrllibRouterOSTransport:
     """Small stdlib HTTPS transport with a hard response-size ceiling."""
 
@@ -71,12 +76,15 @@ class UrllibRouterOSTransport:
                 headers={"Authorization": authorization, "Accept": "application/json"},
                 method="GET",
             )
+            opener = urllib.request.build_opener(
+                urllib.request.HTTPSHandler(context=ssl_context),
+                _NoRedirectHandler(),
+            )
             try:
-                with urllib.request.urlopen(
-                    req, timeout=timeout_seconds, context=ssl_context
-                ) as response:
+                with opener.open(req, timeout=timeout_seconds) as response:
                     return response.status, response.read(max_response_bytes + 1)
             except urllib.error.HTTPError as exc:
+                # Includes redirects: never forward Basic credentials elsewhere.
                 return exc.code, b""
 
         return await asyncio.to_thread(request)
@@ -127,8 +135,12 @@ class MikroTikRouterOSAdapter:
             or not parsed.path.rstrip("/").endswith("/rest")
         ):
             raise ValueError("base_url must be an HTTPS RouterOS REST URL ending in /rest")
-        if not self.username or not self.password:
-            raise ValueError("RouterOS credentials must not be empty")
+        if (
+            not self.username
+            or ":" in self.username
+            or any(ord(char) < 32 for char in self.username + self.password)
+        ):
+            raise ValueError("RouterOS credentials are invalid")
         if not self.tenant_id.strip() or not self.nas_id.strip():
             raise ValueError("tenant_id and nas_id must not be empty")
         if not 0.1 <= self.timeout_seconds <= 30:
