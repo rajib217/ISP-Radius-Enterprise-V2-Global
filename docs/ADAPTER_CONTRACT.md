@@ -120,3 +120,32 @@ bounded snapshots, cursor expiry/replay behavior, malformed responses,
 timeouts and sanitized failures. A live RouterOS hardware/CHR interoperability
 run has not yet been performed. RouterOS versions and model-specific behavior
 must be recorded from a lab device before production compatibility is claimed.
+
+
+## Juniper MX BNG subscriber inventory
+
+The initial `JuniperJunosAdapter` implementation is in
+`src/isp_radius/adapters/juniper_junos.py`. It requests the fixed Junos
+`get-subscribers` detail RPC over NETCONF/SSH through the optional
+`juniper-netconf` dependency (`ncclient`). SSH host-key verification is
+mandatory and uses an explicitly configured known-hosts file.
+
+The transport does not accept arbitrary RPC names or CLI commands. The adapter
+declares only `device.health.read` and `session.list`; it has no configuration,
+commit, subscriber-delete, service activation/deactivation, or reboot path.
+
+A tenant-scoped resolver maps the device User Name to one opaque application
+subscriber ID. Unknown/ambiguous mappings fail closed and raw Junos usernames
+are not returned. XML responses and record counts are bounded; opaque,
+single-use in-memory cursors provide application pagination.
+
+Junos login-time output can contain ambiguous timezone abbreviations. Until a
+structured timezone-aware timestamp is proven for a supported Junos release,
+the adapter uses the observation timestamp for `started_at`. This value is
+not billing-grade evidence; RADIUS accounting remains authoritative.
+
+Mock transport tests do not prove actual Junos RPC or XML compatibility. The
+exact response fixture, minimum NETCONF login-class privileges, MX model,
+Junos release, PPP/PPPoE and DHCP behavior, and live lab interoperability must
+be validated before a compatibility claim or production use. See
+`docs/JUNIPER_MX_READONLY_ADAPTER_DESIGN.md`.
