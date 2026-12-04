@@ -29,13 +29,19 @@ class VerifiedGatewayEvent:
     payload_digest: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.event_id, str) or not 1 <= len(self.event_id) <= 128:
+        if (
+            not isinstance(self.event_id, str)
+            or not 1 <= len(self.event_id.strip()) <= 128
+        ):
             raise ValueError("provider event ID is invalid")
-        if not isinstance(self.order_reference, str) or not 1 <= len(self.order_reference) <= 128:
+        if (
+            not isinstance(self.order_reference, str)
+            or not 1 <= len(self.order_reference.strip()) <= 128
+        ):
             raise ValueError("provider order reference is invalid")
         if (
             not isinstance(self.external_transaction_id, str)
-            or not 1 <= len(self.external_transaction_id) <= 160
+            or not 1 <= len(self.external_transaction_id.strip()) <= 160
         ):
             raise ValueError("provider transaction ID is invalid")
         if self.status not in {"pending", "confirmed", "failed", "cancelled"}:
@@ -78,6 +84,8 @@ class PaymentGatewayRegistry:
         ):
             raise ValueError("provider key must be a lowercase provider slug")
         tenant = str(UUID(tenant_id))
+        if not callable(getattr(verifier, "verify_and_parse", None)):
+            raise ValueError("gateway verifier must implement verify_and_parse")
         if provider in self._bindings:
             raise ValueError("payment gateway provider is already registered")
         self._bindings[provider] = PaymentGatewayBinding(tenant, verifier)
