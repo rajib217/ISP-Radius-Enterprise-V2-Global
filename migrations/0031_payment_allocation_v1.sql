@@ -67,7 +67,6 @@ DECLARE
     payment_subscriber UUID;
     payment_amount NUMERIC(19,4);
     payment_currency CHAR(3);
-    payment_channel VARCHAR(32);
     invoice_subscriber UUID;
     invoice_status VARCHAR(16);
     invoice_total NUMERIC(19,4);
@@ -79,8 +78,8 @@ DECLARE
     journal_debit NUMERIC(19,4);
     journal_currency_count BIGINT;
 BEGIN
-    SELECT subscriber_id, amount, currency, channel
-      INTO payment_subscriber, payment_amount, payment_currency, payment_channel
+    SELECT subscriber_id, amount, currency
+      INTO payment_subscriber, payment_amount, payment_currency
       FROM payments
      WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id
      FOR UPDATE;
@@ -146,30 +145,53 @@ BEGIN
        OR journal_currency_count <> 1
        OR NOT EXISTS (
             SELECT 1
-              FROM payment_posting_profiles pp
-              JOIN invoice_posting_profiles ip
-                ON ip.tenant_id = pp.tenant_id AND ip.currency = pp.currency
+              FROM payments payment
+              JOIN journal_entries payment_journal
+                ON payment_journal.tenant_id = payment.tenant_id
+               AND payment_journal.id = payment.journal_entry_id
+               AND payment_journal.status = 'posted'
+              JOIN journal_lines source_credit
+                ON source_credit.tenant_id = payment.tenant_id
+               AND source_credit.journal_entry_id = payment.journal_entry_id
+               AND source_credit.side = 'credit'
+               AND source_credit.amount = payment.amount
+               AND source_credit.currency = payment.currency
               JOIN chart_of_accounts credit
-                ON credit.tenant_id = pp.tenant_id
-               AND credit.id = pp.customer_credit_account_id
-               AND credit.currency = pp.currency
+                ON credit.tenant_id = payment.tenant_id
+               AND credit.id = source_credit.account_id
+               AND credit.currency = payment.currency
+              JOIN invoices invoice
+                ON invoice.tenant_id = payment.tenant_id
+               AND invoice.id = NEW.invoice_id
+              JOIN journal_entries invoice_journal
+                ON invoice_journal.tenant_id = invoice.tenant_id
+               AND invoice_journal.id = invoice.journal_entry_id
+               AND invoice_journal.status = 'posted'
+              JOIN journal_lines source_receivable
+                ON source_receivable.tenant_id = invoice.tenant_id
+               AND source_receivable.journal_entry_id = invoice.journal_entry_id
+               AND source_receivable.side = 'debit'
+               AND source_receivable.amount = invoice.total
+               AND source_receivable.currency = invoice.currency
               JOIN chart_of_accounts receivable
-                ON receivable.tenant_id = ip.tenant_id
-               AND receivable.id = ip.receivable_account_id
-               AND receivable.currency = ip.currency
+                ON receivable.tenant_id = invoice.tenant_id
+               AND receivable.id = source_receivable.account_id
+               AND receivable.currency = invoice.currency
               JOIN journal_lines debit_line
                 ON debit_line.tenant_id = NEW.tenant_id
                AND debit_line.journal_entry_id = NEW.journal_entry_id
                AND debit_line.side = 'debit'
-               AND debit_line.account_id = pp.customer_credit_account_id
+               AND debit_line.account_id = source_credit.account_id
               JOIN journal_lines credit_line
                 ON credit_line.tenant_id = NEW.tenant_id
                AND credit_line.journal_entry_id = NEW.journal_entry_id
                AND credit_line.side = 'credit'
-               AND credit_line.account_id = ip.receivable_account_id
-             WHERE pp.tenant_id = NEW.tenant_id
-               AND pp.currency = NEW.currency
-               AND pp.channel = payment_channel
+               AND credit_line.account_id = source_receivable.account_id
+             WHERE payment.tenant_id = NEW.tenant_id
+               AND payment.id = NEW.payment_id
+               AND invoice.id = NEW.invoice_id
+               AND payment.currency = NEW.currency
+               AND invoice.currency = NEW.currency
                AND credit.account_type = 'liability' AND credit.is_active
                AND receivable.account_type = 'asset' AND receivable.is_active
                AND debit_line.amount = NEW.amount
@@ -214,7 +236,7 @@ BEGIN
     IF payment_id_value IS NULL OR invoice_id_value IS NULL THEN
         RAISE EXCEPTION 'Payment allocation not found';
     END IF;
-    SELECT currency, channel INTO payment_currency, payment_channel
+    SELECT currency INTO payment_currency
       FROM payments
      WHERE tenant_id = NEW.tenant_id AND id = payment_id_value
      FOR UPDATE;
@@ -253,30 +275,55 @@ BEGIN
        OR journal_currency_count <> 1
        OR NOT EXISTS (
             SELECT 1
-              FROM payment_posting_profiles pp
-              JOIN invoice_posting_profiles ip
-                ON ip.tenant_id = pp.tenant_id AND ip.currency = pp.currency
+              FROM payment_allocations allocation
+              JOIN payments payment
+                ON payment.tenant_id = allocation.tenant_id
+               AND payment.id = allocation.payment_id
+              JOIN journal_entries payment_journal
+                ON payment_journal.tenant_id = payment.tenant_id
+               AND payment_journal.id = payment.journal_entry_id
+               AND payment_journal.status = 'posted'
+              JOIN journal_lines source_credit
+                ON source_credit.tenant_id = payment.tenant_id
+               AND source_credit.journal_entry_id = payment.journal_entry_id
+               AND source_credit.side = 'credit'
+               AND source_credit.amount = payment.amount
+               AND source_credit.currency = payment.currency
               JOIN chart_of_accounts credit
-                ON credit.tenant_id = pp.tenant_id
-               AND credit.id = pp.customer_credit_account_id
-               AND credit.currency = pp.currency
+                ON credit.tenant_id = payment.tenant_id
+               AND credit.id = source_credit.account_id
+               AND credit.currency = payment.currency
+              JOIN invoices invoice
+                ON invoice.tenant_id = allocation.tenant_id
+               AND invoice.id = allocation.invoice_id
+              JOIN journal_entries invoice_journal
+                ON invoice_journal.tenant_id = invoice.tenant_id
+               AND invoice_journal.id = invoice.journal_entry_id
+               AND invoice_journal.status = 'posted'
+              JOIN journal_lines source_receivable
+                ON source_receivable.tenant_id = invoice.tenant_id
+               AND source_receivable.journal_entry_id = invoice.journal_entry_id
+               AND source_receivable.side = 'debit'
+               AND source_receivable.amount = invoice.total
+               AND source_receivable.currency = invoice.currency
               JOIN chart_of_accounts receivable
-                ON receivable.tenant_id = ip.tenant_id
-               AND receivable.id = ip.receivable_account_id
-               AND receivable.currency = ip.currency
+                ON receivable.tenant_id = invoice.tenant_id
+               AND receivable.id = source_receivable.account_id
+               AND receivable.currency = invoice.currency
               JOIN journal_lines debit_line
                 ON debit_line.tenant_id = NEW.tenant_id
                AND debit_line.journal_entry_id = NEW.journal_entry_id
                AND debit_line.side = 'debit'
-               AND debit_line.account_id = ip.receivable_account_id
+               AND debit_line.account_id = source_receivable.account_id
               JOIN journal_lines credit_line
                 ON credit_line.tenant_id = NEW.tenant_id
                AND credit_line.journal_entry_id = NEW.journal_entry_id
                AND credit_line.side = 'credit'
-               AND credit_line.account_id = pp.customer_credit_account_id
-             WHERE pp.tenant_id = NEW.tenant_id
-               AND pp.currency = NEW.currency
-               AND pp.channel = payment_channel
+               AND credit_line.account_id = source_credit.account_id
+             WHERE allocation.tenant_id = NEW.tenant_id
+               AND allocation.id = NEW.allocation_id
+               AND payment.currency = NEW.currency
+               AND invoice.currency = NEW.currency
                AND credit.account_type = 'liability' AND credit.is_active
                AND receivable.account_type = 'asset' AND receivable.is_active
                AND debit_line.amount = NEW.amount
