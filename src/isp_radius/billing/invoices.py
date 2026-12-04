@@ -88,7 +88,7 @@ class InvoiceLineInput:
         if discount > gross:
             raise ValueError("discount cannot exceed the line gross amount")
         taxable = gross - discount
-        tax = _money(taxable * self.tax_rate)
+        tax = _money(taxable * _rate(self.tax_rate))
         return gross, discount, tax, _money(taxable + tax)
 
 
