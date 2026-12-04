@@ -1,6 +1,6 @@
 # Billing and Financial Workflow Design v1
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-05
 
 ## 1. Purpose and scope
 
@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current numbered migrations end at `0027_api_rate_limits.sql`; no invoice, payment, allocation, refund or receipt migration is present in that migration sequence.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migration 0028 ledger integrity hardening and migration 0029 Invoice Engine v1. Migration 0029 adds invoice drafts, lines, issue snapshots, numbering and posting profiles. Payment, allocation, refund and receipt migrations are not yet present.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -143,8 +143,8 @@ All mutation requests require authenticated operator session, tenant derived fro
 
 ## 9. Implementation sequence
 
-1. Audit and harden the existing chart-of-accounts/journal foundation, including role permissions and database trigger edge cases.
-2. Implement invoice and invoice-line domain, immutable issue snapshot and invoice API.
+1. [x] Audit and harden the existing chart-of-accounts/journal foundation, including account currency, immutable posting and exact reversal invariants (migration 0028, merged PR #22).
+2. [in progress] Implement invoice and invoice-line domain, immutable issue snapshot, invoice API and atomic journal posting (migration 0029, PR #23 pending CI/merge).
 3. Implement payment capture/manual entry and idempotent provider callback intake.
 4. Implement allocation and customer-credit ledger with concurrency tests.
 5. Implement refund, credit/debit notes and controlled reversal.
