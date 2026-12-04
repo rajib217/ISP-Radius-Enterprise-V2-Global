@@ -456,6 +456,23 @@ def process_verified_gateway_event(
         )
         return {"outcome": "rejected", "payment_intent_id": intent_id, "payment": None, "duplicate": False}
 
+    rejection = None
+    if amount != intent[2]:
+        rejection = "provider amount does not match the payment intent"
+    elif currency != intent[3]:
+        rejection = "provider currency does not match the payment intent"
+    elif occurred_at < intent[6] or occurred_at > intent[5]:
+        rejection = "provider event timestamp is outside the payment intent validity window"
+    if rejection is not None:
+        _insert_gateway_event(
+            connection, tenant_id=tenant_id, provider=provider, event=event,
+            outcome="rejected", intent_id=intent_id,
+        )
+        return {
+            "outcome": "rejected", "payment_intent_id": intent_id,
+            "payment": None, "duplicate": False, "reason": rejection,
+        }
+
     if event.status == "pending":
         _insert_gateway_event(
             connection, tenant_id=tenant_id, provider=provider, event=event,
@@ -474,23 +491,6 @@ def process_verified_gateway_event(
         return {
             "outcome": event.status, "payment_intent_id": intent_id,
             "payment": None, "duplicate": False,
-        }
-
-    rejection = None
-    if amount != intent[2]:
-        rejection = "provider amount does not match the payment intent"
-    elif currency != intent[3]:
-        rejection = "provider currency does not match the payment intent"
-    elif occurred_at < intent[6] or occurred_at > intent[5]:
-        rejection = "provider event timestamp is outside the payment intent validity window"
-    if rejection is not None:
-        _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
-            outcome="rejected", intent_id=intent_id,
-        )
-        return {
-            "outcome": "rejected", "payment_intent_id": intent_id,
-            "payment": None, "duplicate": False, "reason": rejection,
         }
 
     reused_transaction = connection.execute(
