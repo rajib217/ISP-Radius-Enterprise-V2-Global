@@ -109,9 +109,9 @@ Existing journal constraints should be reviewed and hardened before financial po
 
 Proposed versioned operator endpoints (exact route names to be finalized with the service/API implementation):
 
-- `POST /api/v1/invoices/drafts`
-- `POST /api/v1/invoices/{invoice_id}/issue`
-- `GET /api/v1/invoices` and `GET /api/v1/invoices/{invoice_id}`
+- `POST /operator/invoices/drafts`
+- `POST /operator/invoices/{invoice_id}/issue`
+- `GET /operator/invoices` and `GET /operator/invoices/{invoice_id}`
 - `POST /api/v1/payments/manual`
 - `POST /api/v1/payments/{payment_id}/allocations`
 - `POST /api/v1/payments/{payment_id}/allocations/{allocation_id}/reverse`
@@ -157,3 +157,11 @@ All mutation requests require authenticated operator session, tenant derived fro
 Financial workflows are not production-ready until the database invariants, tenant-isolation tests, concurrency tests, duplicate-delivery tests, journal reconciliation, audit review, backup/restore and operator authorization tests pass on PostgreSQL 16+.
 
 This design does not assert compliance with any jurisdiction-specific tax, accounting or payment regulation. Tax rules, invoice fields, retention periods and financial reporting requirements must be confirmed for each deployment jurisdiction before enabling those features.
+
+
+## Invoice Engine v1 implementation status (2026-12-05)
+The initial runtime milestone is being implemented on `feature/invoice-engine-v1` and is not yet merged. It includes draft creation, issue, detail and bounded list endpoints under `/operator/invoices`; all routes reuse the existing tenant-bound operator session, billing RBAC and CSRF/origin protections.
+
+Invoice drafts use an `Idempotency-Key` header and a stored request digest bound to the authenticated operator. Reusing the key for a different request is rejected. Service-plan/customer snapshots are refreshed from tenant-owned records at issue time. Invoice numbering is allocated atomically per tenant and year.
+
+Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. The configured receivable account must be an active asset account and the service revenue account an active revenue account. Invoice issue creates and posts the balanced journal in the same PostgreSQL transaction before freezing the invoice. Non-zero tax rates are rejected by the operator API until jurisdiction-specific tenant tax policy is implemented. Payments, allocations, refunds, credit notes, receipts and voiding are not part of this milestone.
