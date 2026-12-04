@@ -266,17 +266,24 @@ def list_customer_credit(
         raise LookupError("subscriber not found in the active tenant")
     rows = connection.execute(
         """
-        SELECT p.currency,
-               COALESCE(SUM(p.amount), 0) AS received,
-               COALESCE(SUM(a.amount), 0) AS allocated
-          FROM payments p
-          LEFT JOIN payment_allocations a
-            ON a.tenant_id = p.tenant_id AND a.payment_id = p.id
-         WHERE p.tenant_id = %s AND p.subscriber_id = %s
-         GROUP BY p.currency
-         ORDER BY p.currency
+        WITH received AS (
+            SELECT currency, SUM(amount) AS amount
+              FROM payments
+             WHERE tenant_id = %s AND subscriber_id = %s
+             GROUP BY currency
+        ), allocated AS (
+            SELECT currency, SUM(amount) AS amount
+              FROM payment_allocations
+             WHERE tenant_id = %s AND subscriber_id = %s
+             GROUP BY currency
+        )
+        SELECT received.currency, received.amount,
+               COALESCE(allocated.amount, 0)
+          FROM received
+          LEFT JOIN allocated USING (currency)
+         ORDER BY received.currency
         """,
-        (tenant_id, subscriber_id),
+        (tenant_id, subscriber_id, tenant_id, subscriber_id),
     ).fetchall()
     return {
         "subscriber_id": subscriber_id,
