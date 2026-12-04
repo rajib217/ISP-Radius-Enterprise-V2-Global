@@ -372,6 +372,8 @@ def process_verified_gateway_event(
         raise ValueError("provider key must be a lowercase provider slug")
     amount, currency = _money(event.amount), _currency(event.currency)
     occurred_at = _aware(event.occurred_at, "provider event timestamp")
+    if occurred_at > datetime.now(UTC) + timedelta(minutes=5):
+        raise ValueError("provider event timestamp is too far in the future")
     connection.execute(
         "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
         (f"gateway-event:{tenant_id}:{provider}:{event.event_id}",),
