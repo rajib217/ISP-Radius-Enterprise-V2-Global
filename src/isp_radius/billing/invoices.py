@@ -140,6 +140,8 @@ def create_invoice_draft(
         raise ValueError("idempotency_key must contain 8 to 128 characters")
     if not lines or len(lines) > 100:
         raise ValueError("an invoice must contain between 1 and 100 lines")
+    if service_period_end is not None and service_period_start is None:
+        raise ValueError("service_period_start is required when an end date is supplied")
     if service_period_start and service_period_end and service_period_end < service_period_start:
         raise ValueError("service_period_end cannot precede service_period_start")
 
@@ -359,6 +361,8 @@ def issue_invoice(
     if total <= 0:
         raise ValueError("zero-value invoices cannot be issued")
     year = issue_date.year
+    if year < 2000:
+        raise ValueError("invoice issue year must be 2000 or later")
     next_value = connection.execute(
         """
         INSERT INTO invoice_number_counters (tenant_id, numbering_year, next_value)
