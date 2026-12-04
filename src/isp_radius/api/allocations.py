@@ -191,7 +191,7 @@ def create_allocation_router(
                     payment_id=payment_id, limit=limit, offset=offset,
                 )
             )
-        except ValueError:
+        except (ValueError, LookupError):
             raise HTTPException(status_code=404, detail="Payment not found") from None
 
     @router.get("/operator/payments/{payment_id}/credit-balance")
