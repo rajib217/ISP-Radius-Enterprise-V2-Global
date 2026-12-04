@@ -9,7 +9,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 
 import psycopg
@@ -126,6 +126,10 @@ def create_invoice_draft(
     if service_period_start and service_period_end and service_period_end < service_period_start:
         raise ValueError("service_period_end cannot precede service_period_start")
 
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (f"invoice-idempotency:{tenant_id}:{idempotency_key}",),
+    )
     digest = _request_digest(
         subscriber_id=subscriber_id, due_date=due_date,
         service_period_start=service_period_start,
