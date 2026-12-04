@@ -149,3 +149,46 @@ exact response fixture, minimum NETCONF login-class privileges, MX model,
 Junos release, PPP/PPPoE and DHCP behavior, and live lab interoperability must
 be validated before a compatibility claim or production use. See
 `docs/JUNIPER_MX_READONLY_ADAPTER_DESIGN.md`.
+
+
+## OLT device inventory contract v1
+
+OLT inventory is a separate device-domain contract. An ONU/ONT is not a
+subscriber RADIUS session, and OLT inventory must not be implemented by
+pretending it is a `SessionInventoryAdapter`.
+
+The executable types and protocols are in
+`src/isp_radius/adapters/contracts.py`:
+
+- `DeviceInventoryAdapter` defines separate read methods for ONU inventory,
+  PON-port inventory, optical metrics and alarms.
+- Capabilities are independently declared as `onu.inventory.read`,
+  `pon.port.read`, `optical.metrics.read` and `alarm.list`.
+- `require_device_inventory` fails closed when no OLT inventory capability is
+  declared or a declared capability has no matching method.
+- `DeviceInventoryQuery` uses opaque application device/PON-port IDs and
+  bounds page size to 1..500. Cursors are opaque and bounded.
+- ONU records use opaque ONU/device/PON identifiers. A vendor serial number
+  is optional metadata only, never a global tenant key or authorization input.
+- ONU and PON-port operational states are distinct enums. Unknown states must
+  remain unknown rather than being guessed.
+- Optical values use finite `Decimal` values with an explicit source unit and
+  timezone-aware observation timestamp. Drivers must not invent values or
+  silently convert units.
+- Alarm records preserve the vendor source code and normalized severity. A
+  vendor-specific severity mapping must be documented and tested per model and
+  firmware profile. Observation and clear timestamps must be timezone-aware.
+- Every returned page is limited to 500 items and carries an observation time.
+  Drivers must enforce tighter transport response/record ceilings as needed.
+
+This contract deliberately contains no SNMP OIDs, YANG paths, CLI commands,
+NETCONF RPC names, provisioning methods or device mutation operations. Those
+belong in an exact model/board/firmware profile only after official package
+review and lab fixture validation. Subscriber association, if required, is
+resolved separately through a tenant-scoped server-owned binding. The raw
+serial number or MAC address cannot select a tenant or authorize access.
+
+Unit tests cover capability gating, method completeness, query/page bounds,
+timezone-aware timestamps, distinct operational states, finite optical values,
+explicit units and alarm timestamp ordering. These tests validate the domain
+contract only; they do not claim Huawei hardware compatibility.
