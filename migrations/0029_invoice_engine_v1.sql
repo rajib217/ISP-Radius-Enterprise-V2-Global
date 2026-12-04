@@ -35,8 +35,10 @@ CREATE TABLE invoices (
     UNIQUE (tenant_id, idempotency_key),
     FOREIGN KEY (tenant_id, subscriber_id)
         REFERENCES subscribers (tenant_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY (created_by)
+        REFERENCES operator_users (id) ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, created_by)
-        REFERENCES operator_users (tenant_id, id) ON DELETE RESTRICT,
+        REFERENCES operator_tenant_memberships (tenant_id, user_id) ON DELETE RESTRICT,
     CHECK (due_date >= COALESCE(issue_date, due_date)),
     CHECK (
         (status = 'draft' AND invoice_number IS NULL AND issue_date IS NULL AND issued_at IS NULL)
