@@ -52,7 +52,7 @@ The tenant-scoped outbox, fenced worker leases, retry policy and RFC 5176 UDP tr
 
 ## Important scope
 
-This is a foundational schema, not a complete billing or statutory accounting implementation. It does not yet include invoices, payment allocation, taxes, fiscal-period close, a production RADIUS listener, or a migration runner. Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`; it is not a claim that those workflows are implemented. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
+This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds the first invoice draft/issue runtime schema, but payment allocation, taxes, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
 
 ## Operator MFA persistence foundation (migration 0015)
 
