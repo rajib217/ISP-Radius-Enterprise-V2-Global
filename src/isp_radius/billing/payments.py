@@ -233,6 +233,17 @@ def record_manual_payment(
             raise ValueError("idempotency_key was already used for a different payment")
         return get_payment(connection, tenant_id=tenant_id, payment_id=str(existing[0]))
 
+    reference_exists = connection.execute(
+        """
+        SELECT 1 FROM payments
+         WHERE tenant_id = %s AND channel = %s AND reference = %s
+           AND source_kind = 'manual'
+        """,
+        (tenant_id, channel, reference.strip()),
+    ).fetchone()
+    if reference_exists is not None:
+        raise ValueError("manual payment reference has already been recorded")
+
     if connection.execute(
         "SELECT 1 FROM subscribers WHERE tenant_id = %s AND id = %s",
         (tenant_id, subscriber_id),
@@ -282,10 +293,10 @@ def create_payment_intent(
     now = datetime.now(UTC)
     if not isinstance(provider, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", provider):
         raise ValueError("provider key must be a lowercase provider slug")
-    if (
-        not isinstance(provider_order_reference, str)
-        or not 1 <= len(provider_order_reference) <= 128
-    ):
+    if not isinstance(provider_order_reference, str):
+        raise ValueError("provider order reference is required")
+    provider_order_reference = provider_order_reference.strip()
+    if not 1 <= len(provider_order_reference) <= 128:
         raise ValueError("provider order reference is required")
     if not now < expires_at <= now + timedelta(days=7):
         raise ValueError("payment intent expiry must be within the next seven days")
@@ -314,6 +325,15 @@ def create_payment_intent(
         return get_payment_intent(
             connection, tenant_id=tenant_id, intent_id=str(existing[0])
         )
+    order_exists = connection.execute(
+        """
+        SELECT 1 FROM payment_intents
+         WHERE tenant_id = %s AND provider = %s AND provider_order_reference = %s
+        """,
+        (tenant_id, provider, provider_order_reference),
+    ).fetchone()
+    if order_exists is not None:
+        raise ValueError("provider order reference has already been registered")
     if connection.execute(
         "SELECT 1 FROM subscribers WHERE tenant_id = %s AND id = %s",
         (tenant_id, subscriber_id),
