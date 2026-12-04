@@ -63,7 +63,7 @@ def test_verified_gateway_event_rejects_invalid_status_and_amount():
             order_reference="order-1",
             external_transaction_id="txn-1",
             status="success",
-            amount=Decimal("10"),
+            amount=Decimal(10),
             currency="BDT",
             occurred_at=datetime.now(UTC),
             payload_digest="a" * 64,
