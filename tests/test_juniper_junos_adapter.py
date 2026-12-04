@@ -190,7 +190,7 @@ def test_timeout_is_retryable_and_sanitized():
 
 def test_response_size_limit_is_enforced():
     adapter = make_adapter(
-        transport=FakeJunosTransport(payload=_XML),
+        transport=FakeJunosTransport(payload=_XML + (b" " * 2048)),
         max_response_bytes=1024,
     )
     with pytest.raises(AdapterError) as exc:
