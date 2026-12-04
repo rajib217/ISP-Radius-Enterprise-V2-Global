@@ -1818,7 +1818,6 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
         str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
     )
     payment_id = None
-    invoice_ids = []
     try:
         with connection.transaction():
             connection.execute(
@@ -1933,7 +1932,6 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
                     invoice_id=str(draft["id"]),
                     issue_date=date(2026, 12, 5),
                 )
-                invoice_ids.append(str(issued["id"]))
                 return str(issued["id"])
 
             first_invoice_id = make_invoice("allocation-invoice-001")
@@ -1982,6 +1980,7 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
                 amount=Decimal("30.0000"),
                 reason="Allocate second partial payment",
             )
+            assert second_allocation["amount"] == Decimal("30.0000")
             with pytest.raises(ValueError, match="invoice outstanding"):
                 create_payment_allocation(
                     connection,
