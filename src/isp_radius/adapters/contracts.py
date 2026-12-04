@@ -1,13 +1,14 @@
 """Stable contracts shared by vendor-specific network adapters.
 
 Concrete drivers must be capability-gated and tested against exact device/firmware
-versions. This module deliberately defines read-only inventory contracts first;
-mutating device operations require a separate reviewed contract.
+versions. Read-only inventory contracts are defined first; device mutations require
+a separate reviewed contract.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from enum import StrEnum
 from ipaddress import IPv4Address, IPv6Address
 from typing import Protocol
@@ -24,6 +25,10 @@ class Capability(StrEnum):
     SESSION_LIST = "session.list"
     SESSION_DISCONNECT = "session.disconnect"
     ONU_DISCOVER = "onu.discover"
+    ONU_INVENTORY_READ = "onu.inventory.read"
+    PON_PORT_READ = "pon.port.read"
+    OPTICAL_METRICS_READ = "optical.metrics.read"
+    ALARM_LIST = "alarm.list"
     ONU_OPTICAL_READ = "onu.optical.read"
     ONU_PROVISION = "onu.provision"
 
@@ -161,6 +166,189 @@ class SessionPage:
             raise ValueError("next_cursor must contain 1..512 characters")
 
 
+@dataclass(frozen=True, slots=True)
+class DeviceInventoryQuery:
+    """Bounded OLT inventory query using opaque, server-owned device identifiers."""
+
+    page_size: int = 100
+    cursor: str | None = None
+    device_id: str | None = None
+    pon_port_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.page_size <= 500:
+            raise ValueError("page_size must be between 1 and 500")
+        for field_name, value in (
+            ("cursor", self.cursor),
+            ("device_id", self.device_id),
+            ("pon_port_id", self.pon_port_id),
+        ):
+            if value is not None and (not value.strip() or len(value) > 512):
+                raise ValueError(f"{field_name} must contain 1..512 characters")
+
+
+class OnuOperationalState(StrEnum):
+    ONLINE = "online"
+    OFFLINE = "offline"
+    LOS = "loss_of_signal"
+    UNKNOWN = "unknown"
+
+
+class PortOperationalState(StrEnum):
+    UP = "up"
+    DOWN = "down"
+    UNKNOWN = "unknown"
+
+
+class AlarmSeverity(StrEnum):
+    CRITICAL = "critical"
+    MAJOR = "major"
+    MINOR = "minor"
+    WARNING = "warning"
+    INDETERMINATE = "indeterminate"
+
+
+@dataclass(frozen=True, slots=True)
+class OnuInventoryItem:
+    onu_id: str
+    device_id: str
+    pon_port_id: str
+    vendor_serial: str | None
+    operational_state: OnuOperationalState
+    observed_at: datetime
+
+    def __post_init__(self) -> None:
+        for field_name, value in (
+            ("onu_id", self.onu_id),
+            ("device_id", self.device_id),
+            ("pon_port_id", self.pon_port_id),
+        ):
+            if not value.strip() or len(value) > 256:
+                raise ValueError(f"{field_name} must contain 1..256 characters")
+        if self.vendor_serial is not None and (
+            not self.vendor_serial.strip() or len(self.vendor_serial) > 128
+        ):
+            raise ValueError("vendor_serial must contain 1..128 characters when supplied")
+        _require_aware(self.observed_at, "observed_at")
+
+
+@dataclass(frozen=True, slots=True)
+class PonPortInventoryItem:
+    pon_port_id: str
+    device_id: str
+    operational_state: PortOperationalState
+    observed_at: datetime
+
+    def __post_init__(self) -> None:
+        for field_name, value in (
+            ("pon_port_id", self.pon_port_id),
+            ("device_id", self.device_id),
+        ):
+            if not value.strip() or len(value) > 256:
+                raise ValueError(f"{field_name} must contain 1..256 characters")
+        _require_aware(self.observed_at, "observed_at")
+
+
+@dataclass(frozen=True, slots=True)
+class OpticalMetric:
+    onu_id: str
+    metric_name: str
+    value: Decimal
+    unit: str
+    observed_at: datetime
+
+    def __post_init__(self) -> None:
+        for field_name, value in (
+            ("onu_id", self.onu_id),
+            ("metric_name", self.metric_name),
+            ("unit", self.unit),
+        ):
+            if not value.strip() or len(value) > 64:
+                raise ValueError(f"{field_name} must contain 1..64 characters")
+        if not self.value.is_finite():
+            raise ValueError("optical metric value must be finite")
+        _require_aware(self.observed_at, "observed_at")
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceAlarm:
+    alarm_id: str
+    device_id: str
+    severity: AlarmSeverity
+    source_code: str
+    observed_at: datetime
+    cleared_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        for field_name, value in (
+            ("alarm_id", self.alarm_id),
+            ("device_id", self.device_id),
+            ("source_code", self.source_code),
+        ):
+            if not value.strip() or len(value) > 256:
+                raise ValueError(f"{field_name} must contain 1..256 characters")
+        _require_aware(self.observed_at, "observed_at")
+        if self.cleared_at is not None:
+            _require_aware(self.cleared_at, "cleared_at")
+            if self.cleared_at < self.observed_at:
+                raise ValueError("cleared_at cannot be earlier than observed_at")
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceInventoryPage:
+    items: tuple[OnuInventoryItem, ...]
+    observed_at: datetime
+    next_cursor: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_page(self.items, self.observed_at, self.next_cursor)
+
+
+@dataclass(frozen=True, slots=True)
+class PonPortInventoryPage:
+    items: tuple[PonPortInventoryItem, ...]
+    observed_at: datetime
+    next_cursor: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_page(self.items, self.observed_at, self.next_cursor)
+
+
+@dataclass(frozen=True, slots=True)
+class OpticalMetricPage:
+    items: tuple[OpticalMetric, ...]
+    observed_at: datetime
+    next_cursor: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_page(self.items, self.observed_at, self.next_cursor)
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceAlarmPage:
+    items: tuple[DeviceAlarm, ...]
+    observed_at: datetime
+    next_cursor: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_page(self.items, self.observed_at, self.next_cursor)
+
+
+def _require_aware(value: datetime, field_name: str) -> None:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{field_name} must be timezone-aware")
+
+
+def _validate_page(items: tuple[object, ...], observed_at: datetime, next_cursor: str | None) -> None:
+    _require_aware(observed_at, "observed_at")
+    if len(items) > 500:
+        raise ValueError("inventory page cannot contain more than 500 items")
+    if next_cursor is not None and (
+        not next_cursor.strip() or len(next_cursor) > 512
+    ):
+        raise ValueError("next_cursor must contain 1..512 characters")
+
+
 class NetworkAdapter(Protocol):
     @property
     def metadata(self) -> AdapterMetadata: ...
@@ -181,6 +369,34 @@ class SessionInventoryAdapter(NetworkAdapter, Protocol):
     ) -> SessionPage: ...
 
 
+class DeviceInventoryAdapter(NetworkAdapter, Protocol):
+    """Optional read-only OLT inventory capability; not a RADIUS session source."""
+
+    async def list_onus(
+        self,
+        query: DeviceInventoryQuery,
+        context: AdapterRequestContext,
+    ) -> DeviceInventoryPage: ...
+
+    async def list_pon_ports(
+        self,
+        query: DeviceInventoryQuery,
+        context: AdapterRequestContext,
+    ) -> PonPortInventoryPage: ...
+
+    async def list_optical_metrics(
+        self,
+        query: DeviceInventoryQuery,
+        context: AdapterRequestContext,
+    ) -> OpticalMetricPage: ...
+
+    async def list_alarms(
+        self,
+        query: DeviceInventoryQuery,
+        context: AdapterRequestContext,
+    ) -> DeviceAlarmPage: ...
+
+
 def require_capability(adapter: NetworkAdapter, capability: Capability) -> None:
     """Fail closed when an adapter has not explicitly declared a capability."""
     if capability not in adapter.capabilities:
@@ -196,6 +412,30 @@ def require_session_inventory(adapter: NetworkAdapter) -> SessionInventoryAdapte
         raise TypeError(
             f"Adapter {adapter.metadata.adapter_id!r} declares session.list "
             "but does not implement list_sessions"
+        )
+    return adapter  # type: ignore[return-value]
+
+
+def require_device_inventory(adapter: NetworkAdapter) -> DeviceInventoryAdapter:
+    """Return an OLT inventory adapter only when all declared read methods exist."""
+    required = {
+        Capability.ONU_INVENTORY_READ: "list_onus",
+        Capability.PON_PORT_READ: "list_pon_ports",
+        Capability.OPTICAL_METRICS_READ: "list_optical_metrics",
+        Capability.ALARM_LIST: "list_alarms",
+    }
+    declared = adapter.capabilities.intersection(required)
+    if not declared:
+        raise NotImplementedError("Adapter does not declare an OLT inventory capability")
+    missing = [
+        method_name
+        for capability, method_name in required.items()
+        if capability in declared and not hasattr(adapter, method_name)
+    ]
+    if missing:
+        raise TypeError(
+            f"Adapter {adapter.metadata.adapter_id!r} declares inventory capability "
+            f"without implementing: {', '.join(sorted(missing))}"
         )
     return adapter  # type: ignore[return-value]
 
