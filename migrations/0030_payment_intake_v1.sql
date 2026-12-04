@@ -70,6 +70,7 @@ CREATE TABLE payments (
     provider VARCHAR(64),
     external_transaction_id VARCHAR(160),
     reference VARCHAR(160) NOT NULL,
+    reason VARCHAR(500) NOT NULL,
     payer_name VARCHAR(160),
     received_at TIMESTAMPTZ NOT NULL,
     confirmed_at TIMESTAMPTZ NOT NULL,
