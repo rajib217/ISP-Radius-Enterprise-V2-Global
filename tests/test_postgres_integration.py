@@ -1204,13 +1204,12 @@ def test_posted_journal_must_balance_and_reversal_must_exactly_invert():
         _ledger_insert_line(
             connection, tenant_id, unbalanced_id, debit_account, 1, "debit", 100
         )
-        with pytest.raises(psycopg.errors.RaiseException):
-            with connection.transaction():
-                connection.execute(
-                    "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
-                    (tenant_id, unbalanced_id),
-                )
-                connection.execute("SET CONSTRAINTS journal_posting_balance_check IMMEDIATE")
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, unbalanced_id),
+            )
+            connection.execute("SET CONSTRAINTS journal_posting_balance_check IMMEDIATE")
 
         original_id = _ledger_insert_journal(connection, tenant_id, f"original-{uuid4()}")
         _ledger_insert_line(
