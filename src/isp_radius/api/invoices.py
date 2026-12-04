@@ -85,12 +85,15 @@ def create_invoice_router(
     origin_guard,
 ) -> APIRouter:
     router = APIRouter()
+    database_injection = Depends(database_dependency)
+    billing_write_injection = Depends(require_permission("billing:write"))
+    invoice_read_injection = Depends(require_permission("invoices:read"))
 
     @router.post("/operator/invoices/drafts")
     async def create_draft(
         request: Request,
-        connection: psycopg.Connection = Depends(database_dependency),
-        principal: OperatorPrincipal = Depends(require_permission("billing:write")),
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
         csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ):
@@ -166,8 +169,8 @@ def create_invoice_router(
     async def issue_draft(
         invoice_id: str,
         request: Request,
-        connection: psycopg.Connection = Depends(database_dependency),
-        principal: OperatorPrincipal = Depends(require_permission("billing:write")),
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
         csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ):
         origin_guard(request)
@@ -204,8 +207,8 @@ def create_invoice_router(
 
     @router.get("/operator/invoices")
     def read_invoices(
-        connection: psycopg.Connection = Depends(database_dependency),
-        principal: OperatorPrincipal = Depends(require_permission("invoices:read")),
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = invoice_read_injection,
         status_filter: str | None = Query(default=None, alias="status"),
         subscriber_id: str | None = Query(default=None, max_length=36),
         limit: int = Query(default=50, ge=1, le=100),
@@ -227,8 +230,8 @@ def create_invoice_router(
     @router.get("/operator/invoices/{invoice_id}")
     def read_invoice(
         invoice_id: str,
-        connection: psycopg.Connection = Depends(database_dependency),
-        principal: OperatorPrincipal = Depends(require_permission("invoices:read")),
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = invoice_read_injection,
     ):
         try:
             return _response(
