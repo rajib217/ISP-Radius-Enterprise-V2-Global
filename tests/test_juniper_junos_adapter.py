@@ -205,7 +205,6 @@ def test_missing_known_hosts_is_rejected():
         make_adapter(known_hosts="")
 
 
-
 def test_xml_document_declarations_are_rejected():
     payload = b'<!DOCTYPE x [<!ENTITY y "expanded">]><rpc-reply>&y;</rpc-reply>'
     adapter = make_adapter(transport=FakeJunosTransport(payload=payload))
