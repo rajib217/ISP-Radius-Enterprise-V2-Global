@@ -127,3 +127,10 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Event ID/payload digest, provider order reference, amount, currency, event timestamp, intent state and external transaction identity are checked before confirmation. Duplicate callbacks do not post twice.
 - Raw webhook bodies, signatures, card data and provider secrets are not stored. Pending, failed, cancelled, expired, mismatched and unknown-order events do not create confirmed payment journals.
 - The migration does not include payment allocation, customer-credit application, refund, receipt, hosted checkout or any concrete provider integration. No live gateway compatibility is implied.
+
+
+## Financial migrations
+- `0028_financial_ledger_hardening.sql`: account-currency integrity, posted journal immutability and exact linked reversals.
+- `0029_invoice_engine_v1.sql`: tenant-scoped invoice drafts/lines, immutable issue snapshots and invoice posting profiles.
+- `0030_payment_intake_v1.sql`: immutable manual/gateway payments, payment intents, event receipts and payment posting profiles.
+- `0031_payment_allocation_credit_v1.sql`: immutable payment-to-invoice allocations, currency-safe foreign keys and database over-allocation guards.
