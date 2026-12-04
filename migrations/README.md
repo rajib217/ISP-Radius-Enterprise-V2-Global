@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0028 in filename order.
+- Apply every numbered migration from 0001 through 0029 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -106,3 +106,13 @@ Creates a PostgreSQL-backed fixed-window counter table. Each bucket key is a SHA
 ## 0028: Financial journal hardening
 
 Adds account-currency foreign-key enforcement for journal lines; serializes journal-line changes against parent journal state; prevents line movement across journal headers; makes posted/reversed journal headers immutable; prohibits journal deletion; and requires linked posted reversals to exactly invert original account/currency totals. These controls harden the journal foundation only. Invoice, payment, allocation, refund, receipt, tax and fiscal-period workflows remain separate future implementation work.
+
+
+## 0029: Invoice Engine v1
+
+- Adds tenant-scoped invoice drafts, ordered invoice lines, customer/plan/price snapshots, per-tenant/year invoice-number counters and bounded idempotency identities.
+- Draft requests are bound to a SHA-256 request digest and operator identity. Reusing an idempotency key for a different request is rejected; transaction-scoped advisory locking serializes concurrent retries.
+- Invoice issue refreshes customer and linked service-plan snapshots from current tenant records, allocates a unique number atomically, creates and posts a balanced journal in the same transaction, and freezes the invoice and its lines.
+- Each tenant/currency must configure an `invoice_posting_profiles` row referencing an active asset receivable account and active revenue account. Taxed invoices additionally require an active liability tax-payable account. The operator API currently rejects non-zero tax rates until tenant tax policy is configured.
+- Issued invoice totals are checked against line totals by PostgreSQL. Issued headers and lines cannot be updated or deleted. Drafts can be edited by service code; no invoice void, credit-note, payment or allocation workflow is included yet.
+- The migration does not configure a chart of accounts or posting profile. Provision these through an authorized accounting setup workflow before invoice issue is enabled.
