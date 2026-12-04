@@ -163,7 +163,7 @@ def create_invoice_router(
         request: Request,
         connection: psycopg.Connection = Depends(database_dependency),
         principal: OperatorPrincipal = Depends(require_permission("billing:write")),
-        csrf_token: str | None = Header(default=None, alias="X-Operator-CSRF"),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ):
         origin_guard(request)
         csrf_guard(request, principal, csrf_token)
