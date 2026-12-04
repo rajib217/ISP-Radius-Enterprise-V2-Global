@@ -8,7 +8,6 @@ from isp_radius.adapters.contracts import (
     AdapterError,
     AdapterErrorCode,
     AdapterFamily,
-    AdapterHealth,
     AdapterMetadata,
     AdapterRequestContext,
     AlarmSeverity,
@@ -290,15 +289,15 @@ def test_alarm_preserves_vendor_severity_and_validates_time_order():
 
 
 @pytest.mark.parametrize(
-    "page_type,item_type",
+    "page_type",
     [
-        (DeviceInventoryPage, OnuInventoryItem),
-        (PonPortInventoryPage, PonPortInventoryItem),
-        (OpticalMetricPage, OpticalMetric),
-        (DeviceAlarmPage, DeviceAlarm),
+        DeviceInventoryPage,
+        PonPortInventoryPage,
+        OpticalMetricPage,
+        DeviceAlarmPage,
     ],
 )
-def test_olt_pages_enforce_maximum_item_count_and_timezone(page_type, item_type):
+def test_olt_pages_enforce_maximum_item_count_and_timezone(page_type):
     observed_at = datetime(2026, 12, 4, tzinfo=UTC)
     with pytest.raises(ValueError, match="more than 500"):
         page_type(items=tuple(object() for _ in range(501)), observed_at=observed_at)
