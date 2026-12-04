@@ -84,10 +84,9 @@ def test_plan_line_digest_ignores_client_supplied_unit_price():
 
 
 def test_invoice_quantity_must_remain_positive_after_rounding():
-    line = InvoiceLineInput(
-        description="Tiny quantity",
-        quantity=Decimal("0.00001"),
-        unit_price=Decimal(1),
-    )
     with pytest.raises(ValueError, match="remain positive"):
-        line.amounts()
+        InvoiceLineInput(
+            description="Tiny quantity",
+            quantity=Decimal("0.00001"),
+            unit_price=Decimal(1),
+        )
