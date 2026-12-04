@@ -108,15 +108,21 @@ def create_invoice_router(
                 plan_id = item.get("service_plan_id")
                 if plan_id is not None:
                     plan_id = str(UUID(plan_id))
+                tax_rate = _decimal(item.get("tax_rate", "0"), "tax_rate")
+                if tax_rate != 0:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Tax calculation is disabled until tenant tax policy is configured",
+                    )
                 lines.append(
                     InvoiceLineInput(
                         description=item.get("description"),
                         quantity=_decimal(item.get("quantity"), "quantity"),
-                        unit_price=_decimal(item.get("unit_price"), "unit_price"),
+                        unit_price=_decimal(item.get("unit_price", "0"), "unit_price"),
                         discount_amount=_decimal(
                             item.get("discount_amount", "0"), "discount_amount"
                         ),
-                        tax_rate=_decimal(item.get("tax_rate", "0"), "tax_rate"),
+                        tax_rate=tax_rate,
                         service_plan_id=plan_id,
                     )
                 )
@@ -146,7 +152,7 @@ def create_invoice_router(
                         request.headers.get("X-Request-ID", "")[:128] or None,
                     ),
                 )
-        except (ValueError, LookupError) as exc:
+        except (ValueError, TypeError, LookupError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         return _response(invoice)
 
