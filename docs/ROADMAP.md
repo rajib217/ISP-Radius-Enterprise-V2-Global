@@ -43,7 +43,8 @@
 
 ## Phase 4: Vendor adapters
 - [x] Define executable read-only adapter contract v1: typed errors, tenant/correlation context, bounded session inventory and explicit capability checks.
-- [ ] MikroTik RouterOS BNG/NAS adapter and compatibility test matrix.
+- [ ] Complete MikroTik RouterOS read-only PPP active-session inventory driver, mock tests, and live RouterOS compatibility evidence.
+- [ ] MikroTik RouterOS BNG/NAS read-only PPP session adapter and compatibility test matrix (implementation in progress; mock CI and live RouterOS lab validation pending).
 - [ ] Juniper MX BNG adapter based on documented supported RADIUS and management interfaces.
 - [ ] OLT adapter SDK, then separate vendor drivers based on verified APIs/MIBs/firmware.
 

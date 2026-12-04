@@ -68,3 +68,55 @@ CoA/Disconnect remains the controlled subscriber-session action path. A future
 device mutation contract must separately define impact classification,
 authorization, approval correlation, idempotency, audit, timeout and recovery
 semantics before any driver implements it.
+
+
+## MikroTik RouterOS PPP session inventory
+
+The first concrete driver is `MikroTikRouterOSAdapter` in
+`src/isp_radius/adapters/mikrotik_routeros.py`. It implements only
+`device.health.read` and `session.list`.
+
+### Verified RouterOS interface
+
+- Uses RouterOS REST `GET /rest/ppp/active` with an explicit
+  `.proplist` for `.id,name,service,address,uptime,session-id`.
+- Requires HTTPS and normal CA/hostname verification. A custom CA bundle may
+  be supplied for a private router certificate authority. Insecure TLS modes
+  and plain HTTP are not supported.
+- RouterOS REST replies encode values as strings. The driver validates and
+  converts the session ID, IP address and uptime before creating domain objects.
+- RouterOS PPP active inventory exposes elapsed uptime, not an authoritative
+  session-start timestamp. The contract's `started_at` is therefore an
+  observation-time minus uptime estimate, not billing-grade accounting evidence.
+- RouterOS REST GET does not document offset/limit pagination. The adapter
+  bounds the response to 4 MiB and 10,000 records by default, then provides
+  short-lived, single-use in-memory snapshot cursors for application pages.
+  Cursors expire after 60 seconds by default, are local to the adapter process,
+  and are not resumable after process restart. Oversized snapshots fail closed.
+- A tenant-scoped `subscriber_id_resolver` must map the RouterOS PPP username
+  to exactly one opaque application subscriber ID. Unknown or ambiguous users
+  fail closed; raw RouterOS usernames are never returned in session objects.
+
+### RouterOS account and service baseline
+
+Create a dedicated RouterOS group with only `read`, `api` and `rest-api`
+policies, then a dedicated user in that group. Restrict the user's allowed
+source address to the RADIUS platform's management address. Enable
+`www-ssl`, install a trusted certificate, limit `www-ssl available-from`
+to the management network, and set `rest-plain=no`. Do not use the built-in
+`read`, `write` or `full` groups as they may grant unrelated policies.
+Do not provide administrator credentials to this adapter.
+
+### Explicit non-goals and validation status
+
+The driver issues HTTP GET only. It has no code path for POST, PUT, PATCH,
+DELETE, console execution, session removal, configuration writes or reboot.
+It does not implement CoA/Disconnect; the existing controlled RADIUS
+CoA/Disconnect workflow remains separate.
+
+Mock-transport tests cover TLS verification requirements, HTTP method/path,
+authentication handling, tenant binding, subscriber mapping, parsing,
+bounded snapshots, cursor expiry/replay behavior, malformed responses,
+timeouts and sanitized failures. A live RouterOS hardware/CHR interoperability
+run has not yet been performed. RouterOS versions and model-specific behavior
+must be recorded from a lab device before production compatibility is claimed.
