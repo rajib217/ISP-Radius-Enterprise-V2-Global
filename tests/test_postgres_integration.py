@@ -1453,12 +1453,12 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
     from decimal import Decimal
 
     from isp_radius.aaa.authentication import hash_subscriber_password
-    from isp_radius.billing.gateways import VerifiedGatewayEvent
     from isp_radius.billing.allocations import (
         allocate_payment,
         get_invoice_balance,
         list_customer_credit,
     )
+    from isp_radius.billing.gateways import VerifiedGatewayEvent
     from isp_radius.billing.invoices import (
         InvoiceLineInput,
         create_invoice_draft,
