@@ -1566,6 +1566,21 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 received_at=received_at,
             )
             assert str(replay["id"]) == str(manual["id"])
+            with pytest.raises(ValueError, match="reference has already"):
+                record_manual_payment(
+                    connection,
+                    tenant_id=tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=operator_id,
+                    idempotency_key="manual-payment-integration-002",
+                    amount=Decimal("125.5000"),
+                    currency="BDT",
+                    channel="bank_transfer",
+                    reference="BANK-REF-1001",
+                    reason="Duplicate bank reference",
+                    payer_name="Payment Customer",
+                    received_at=received_at,
+                )
             with pytest.raises(ValueError, match="different payment"):
                 record_manual_payment(
                     connection,
@@ -1605,6 +1620,19 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 expires_at=expiry,
             )
             assert intent["status"] == "pending"
+            with pytest.raises(ValueError, match="order reference has already"):
+                create_payment_intent(
+                    connection,
+                    tenant_id=tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=operator_id,
+                    idempotency_key="payment-intent-integration-duplicate",
+                    provider="testgateway",
+                    provider_order_reference="ORDER-1001",
+                    amount=Decimal("300.0000"),
+                    currency="BDT",
+                    expires_at=expiry,
+                )
             event_time = datetime.now(UTC)
             event = VerifiedGatewayEvent(
                 event_id="event-1001",
@@ -1626,6 +1654,22 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             )
             assert duplicate["duplicate"] is True
             assert str(duplicate["payment"]["id"]) == str(result["payment"]["id"])
+            with pytest.raises(ValueError, match="different payload"):
+                process_verified_gateway_event(
+                    connection,
+                    tenant_id=tenant_id,
+                    provider="testgateway",
+                    event=VerifiedGatewayEvent(
+                        event_id="event-1001",
+                        order_reference="ORDER-1001",
+                        external_transaction_id="GW-TXN-1001",
+                        status="confirmed",
+                        amount=Decimal("300.0000"),
+                        currency="BDT",
+                        occurred_at=event_time,
+                        payload_digest="f" * 64,
+                    ),
+                )
 
             second_event = VerifiedGatewayEvent(
                 event_id="event-1001-retry",
