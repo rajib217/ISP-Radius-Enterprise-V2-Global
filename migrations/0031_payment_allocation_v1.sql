@@ -221,7 +221,6 @@ DECLARE
     allocation_amount NUMERIC(19,4);
     allocation_currency CHAR(3);
     payment_currency CHAR(3);
-    payment_channel VARCHAR(32);
     invoice_currency CHAR(3);
     reversed_amount NUMERIC(19,4);
     journal_status VARCHAR(16);
