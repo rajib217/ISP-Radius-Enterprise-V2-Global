@@ -27,6 +27,7 @@ from isp_radius.aaa.authentication_dispatcher import (
 )
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
+from isp_radius.api.invoices import create_invoice_router
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
     activate_operator_totp_factor,
@@ -2635,8 +2636,6 @@ def monitoring_session_summary(
 
 
 # Invoice routes reuse the established operator session, RBAC and CSRF guards.
-from isp_radius.api.invoices import create_invoice_router
-
 app.include_router(
     create_invoice_router(
         database_dependency=_database_connection,
