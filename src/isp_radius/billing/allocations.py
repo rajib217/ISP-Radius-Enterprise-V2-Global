@@ -477,6 +477,8 @@ def get_invoice_outstanding_balance(
     ).fetchone()
     if row is None:
         raise LookupError("invoice not found in the active tenant")
+    if row[2] != "issued":
+        raise ValueError("only issued invoices have an outstanding balance")
     allocated = _net_allocated(
         connection, tenant_id=tenant_id, column="invoice_id", record_id=invoice_id
     )
@@ -498,6 +500,11 @@ def list_payment_allocations(
     tenant_id, payment_id = str(UUID(tenant_id)), str(UUID(payment_id))
     if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
         raise ValueError("allocation pagination is outside the allowed bounds")
+    if connection.execute(
+        "SELECT 1 FROM payments WHERE tenant_id = %s AND id = %s",
+        (tenant_id, payment_id),
+    ).fetchone() is None:
+        raise LookupError("payment not found in the active tenant")
     total = connection.execute(
         "SELECT COUNT(*) FROM payment_allocations WHERE tenant_id = %s AND payment_id = %s",
         (tenant_id, payment_id),
