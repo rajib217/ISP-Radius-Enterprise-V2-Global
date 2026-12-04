@@ -68,7 +68,7 @@ Last updated: 2026-12-04
 - Exact package inventory is retained as the `ubuntu-24.04-amd64-radius-package-inventory` workflow artifact. The recorded versions are evidence from the CI runner, not immutable production pins.
 
 ## Next work
-1. Implement the Juniper MX read-only subscriber inventory adapter from `docs/JUNIPER_MX_READONLY_ADAPTER_DESIGN.md`, then validate NETCONF RPC and XML fixtures on a controlled Juniper lab device. Mock tests are not live-device evidence.
+1. Complete the Juniper MX read-only subscriber adapter's mock/CI validation, then validate NETCONF RPC, XML fixtures and least-privilege access on a controlled Juniper lab device. Mock tests are not live-device evidence.
 2. Run a controlled MikroTik RouterOS CHR/hardware interoperability test against the merged read-only PPP session adapter. Keep all device mutations disabled.
 3. Execute docs/UBUNTU_24_04_CLEAN_HOST_VALIDATION.md on a fresh Ubuntu Server 24.04 LTS amd64 staging host, then complete controlled staging PAP/NAS interoperability tests. CI package inventory is not a substitute.
 4. Complete the isolated Samba AD lab plan in docs/SAMBA_AD_ISOLATED_VERIFIER_LAB.md using two independent synthetic authorities and no trust relationship.
@@ -95,5 +95,6 @@ Last updated: 2026-12-04
 
 ## Juniper MX adapter design (2026-12-04)
 - Added `docs/JUNIPER_MX_READONLY_ADAPTER_DESIGN.md` based on Juniper's official `show subscribers` and NETCONF/Junos XML API documentation.
+- Implemented an initial read-only `JuniperJunosAdapter` with fixed `get-subscribers` NETCONF RPC, mandatory known-host verification, tenant-scoped identity mapping, bounded XML/snapshot pagination, and mock tests. The optional `juniper-netconf` extra provides `ncclient`.
 - Selected a fixed, read-only `get-subscribers` NETCONF RPC over SSH with host-key verification, tenant-scoped username mapping, bounded snapshots and no arbitrary RPC/CLI or configuration operations.
-- Implementation, XML fixture validation, and live Juniper lab interoperability remain pending. Do not claim Junos release/model compatibility until validated.
+- Mock/CI validation, exact XML fixture validation, minimum login-class privilege validation, and live Juniper lab interoperability remain pending. Do not claim Junos release/model compatibility until validated.
