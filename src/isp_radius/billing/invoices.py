@@ -8,8 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import uuid4
 
 import psycopg
@@ -21,7 +21,7 @@ _ZERO = Decimal("0.0000")
 def _money(value: Decimal) -> Decimal:
     if not isinstance(value, Decimal) or not value.is_finite():
         raise ValueError("money values must be finite Decimal instances")
-    if abs(value) >= Decimal("1000000000000000"):
+    if abs(value) >= Decimal(1000000000000000):
         raise ValueError("money value exceeds NUMERIC(19,4) capacity")
     try:
         return value.quantize(_MONEY, rounding=ROUND_HALF_UP)
@@ -32,7 +32,7 @@ def _money(value: Decimal) -> Decimal:
 def _quantity(value: Decimal) -> Decimal:
     if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
         raise ValueError("quantity must be a finite positive Decimal")
-    if value >= Decimal("1000000000000000"):
+    if value >= Decimal(1000000000000000):
         raise ValueError("quantity exceeds NUMERIC(19,4) capacity")
     try:
         normalized = value.quantize(_MONEY, rounding=ROUND_HALF_UP)
@@ -415,7 +415,7 @@ def issue_invoice(
 
     revenue_amount = _money(subtotal - discount_total)
     journal_id = str(uuid4())
-    issued_at = datetime.now(timezone.utc)
+    issued_at = datetime.now(UTC)
     connection.execute(
         """
         INSERT INTO journal_entries (
