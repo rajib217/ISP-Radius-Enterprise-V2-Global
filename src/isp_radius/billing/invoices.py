@@ -77,11 +77,12 @@ class InvoiceLineInput:
 
 
 def _request_digest(
-    *, subscriber_id: str, due_date: date, service_period_start: date | None,
+    *, subscriber_id: str, created_by: str, due_date: date, service_period_start: date | None,
     service_period_end: date | None, lines: tuple[InvoiceLineInput, ...],
 ) -> str:
     payload = {
         "subscriber_id": subscriber_id,
+        "created_by": created_by,
         "due_date": due_date.isoformat(),
         "service_period_start": service_period_start.isoformat() if service_period_start else None,
         "service_period_end": service_period_end.isoformat() if service_period_end else None,
@@ -131,7 +132,7 @@ def create_invoice_draft(
         (f"invoice-idempotency:{tenant_id}:{idempotency_key}",),
     )
     digest = _request_digest(
-        subscriber_id=subscriber_id, due_date=due_date,
+        subscriber_id=subscriber_id, created_by=created_by, due_date=due_date,
         service_period_start=service_period_start,
         service_period_end=service_period_end, lines=lines,
     )
@@ -484,4 +485,61 @@ def get_invoice(
     )
     return dict(zip(keys, row)) | {
         "lines": [dict(zip(line_keys, line)) for line in line_rows]
+    }
+
+
+
+def list_invoices(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    status: str | None = None,
+    subscriber_id: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict[str, object]:
+    """List invoice summaries with strict tenant scope and bounded pagination."""
+    from uuid import UUID
+
+    tenant_id = str(UUID(tenant_id))
+    if status not in {None, "draft", "issued"}:
+        raise ValueError("status must be draft or issued")
+    if subscriber_id is not None:
+        subscriber_id = str(UUID(subscriber_id))
+    if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+        raise ValueError("invoice pagination is outside the allowed bounds")
+    filters = ["tenant_id = %s"]
+    params: list[object] = [tenant_id]
+    if status is not None:
+        filters.append("status = %s")
+        params.append(status)
+    if subscriber_id is not None:
+        filters.append("subscriber_id = %s")
+        params.append(subscriber_id)
+    where = " AND ".join(filters)
+    total_count = connection.execute(
+        f"SELECT COUNT(*) FROM invoices WHERE {where}", params
+    ).fetchone()[0]
+    rows = connection.execute(
+        f"""
+        SELECT id, invoice_number, status, currency, customer_name_snapshot,
+               customer_username_snapshot, issue_date, due_date, total,
+               created_at, issued_at
+          FROM invoices
+         WHERE {where}
+         ORDER BY created_at DESC, id DESC
+         LIMIT %s OFFSET %s
+        """,
+        (*params, limit, offset),
+    ).fetchall()
+    keys = (
+        "id", "invoice_number", "status", "currency", "customer_name",
+        "customer_username", "issue_date", "due_date", "total",
+        "created_at", "issued_at",
+    )
+    return {
+        "items": [dict(zip(keys, row)) for row in rows],
+        "total": total_count,
+        "limit": limit,
+        "offset": offset,
     }
