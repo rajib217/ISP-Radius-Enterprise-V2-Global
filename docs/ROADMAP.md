@@ -46,10 +46,12 @@
 - [x] Implement and merge MikroTik RouterOS read-only PPP active-session inventory driver with mock tests and CI validation (PR #14). Live RouterOS CHR/hardware compatibility evidence remains pending.
 - [x] MikroTik RouterOS read-only PPP active-session inventory adapter implementation and mock CI.
 - [ ] MikroTik RouterOS CHR/hardware live interoperability test and version compatibility matrix.
-- [ ] Implement Juniper MX BNG read-only subscriber inventory adapter and mock tests using the fixed NETCONF `get-subscribers` RPC; design is documented in [JUNIPER_MX_READONLY_ADAPTER_DESIGN.md](JUNIPER_MX_READONLY_ADAPTER_DESIGN.md).
+- [x] Implement and merge Juniper MX BNG read-only subscriber inventory adapter and mock tests using the fixed NETCONF `get-subscribers` RPC (PR #16). Mock/CI validation passed; live-device gates remain open.
 - [ ] Validate Juniper XML fixtures, least-privilege NETCONF access, and live MX/BNG interoperability for an explicitly recorded model and Junos release.
-- [ ] Juniper MX BNG adapter based on documented supported RADIUS and management interfaces.
-- [ ] OLT adapter SDK, then separate vendor drivers based on verified APIs/MIBs/firmware.
+- [ ] Huawei BNG read-only active-subscriber inventory adapter, using only a verified model/release-specific operational interface (NETCONF/YANG or a fixed read-only CLI profile where NETCONF is unavailable).
+- [ ] Huawei OLT read-only ONU/ONT, PON-port, optical-metrics and alarm inventory architecture, with model/release-specific YANG/MIB profiles and a separate device-inventory contract.
+- [ ] Validate Huawei BNG/OLT model, VRP release, board, YANG revision and MIB compatibility against controlled lab devices.
+- [ ] OLT adapter SDK and separate vendor drivers based on verified APIs/MIBs/firmware.
 
 ## Phase 5: Billing, operations and commercial readiness
 - [ ] Complete invoice, payment allocation, receipt, refund and financial posting workflows with double-entry controls.
