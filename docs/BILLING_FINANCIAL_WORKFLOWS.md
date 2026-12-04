@@ -1,0 +1,159 @@
+# Billing and Financial Workflow Design v1
+
+Last reviewed: 2026-12-04
+
+## 1. Purpose and scope
+
+Define the financial domain boundary and release controls for a multi-tenant ISP billing platform. This document is a design and gap assessment, not a claim that invoice, payment, refund or ledger workflows are already implemented.
+
+The first implementation must support recurring subscriber billing, manual and gateway payments, partial payments, advance balances, refunds, receipts, adjustments and auditable double-entry posting. It must remain safe under retries, concurrent requests, duplicate gateway callbacks and tenant isolation.
+
+## 2. Existing V2 foundation observed
+
+The current baseline migration `0001_core.sql` already creates:
+- Tenant-scoped chart of accounts with account types asset, liability, equity, revenue and expense.
+- Journal entry headers with draft, posted and reversed states, tenant-scoped references and a self-reference for reversals.
+- Journal lines with debit/credit side, positive fixed-precision amount and currency.
+- A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
+- A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
+
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current numbered migrations end at `0027_api_rate_limits.sql`; no invoice, payment, allocation, refund or receipt migration is present in that migration sequence.
+
+This is a baseline capability inventory, not a complete audit of every source file or runtime path.
+
+## 3. Required bounded domains
+
+Keep the following records separate. Do not use a mutable invoice balance as the accounting source of truth.
+
+1. **Invoice**: tenant, subscriber, immutable invoice number, issue/due/service period, currency, status and totals.
+2. **Invoice line**: description snapshot, quantity, unit price, tax/discount components and line total. Preserve plan/name/price snapshots so later plan edits do not rewrite old invoices.
+3. **Payment**: money received, payer/channel, external transaction reference, received timestamp, currency, status and idempotency identity.
+4. **Payment allocation**: explicit many-to-many allocation of a payment to one or more invoices, with amount and currency. Partial allocation is allowed. Unallocated value is customer credit, not revenue.
+5. **Refund**: a separately authorized outgoing-money event linked to the original payment and, where relevant, its allocations. A refund never edits or deletes the original payment.
+6. **Credit/debit adjustment**: separately approved document that changes the amount owed and has a reason, actor and audit trail.
+7. **Receipt**: immutable evidence of a successful payment or refund, with stable number and reprint support.
+8. **Journal**: immutable posted double-entry accounting evidence, linked to the business event that generated it.
+
+## 4. Posting rules
+
+Use tenant-configured accounts and posting profiles. Account names and codes are configuration, not hard-coded business logic.
+
+| Business event | Debit | Credit |
+|---|---|---|
+| Invoice issued, before tax | Accounts receivable | Service revenue |
+| Tax charged, if applicable | Accounts receivable | Tax payable |
+| Payment received | Cash/bank/payment clearing | Customer credit or accounts receivable |
+| Payment allocated to an invoice | Customer credit liability | Accounts receivable |
+| Refund paid | Customer credit liability or refund/contra-revenue account, according to original posting policy | Cash/bank/payment clearing |
+| Approved write-off | Bad-debt expense | Accounts receivable |
+| Credit note | Contra-revenue / tax adjustment accounts | Accounts receivable |
+
+The exact account treatment for advance receipts, gateway fees, tax, withholding, reseller collections and chargebacks must be configurable and approved before implementation. A gateway callback is not itself proof that funds settled to the bank.
+
+Every posted journal must balance in one currency. Foreign-currency support requires explicit exchange-rate source, rate timestamp, functional currency, realized/unrealized FX treatment and rounding policy; do not silently mix currencies in one journal.
+
+## 5. State machines and invariants
+
+### Invoice
+- Draft -> issued -> partially_paid -> paid.
+- Issued invoices may become void only through a controlled void workflow before settlement; after settlement use credit notes or adjustments.
+- Overdue is a derived state based on due date and outstanding amount, not a destructive status update.
+- Issued line items, invoice number, currency and totals are immutable. Corrections use credit/debit notes or a replacement invoice with an audit link.
+- Outstanding = issued total + debit adjustments - credit adjustments - valid allocations. Never accept a client-supplied balance.
+
+### Payment
+- Pending -> confirmed -> partially_allocated / allocated.
+- Failed, cancelled, reversed and refunded states are distinct.
+- Gateway callbacks are authenticated, signature-verified, amount/currency/order-verified and idempotent.
+- A duplicate callback returns the original outcome without creating another payment or journal.
+- Manual payment entry requires an authorized operator, reference/reason and audit event. High-risk reversal/refund requires step-up MFA and optionally dual control.
+
+### Allocation
+- Allocation amount must be positive and cannot exceed the payment's remaining allocatable amount or invoice outstanding amount.
+- Payment and invoice must belong to the same tenant and currency unless an explicit FX conversion workflow exists.
+- Concurrent allocations must lock the payment and invoice rows (or use an equivalent serializable/conditional update strategy) to prevent over-allocation.
+- Allocation reversal is a new compensating event; do not delete historical allocation records.
+
+### Refund
+- Refund amount cannot exceed the remaining refundable amount of the original confirmed payment.
+- Refund is idempotent and linked to the original payment and provider refund reference.
+- Refund initiation and refund settlement are separate states.
+- A refund cannot silently reopen or mutate an issued invoice; issue a credit note where accounting policy requires it.
+
+### Journal
+- Draft entries can be edited only by authorized service code.
+- Posting is transactional and requires at least two lines, one currency and equal debit/credit totals.
+- Posted journals and their lines are immutable. Corrections use a linked reversing journal and a new replacement entry.
+- Journal source type + source ID + posting purpose must be unique per tenant to prevent duplicate posting.
+- Posting must use server-derived tenant, actor and source identity. Never trust tenant IDs or account IDs supplied without authorization.
+- Journal references are stable and unique within tenant.
+
+## 6. Data and database controls required before implementation
+
+The next implementation design must include:
+- Tenant-composite foreign keys for every tenant-owned relationship.
+- Unique tenant-scoped invoice number, receipt number and idempotency key.
+- Unique provider + provider-transaction identity, with verified callback payload digest and safe retention policy.
+- Exact `NUMERIC` money types; never floating point.
+- Explicit currency on every monetary document and line.
+- Database-enforced positive amounts, valid states, bounded text and ordered timestamps.
+- Append-only event history for issue, payment confirmation, allocation, reversal, refund, credit note and journal posting.
+- Row locks or equivalent concurrency controls for payment allocation and refund limits.
+- Transactional outbox for external gateway/refund/notification side effects; no network call inside a database transaction.
+- Least-privilege app role; only migration role can alter schema.
+- No card PAN, CVV, bank credentials, gateway secrets or raw authentication tokens stored in financial records or logs.
+
+Existing journal constraints should be reviewed and hardened before financial posting is enabled. In particular, verify account/line currency consistency, posted-header mutation rules, reversal semantics, source-event uniqueness, and that no later line mutation can invalidate a previously posted balance.
+
+## 7. API contract direction
+
+Proposed versioned operator endpoints (exact route names to be finalized with the service/API implementation):
+
+- `POST /api/v1/invoices/drafts`
+- `POST /api/v1/invoices/{invoice_id}/issue`
+- `GET /api/v1/invoices` and `GET /api/v1/invoices/{invoice_id}`
+- `POST /api/v1/payments/manual`
+- `POST /api/v1/payments/{payment_id}/allocations`
+- `POST /api/v1/payments/{payment_id}/allocations/{allocation_id}/reverse`
+- `POST /api/v1/payments/{payment_id}/refunds`
+- `POST /api/v1/credit-notes`
+- `GET /api/v1/receipts/{receipt_id}`
+- `GET /api/v1/ledger/journals` and `GET /api/v1/ledger/journals/{journal_id}`
+
+All mutation requests require authenticated operator session, tenant derived from that session, CSRF protection, centralized RBAC, idempotency where retries are possible, audit events and rate limits. Gateway webhooks use a separate server-to-server authentication and replay-protection contract, not browser session auth.
+
+## 8. Minimum acceptance test matrix
+
+- Tenant A cannot read, issue, allocate, refund or reverse tenant B records, even with guessed UUIDs.
+- Invoice totals are deterministic across quantity, discount, tax and rounding edge cases.
+- Issued invoices cannot be edited or deleted.
+- Partial payment updates outstanding correctly; excess funds remain customer credit.
+- Two concurrent allocation attempts cannot over-allocate one payment or invoice.
+- Duplicate payment request and duplicate gateway callback create exactly one payment and one posting.
+- Wrong provider, transaction reference, amount, currency, signature or order identity is rejected and audited without leaking secrets.
+- Failed/pending callbacks never create a confirmed receipt or posted payment journal.
+- Refund retry cannot pay out twice; total settled refunds never exceed captured funds.
+- Reversals create compensating records and preserve original history.
+- Every posted journal balances exactly in one currency; unbalanced, single-line, zero-line and mixed-currency journals fail.
+- Posted journal header/lines cannot be edited or deleted by app role.
+- Source-event uniqueness prevents double posting under concurrent workers.
+- Gateway timeout/outage is recoverable through idempotent retry and reconciliation.
+- Receipt numbering and invoice numbering remain unique under concurrent creation.
+- Audit history records actor, tenant, source, reason, timestamp and correlation ID without storing secrets.
+
+## 9. Implementation sequence
+
+1. Audit and harden the existing chart-of-accounts/journal foundation, including role permissions and database trigger edge cases.
+2. Implement invoice and invoice-line domain, immutable issue snapshot and invoice API.
+3. Implement payment capture/manual entry and idempotent provider callback intake.
+4. Implement allocation and customer-credit ledger with concurrency tests.
+5. Implement refund, credit/debit notes and controlled reversal.
+6. Implement receipt generation and reconciliation reports.
+7. Add operator API contracts and frontend integration only after backend behavior is stable.
+8. Add migration/backup/restore/upgrade tests before production release.
+
+## 10. Release gate
+
+Financial workflows are not production-ready until the database invariants, tenant-isolation tests, concurrency tests, duplicate-delivery tests, journal reconciliation, audit review, backup/restore and operator authorization tests pass on PostgreSQL 16+.
+
+This design does not assert compliance with any jurisdiction-specific tax, accounting or payment regulation. Tax rules, invoice fields, retention periods and financial reporting requirements must be confirmed for each deployment jurisdiction before enabling those features.
