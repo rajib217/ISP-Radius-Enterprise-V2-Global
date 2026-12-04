@@ -85,6 +85,13 @@ CREATE INDEX invoice_lines_invoice_idx ON invoice_lines (tenant_id, invoice_id);
 CREATE FUNCTION guard_invoice_header() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'draft' OR NEW.invoice_number IS NOT NULL
+           OR NEW.issue_date IS NOT NULL OR NEW.issued_at IS NOT NULL THEN
+            RAISE EXCEPTION 'Invoices must be created as drafts';
+        END IF;
+        RETURN NEW;
+    END IF;
     IF TG_OP = 'DELETE' THEN
         IF OLD.status = 'issued' THEN
             RAISE EXCEPTION 'Issued invoices cannot be deleted';
@@ -112,7 +119,7 @@ END;
 $$;
 
 CREATE TRIGGER invoices_header_guard
-BEFORE UPDATE OR DELETE ON invoices
+BEFORE INSERT OR UPDATE OR DELETE ON invoices
 FOR EACH ROW EXECUTE FUNCTION guard_invoice_header();
 
 CREATE FUNCTION guard_invoice_line_mutation() RETURNS TRIGGER
