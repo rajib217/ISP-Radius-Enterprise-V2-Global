@@ -168,7 +168,7 @@ Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. Th
 
 
 ## Payment Intake v1 implementation status (2026-12-05)
-Manual payment intake and a provider-neutral gateway event processor are being implemented on `feature/payment-intake-v1`. Migration 0030 introduces payment intents, immutable confirmed payments, append-only gateway event receipts, payment numbering and tenant/currency/channel posting profiles.
+Manual payment intake and a provider-neutral gateway event processor were merged in PR #24. Migration 0030 introduces payment intents, immutable confirmed payments, append-only gateway event receipts, payment numbering and tenant/currency/channel posting profiles.
 
 Manual payment confirmation and verified gateway confirmation both post settlement asset debit and customer-credit liability credit in one PostgreSQL transaction. Gateway signatures are delegated to provider-specific verifier adapters selected through a server-owned provider-to-tenant registry. No provider-specific live compatibility is claimed, and no provider is configured by default.
 
