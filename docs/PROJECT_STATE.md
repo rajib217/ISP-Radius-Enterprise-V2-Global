@@ -53,7 +53,7 @@ Last updated: 2026-12-04
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Latest schema migration: 0027_api_rate_limits.sql.
+- Latest schema migration on the active financial-ledger hardening branch: 0028_financial_ledger_hardening.sql. It is not part of main until PR validation and merge.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -63,6 +63,6 @@ Last updated: 2026-12-04
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial invoice/payment/refund/double-entry workflow assessment and implementation remain pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Invoice, payment, allocation, refund, receipt and reconciliation runtime implementation remain pending. Migration 0028 ledger hardening is under review and is not yet merged.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
