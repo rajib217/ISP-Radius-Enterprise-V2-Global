@@ -1,6 +1,6 @@
 # Invoice API v1
 
-Status: implementation in progress on `feature/invoice-engine-v1`; not production-ready until CI and staging acceptance pass.
+Status: merged to `main` in PR #23. CI run #618 passed all required jobs; staging acceptance, tenant posting-profile setup and tax-policy configuration remain release gates.
 
 ## Authentication and authorization
 
