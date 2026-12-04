@@ -28,8 +28,8 @@ from isp_radius.aaa.authentication_dispatcher import (
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.api.invoices import create_invoice_router
-from isp_radius.api.payments import create_payment_router
 from isp_radius.api.payment_allocations import create_payment_allocation_router
+from isp_radius.api.payments import create_payment_router
 from isp_radius.billing.gateways import payment_gateway_registry
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
