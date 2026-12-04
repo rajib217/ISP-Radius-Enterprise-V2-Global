@@ -35,9 +35,12 @@ def _quantity(value: Decimal) -> Decimal:
     if value >= Decimal("1000000000000000"):
         raise ValueError("quantity exceeds NUMERIC(19,4) capacity")
     try:
-        return value.quantize(_MONEY, rounding=ROUND_HALF_UP)
+        normalized = value.quantize(_MONEY, rounding=ROUND_HALF_UP)
     except InvalidOperation as exc:
         raise ValueError("quantity exceeds NUMERIC(19,4) capacity") from exc
+    if normalized <= 0:
+        raise ValueError("quantity must remain positive at four-decimal precision")
+    return normalized
 
 
 def _rate(value: Decimal) -> Decimal:
@@ -106,7 +109,9 @@ def _request_digest(
             {
                 "description": line.description.strip(),
                 "quantity": str(_quantity(line.quantity)),
-                "unit_price": str(_money(line.unit_price)),
+                "unit_price": (
+                    None if line.service_plan_id is not None else str(_money(line.unit_price))
+                ),
                 "discount_amount": str(_money(line.discount_amount)),
                 "tax_rate": str(_rate(line.tax_rate)),
                 "service_plan_id": line.service_plan_id,
