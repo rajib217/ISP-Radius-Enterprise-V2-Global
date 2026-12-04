@@ -244,13 +244,14 @@ def issue_invoice(
     invoice_id: str,
     issue_date: date,
 ) -> dict[str, object]:
-    """Atomically allocate a tenant/year invoice number and freeze the invoice."""
+    """Refresh issue-time snapshots, post the invoice and freeze it atomically."""
     from uuid import UUID
 
     tenant_id, invoice_id = str(UUID(tenant_id)), str(UUID(invoice_id))
     invoice = connection.execute(
         """
-        SELECT status, due_date FROM invoices
+        SELECT status, due_date, subscriber_id, currency
+          FROM invoices
          WHERE tenant_id = %s AND id = %s
          FOR UPDATE
         """,
@@ -263,6 +264,83 @@ def issue_invoice(
     if invoice[1] < issue_date:
         raise ValueError("due_date cannot precede issue_date")
 
+    subscriber = connection.execute(
+        """
+        SELECT full_name, username
+          FROM subscribers
+         WHERE tenant_id = %s AND id = %s
+        """,
+        (tenant_id, invoice[2]),
+    ).fetchone()
+    if subscriber is None:
+        raise LookupError("invoice subscriber no longer exists")
+
+    line_rows = connection.execute(
+        """
+        SELECT id, quantity, unit_price, discount_amount, tax_rate,
+               service_plan_id, currency
+          FROM invoice_lines
+         WHERE tenant_id = %s AND invoice_id = %s
+         ORDER BY line_number
+         FOR UPDATE
+        """,
+        (tenant_id, invoice_id),
+    ).fetchall()
+    if not line_rows:
+        raise ValueError("an invoice must contain at least one line")
+
+    totals = [_ZERO, _ZERO, _ZERO, _ZERO]
+    for line_id, quantity, stored_price, discount, tax_rate, plan_id, currency in line_rows:
+        if currency != invoice[3]:
+            raise ValueError("all invoice lines must use the invoice currency")
+        unit_price = stored_price
+        plan_code = plan_name = None
+        if plan_id is not None:
+            plan = connection.execute(
+                """
+                SELECT code, name, price, currency, enabled
+                  FROM service_plans
+                 WHERE tenant_id = %s AND id = %s
+                 FOR SHARE
+                """,
+                (tenant_id, plan_id),
+            ).fetchone()
+            if plan is None or not plan[4]:
+                raise ValueError("a linked service plan is no longer available")
+            plan_code, plan_name, unit_price, plan_currency, _enabled = plan
+            if plan_currency != invoice[3]:
+                raise ValueError("service plan currency changed after draft creation")
+            unit_price = _money(unit_price)
+        gross = _money(_quantity(quantity) * _money(unit_price))
+        discount = _money(discount)
+        if discount > gross:
+            raise ValueError("updated service plan price is below the draft discount")
+        tax = _money((gross - discount) * tax_rate)
+        line_total = _money(gross - discount + tax)
+        totals = [
+            totals[0] + gross,
+            totals[1] + discount,
+            totals[2] + tax,
+            totals[3] + line_total,
+        ]
+        connection.execute(
+            """
+            UPDATE invoice_lines
+               SET unit_price = %s, plan_code_snapshot = %s,
+                   plan_name_snapshot = %s, tax_amount = %s, line_total = %s
+             WHERE tenant_id = %s AND invoice_id = %s AND id = %s
+            """,
+            (
+                unit_price, plan_code, plan_name, tax, line_total,
+                tenant_id, invoice_id, line_id,
+            ),
+        )
+
+    subtotal, discount_total, tax_total, total = (
+        _money(value) for value in totals
+    )
+    if total <= 0:
+        raise ValueError("zero-value invoices cannot be issued")
     year = issue_date.year
     next_value = connection.execute(
         """
@@ -275,17 +353,91 @@ def issue_invoice(
         (tenant_id, year),
     ).fetchone()[0]
     number = f"INV-{year}-{next_value:06d}"
+
+    profile = connection.execute(
+        """
+        SELECT ar.id, ar.account_type, ar.is_active,
+               revenue.id, revenue.account_type, revenue.is_active,
+               tax.id, tax.account_type, tax.is_active
+          FROM invoice_posting_profiles profile
+          JOIN chart_of_accounts ar
+            ON ar.tenant_id = profile.tenant_id
+           AND ar.id = profile.receivable_account_id
+           AND ar.currency = profile.currency
+          JOIN chart_of_accounts revenue
+            ON revenue.tenant_id = profile.tenant_id
+           AND revenue.id = profile.service_revenue_account_id
+           AND revenue.currency = profile.currency
+          LEFT JOIN chart_of_accounts tax
+            ON tax.tenant_id = profile.tenant_id
+           AND tax.id = profile.tax_payable_account_id
+           AND tax.currency = profile.currency
+         WHERE profile.tenant_id = %s AND profile.currency = %s
+        """,
+        (tenant_id, invoice[3]),
+    ).fetchone()
+    if profile is None:
+        raise ValueError("configure an invoice posting profile before issuing invoices")
+    if profile[1] != "asset" or not profile[2]:
+        raise ValueError("invoice receivable account must be an active asset account")
+    if profile[4] != "revenue" or not profile[5]:
+        raise ValueError("invoice revenue account must be an active revenue account")
+    if tax_total > 0 and (
+        profile[6] is None or profile[7] != "liability" or not profile[8]
+    ):
+        raise ValueError("taxed invoices require an active tax payable liability account")
+
+    revenue_amount = _money(subtotal - discount_total)
+    journal_id = str(uuid4())
+    issued_at = datetime.now(timezone.utc)
+    connection.execute(
+        """
+        INSERT INTO journal_entries (
+            id, tenant_id, reference, description, effective_at, status
+        ) VALUES (%s, %s, %s, %s, %s, 'draft')
+        """,
+        (
+            journal_id, tenant_id, number,
+            f"Invoice {number} issued to {subscriber[1]}", issued_at,
+        ),
+    )
+    journal_lines = [(profile[0], "debit", total)]
+    if revenue_amount > 0:
+        journal_lines.append((profile[3], "credit", revenue_amount))
+    if tax_total > 0:
+        journal_lines.append((profile[6], "credit", tax_total))
+    for line_number, (account_id, side, amount) in enumerate(journal_lines, start=1):
+        connection.execute(
+            """
+            INSERT INTO journal_lines (
+                id, tenant_id, journal_entry_id, account_id,
+                line_number, side, amount, currency, memo
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                str(uuid4()), tenant_id, journal_id, account_id,
+                line_number, side, amount, invoice[3], "Invoice issue posting",
+            ),
+        )
+    connection.execute(
+        "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+        (tenant_id, journal_id),
+    )
     connection.execute(
         """
         UPDATE invoices
            SET status = 'issued', invoice_number = %s, issue_date = %s,
-               issued_at = %s
+               issued_at = %s, journal_entry_id = %s,
+               customer_name_snapshot = %s, customer_username_snapshot = %s,
+               subtotal = %s, discount_total = %s, tax_total = %s, total = %s
          WHERE tenant_id = %s AND id = %s
         """,
-        (number, issue_date, datetime.now(timezone.utc), tenant_id, invoice_id),
+        (
+            number, issue_date, issued_at, journal_id, subscriber[0], subscriber[1],
+            subtotal, discount_total, tax_total, total, tenant_id, invoice_id,
+        ),
     )
     return get_invoice(connection, tenant_id=tenant_id, invoice_id=invoice_id)
-
 
 def get_invoice(
     connection: psycopg.Connection, *, tenant_id: str, invoice_id: str
@@ -299,7 +451,8 @@ def get_invoice(
         SELECT id, subscriber_id, invoice_number, status, currency,
                customer_name_snapshot, customer_username_snapshot, issue_date,
                due_date, service_period_start, service_period_end, subtotal,
-               discount_total, tax_total, total, created_at, issued_at
+               discount_total, tax_total, total, created_at, issued_at,
+               journal_entry_id
           FROM invoices
          WHERE tenant_id = %s AND id = %s
         """,
