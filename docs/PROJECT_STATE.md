@@ -98,3 +98,12 @@ Last updated: 2026-12-04
 - Implemented an initial read-only `JuniperJunosAdapter` with fixed `get-subscribers` NETCONF RPC, mandatory known-host verification, tenant-scoped identity mapping, bounded XML/snapshot pagination, and mock tests. The optional `juniper-netconf` extra provides `ncclient`.
 - Selected a fixed, read-only `get-subscribers` NETCONF RPC over SSH with host-key verification, tenant-scoped username mapping, bounded snapshots and no arbitrary RPC/CLI or configuration operations.
 - Mock/CI validation, exact XML fixture validation, minimum login-class privilege validation, and live Juniper lab interoperability remain pending. Do not claim Junos release/model compatibility until validated.
+
+
+## Frontend architecture decision (2026-12-04)
+- Approved frontend direction: Next.js App Router, React, strict TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, TanStack Table, TanStack Virtual, React Hook Form, Zod and Apache ECharts. Supporting quality tools: Storybook, Vitest, React Testing Library and Playwright.
+- Added `docs/FRONTEND_ARCHITECTURE.md` defining application boundaries, rendering/data-fetching rules, security, scale, accessibility and implementation sequence.
+- Added `docs/FRONTEND_SKILLS.md` defining the approved Anthropic, shadcn/ui and Vercel agent skill bundle and installation guidance.
+- Expanded `docs/UI_UX_DESIGN_SYSTEM.md` with design tokens, component standards, chart accessibility and operational interaction rules.
+- This is a documentation and architecture decision only. No frontend application, JavaScript dependencies, UI components or backend routes were created or changed. Frontend implementation remains sequenced after required backend API contracts are stable.
+- The browser must use the authenticated operator API/BFF, HttpOnly operator session and existing CSRF contract. Tenant scope and authorization remain server-side. No service credentials or monitoring bearer tokens may enter browser bundles.
