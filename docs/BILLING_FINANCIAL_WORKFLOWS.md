@@ -145,8 +145,8 @@ All mutation requests require authenticated operator session, tenant derived fro
 
 1. [x] Audit and harden the existing chart-of-accounts/journal foundation, including account currency, immutable posting and exact reversal invariants (migration 0028, merged PR #22).
 2. [x] Implement invoice and invoice-line domain, immutable issue snapshot, invoice API and atomic journal posting (migration 0029, PR #23 merged; CI run #618 green).
-3. [in progress] Implement payment capture/manual entry and idempotent provider callback intake (migration 0030, `feature/payment-intake-v1`; CI pending).
-4. Implement allocation and customer-credit ledger with concurrency tests.
+3. [x] Implement payment capture/manual entry and idempotent provider callback intake (migration 0030, PR #24 merged; CI run #653 green).
+4. [in progress] Implement allocation and customer-credit ledger with concurrency tests (migration 0031, `feature/payment-allocation-v1`; CI pending).
 5. Implement refund, credit/debit notes and controlled reversal.
 6. Implement receipt generation and reconciliation reports.
 7. Add operator API contracts and frontend integration only after backend behavior is stable.
@@ -175,3 +175,12 @@ Manual payment confirmation and verified gateway confirmation both post settleme
 The operator API supports manual payment intake, gateway payment-intent registration, payment list/detail and a separate signed webhook endpoint. Pending, failed, cancelled, mismatched, expired or unknown-order events do not create confirmed payments or journals. Duplicate provider events and external transaction reuse are handled without duplicate posting.
 
 Payment allocation, customer-credit application, refunds, receipts, hosted checkout creation and provider-specific live integrations remain later milestones. See `docs/PAYMENT_API_V1.md`.
+
+
+## Payment Intake v1 release status (2026-12-05)
+Payment Intake v1 was merged to `main` in PR #24. CI run #653 passed all three jobs, including 392 tests and Ruff. Manual and verified gateway confirmations post to settlement asset and customer-credit liability accounts. No specific live gateway provider is configured or claimed as supported; provider adapters and staging interoperability remain release gates.
+
+## Payment Allocation v1 implementation status (2026-12-05)
+Allocation and partial reversal runtime work is in progress on `feature/payment-allocation-v1`. Migration 0031 adds immutable allocation rows and append-only reversal rows. The service locks payment then invoice, verifies tenant/subscriber/currency and computes net available credit/outstanding before posting a journal. Database triggers repeat over-allocation and over-reversal checks.
+
+Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posts the opposite compensating journal. Operator APIs expose allocation, reversal, balance and history. Refunds, credit notes, receipts and external money movement are not included in this milestone. See `docs/PAYMENT_ALLOCATION_API_V1.md`.
