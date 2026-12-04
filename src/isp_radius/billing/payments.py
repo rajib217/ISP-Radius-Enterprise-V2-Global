@@ -233,6 +233,10 @@ def record_manual_payment(
             raise ValueError("idempotency_key was already used for a different payment")
         return get_payment(connection, tenant_id=tenant_id, payment_id=str(existing[0]))
 
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (f"manual-reference:{tenant_id}:{channel}:{reference.strip()}",),
+    )
     reference_exists = connection.execute(
         """
         SELECT 1 FROM payments
@@ -325,6 +329,10 @@ def create_payment_intent(
         return get_payment_intent(
             connection, tenant_id=tenant_id, intent_id=str(existing[0])
         )
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (f"payment-order:{tenant_id}:{provider}:{provider_order_reference}",),
+    )
     order_exists = connection.execute(
         """
         SELECT 1 FROM payment_intents
