@@ -21,7 +21,7 @@ from isp_radius.security.operator_auth import OperatorPrincipal
 
 
 def _decimal(value: object, field: str) -> Decimal:
-    if not isinstance(value, (str, int)) or isinstance(value, bool):
+    if not isinstance(value, str):
         raise HTTPException(status_code=400, detail=f"{field} must be a decimal string")
     try:
         parsed = Decimal(str(value))
@@ -35,7 +35,10 @@ def _decimal(value: object, field: str) -> Decimal:
 def _date(value: object, field: str, *, optional: bool = False) -> date | None:
     if value is None and optional:
         return None
-    if not isinstance(value, str):
+    if (
+        not isinstance(value, str) or len(value) != 10
+        or value[4] != "-" or value[7] != "-"
+    ):
         raise HTTPException(status_code=400, detail=f"{field} must use YYYY-MM-DD")
     try:
         return date.fromisoformat(value)
