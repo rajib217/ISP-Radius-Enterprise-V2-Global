@@ -1454,6 +1454,16 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
 
     from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.gateways import VerifiedGatewayEvent
+    from isp_radius.billing.allocations import (
+        allocate_payment,
+        get_invoice_balance,
+        list_customer_credit,
+    )
+    from isp_radius.billing.invoices import (
+        InvoiceLineInput,
+        create_invoice_draft,
+        issue_invoice,
+    )
     from isp_radius.billing.payments import (
         create_payment_intent,
         get_payment,
@@ -1467,6 +1477,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
     tenant_id, operator_id = str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     settlement_id, credit_id = str(uuid4()), str(uuid4())
+    receivable_id, revenue_id = str(uuid4()), str(uuid4())
     try:
         with connection.transaction():
             connection.execute(
@@ -1517,9 +1528,14 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     id, tenant_id, code, name, account_type, currency
                 ) VALUES
                     (%s, %s, '1000-CASH', 'Cash and Clearing', 'asset', 'BDT'),
-                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT')
+                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT'),
+                    (%s, %s, '1100-AR', 'Accounts Receivable', 'asset', 'BDT'),
+                    (%s, %s, '4000-REV', 'Service Revenue', 'revenue', 'BDT')
                 """,
-                (settlement_id, tenant_id, credit_id, tenant_id),
+                (
+                    settlement_id, tenant_id, credit_id, tenant_id,
+                    receivable_id, tenant_id, revenue_id, tenant_id,
+                ),
             )
             connection.execute(
                 """
@@ -1532,6 +1548,14 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 """,
                 (tenant_id, settlement_id, credit_id,
                  tenant_id, settlement_id, credit_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO invoice_posting_profiles (
+                    tenant_id, currency, receivable_account_id, service_revenue_account_id
+                ) VALUES (%s, 'BDT', %s, %s)
+                """,
+                (tenant_id, receivable_id, revenue_id),
             )
 
             received_at = datetime.now(UTC) - timedelta(minutes=2)
@@ -1605,6 +1629,85 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 (tenant_id, manual["journal_entry_id"]),
             ).fetchone()
             assert manual_journal == ("posted",)
+
+            invoice_draft = create_invoice_draft(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="allocation-invoice-draft-001",
+                due_date=date.today() + timedelta(days=30),
+                lines=(
+                    InvoiceLineInput(
+                        description="Monthly broadband",
+                        quantity=Decimal("1.0000"),
+                        unit_price=Decimal(0),
+                        service_plan_id=plan_id,
+                    ),
+                ),
+            )
+            invoice = issue_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=str(invoice_draft["id"]),
+                issue_date=date.today(),
+            )
+            allocation = allocate_payment(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=str(manual["id"]),
+                invoice_id=str(invoice["id"]),
+                created_by=operator_id,
+                idempotency_key="payment-allocation-integration-001",
+                amount=Decimal("125.5000"),
+            )
+            assert allocation["amount"] == Decimal("125.5000")
+            allocation_replay = allocate_payment(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=str(manual["id"]),
+                invoice_id=str(invoice["id"]),
+                created_by=operator_id,
+                idempotency_key="payment-allocation-integration-001",
+                amount=Decimal("125.5000"),
+            )
+            assert str(allocation_replay["id"]) == str(allocation["id"])
+            balance = get_invoice_balance(
+                connection, tenant_id=tenant_id, invoice_id=str(invoice["id"])
+            )
+            assert balance["allocated"] == Decimal("125.5000")
+            assert balance["outstanding"] == Decimal("374.5000")
+            credit = list_customer_credit(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id
+            )
+            assert credit["balances"] == [
+                {
+                    "currency": "BDT",
+                    "received": Decimal("125.5000"),
+                    "allocated": Decimal("125.5000"),
+                    "available_credit": Decimal("0.0000"),
+                }
+            ]
+            with pytest.raises(ValueError, match="available amount"):
+                allocate_payment(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=str(manual["id"]),
+                    invoice_id=str(invoice["id"]),
+                    created_by=operator_id,
+                    idempotency_key="payment-allocation-overdraw-001",
+                    amount=Decimal("0.0001"),
+                )
+            allocation_journal = connection.execute(
+                "SELECT status FROM journal_entries WHERE tenant_id = %s AND id = %s",
+                (tenant_id, allocation["journal_entry_id"]),
+            ).fetchone()
+            assert allocation_journal == ("posted",)
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "DELETE FROM payment_allocations WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, allocation["id"]),
+                )
 
             expiry = datetime.now(UTC) + timedelta(minutes=10)
             intent = create_payment_intent(
