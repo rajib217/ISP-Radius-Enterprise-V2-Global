@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22) and Invoice Engine v1 (PR #23) are merged. Payment Intake v1 is now in progress on `feature/payment-intake-v1`; allocation, refund, credit-note, receipt and reconciliation runtime work remains pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23) and Payment Intake v1 (PR #24) are merged. Payment Allocation v1 is now in progress on `feature/payment-allocation-v1`; refunds, credit notes, receipts and reconciliation runtime work remain pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -79,11 +79,22 @@ Last updated: 2026-12-05
 - Payments, allocations, customer credit, refunds, credit notes, receipts, invoice voiding and tax configuration remain out of scope for this first invoice milestone.
 
 
-## Current feature branch: Payment Intake v1
-- Branch: `feature/payment-intake-v1`; implementation and CI validation are in progress.
+## Merged milestone: Payment Intake v1 (PR #24)
+- Merged to `main` in PR #24 (`9b98d67f79f364d0fb31a810cf34374434f7cad6`). Latest CI run #653 passed all three jobs, including 392 tests and Ruff lint.
 - Migration 0030 adds tenant-scoped manual/gateway payment records, payment intents, immutable provider event receipts, per-tenant/year payment numbering and tenant/currency/channel posting profiles.
 - Manual payment intake uses actor-bound idempotency, required received timestamp/reference/reason, Decimal amounts and immutable payment records.
 - Provider-neutral gateway verification contract binds provider to a server-owned tenant registry. Provider-specific signature verification is delegated to an adapter; no live gateway provider is claimed as supported.
 - Confirmed payments post settlement asset debit and customer-credit liability credit in one transaction. Pending/failed/cancelled events never post money. Duplicate event and external transaction protections are implemented.
 - Operator APIs include manual payment, payment intent, list/detail and a separate signed webhook endpoint. Allocation, refunds, receipts and provider checkout creation remain out of scope.
-- Posting profiles must be configured for each tenant/currency/channel before confirmation is enabled. CI and staging validation are pending.
+- Posting profiles must be configured for each tenant/currency/channel before confirmation is enabled. Provider-specific live adapters and staging validation remain pending.
+
+
+## Current feature branch: Payment Allocation v1
+- Branch: `feature/payment-allocation-v1`; implementation and CI validation are in progress.
+- Migration 0031 adds immutable payment allocations and append-only partial allocation reversals, each linked to a posted journal.
+- Allocation service uses tenant-scoped idempotency, payment-then-invoice row locking, same-subscriber/currency checks and available-credit/outstanding calculations.
+- PostgreSQL triggers independently enforce payment and invoice balance limits and prevent over-reversal.
+- Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posting is compensating: debit accounts receivable and credit customer-credit liability.
+- Operator APIs expose allocation, partial reversal, payment credit balance, invoice outstanding balance and allocation history.
+- PostgreSQL concurrency tests are being added to prove two simultaneous allocation attempts cannot overdraw a payment.
+- Refunds, credit notes, receipts, write-offs, tax adjustments and FX remain separate later milestones.
