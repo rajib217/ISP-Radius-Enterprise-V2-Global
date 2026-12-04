@@ -4,7 +4,7 @@ These tests run in CI against PostgreSQL 16. Local runs skip when DATABASE_URL
 or psycopg is unavailable.
 """
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -1255,3 +1255,140 @@ def test_posted_journal_must_balance_and_reversal_must_exactly_invert():
         assert state[:2] == ("reversed", "posted")
         assert str(state[2]) == str(original_id)
         connection.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+def test_invoice_draft_issue_idempotency_and_immutability():
+    from decimal import Decimal
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.invoices import (
+        InvoiceLineInput,
+        create_invoice_draft,
+        get_invoice,
+        issue_invoice,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    invoice_id = None
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Invoice Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"invoice-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"invoice-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("invoice-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'INV-BASIC', 'Invoice Basic 50M', 500, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'invoice-user', 'Invoice Customer', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            line = InvoiceLineInput(
+                description="Monthly service",
+                quantity=Decimal("1.0000"),
+                unit_price=Decimal("0"),
+                service_plan_id=plan_id,
+            )
+            draft = create_invoice_draft(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="invoice-draft-integration-001",
+                due_date=date(2026, 12, 20),
+                lines=(line,),
+                service_period_start=date(2026, 12, 1),
+                service_period_end=date(2026, 12, 31),
+            )
+            invoice_id = str(draft["id"])
+            assert draft["status"] == "draft"
+            assert draft["customer_name"] == "Invoice Customer"
+            assert draft["total"] == Decimal("500.0000")
+            assert draft["lines"][0]["plan_name"] == "Invoice Basic 50M"
+
+            replay = create_invoice_draft(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="invoice-draft-integration-001",
+                due_date=date(2026, 12, 20),
+                lines=(line,),
+                service_period_start=date(2026, 12, 1),
+                service_period_end=date(2026, 12, 31),
+            )
+            assert replay["id"] == invoice_id
+
+            with pytest.raises(ValueError, match="different invoice request"):
+                create_invoice_draft(
+                    connection,
+                    tenant_id=tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=operator_id,
+                    idempotency_key="invoice-draft-integration-001",
+                    due_date=date(2026, 12, 21),
+                    lines=(line,),
+                )
+
+            issued = issue_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=invoice_id,
+                issue_date=date(2026, 12, 5),
+            )
+            assert issued["status"] == "issued"
+            assert issued["invoice_number"] == "INV-2026-000001"
+            assert issued["issued_at"] is not None
+
+        with pytest.raises(LookupError, match="not found"):
+            get_invoice(
+                connection,
+                tenant_id=str(uuid4()),
+                invoice_id=invoice_id,
+            )
+
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE invoices SET total = 1 WHERE tenant_id = %s AND id = %s",
+                (tenant_id, invoice_id),
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE invoice_lines SET unit_price = 1 WHERE tenant_id = %s AND invoice_id = %s",
+                (tenant_id, invoice_id),
+            )
+    finally:
+        connection.close()
