@@ -64,7 +64,7 @@ def make_adapter(*, transport=None, resolver=None, **kwargs):
         password="not-a-real-secret",
         tenant_id="tenant-a",
         nas_id="nas-mx-a",
-        known_hosts="/etc/isp-radius/junos_known_hosts",
+        known_hosts=kwargs.pop("known_hosts", "/etc/isp-radius/junos_known_hosts"),
         subscriber_id_resolver=resolver or (lambda name: f"sub-{name.split('@')[0]}"),
         transport=transport or FakeJunosTransport(),
         **kwargs,
@@ -173,7 +173,9 @@ def test_malformed_xml_is_rejected():
 
 
 def test_duplicate_session_ids_are_rejected():
-    duplicate = _XML.replace(b"<session-id>4102</session-id>", b"<session-id>4101</session-id>")
+    duplicate = _XML.replace(
+        b"<session-id>4102</session-id>", b"<session-id>4101</session-id>"
+    )
     adapter = make_adapter(transport=FakeJunosTransport(payload=duplicate))
     with pytest.raises(AdapterError) as exc:
         asyncio.run(adapter.list_sessions(SessionQuery(), context()))
@@ -201,3 +203,20 @@ def test_response_size_limit_is_enforced():
 def test_missing_known_hosts_is_rejected():
     with pytest.raises(ValueError, match="known_hosts"):
         make_adapter(known_hosts="")
+
+
+
+def test_xml_document_declarations_are_rejected():
+    payload = b'<!DOCTYPE x [<!ENTITY y "expanded">]><rpc-reply>&y;</rpc-reply>'
+    adapter = make_adapter(transport=FakeJunosTransport(payload=payload))
+    with pytest.raises(AdapterError) as exc:
+        asyncio.run(adapter.list_sessions(SessionQuery(), context()))
+    assert exc.value.code == AdapterErrorCode.INVALID_RESPONSE
+
+
+def test_netconf_rpc_error_is_not_reported_as_success():
+    payload = b"<rpc-reply><rpc-error><error-message>permission denied</error-message></rpc-error></rpc-reply>"
+    adapter = make_adapter(transport=FakeJunosTransport(payload=payload))
+    with pytest.raises(AdapterError) as exc:
+        asyncio.run(adapter.list_sessions(SessionQuery(), context()))
+    assert exc.value.code == AdapterErrorCode.PERMISSION_DENIED
