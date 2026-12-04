@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
+
 import pytest
 
 from isp_radius.adapters.contracts import (
