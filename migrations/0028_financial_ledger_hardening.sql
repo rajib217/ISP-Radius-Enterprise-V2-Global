@@ -21,6 +21,12 @@ DECLARE
     target_entry UUID;
     current_status VARCHAR(16);
 BEGIN
+    IF TG_OP = 'UPDATE'
+       AND (NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+            OR NEW.journal_entry_id IS DISTINCT FROM OLD.journal_entry_id) THEN
+        RAISE EXCEPTION 'Journal lines cannot be moved between journal entries';
+    END IF;
+
     target_tenant := COALESCE(NEW.tenant_id, OLD.tenant_id);
     target_entry := COALESCE(NEW.journal_entry_id, OLD.journal_entry_id);
 
