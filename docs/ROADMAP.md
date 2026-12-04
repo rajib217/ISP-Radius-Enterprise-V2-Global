@@ -56,9 +56,9 @@
 ## Phase 5: Billing, operations and commercial readiness
 - [x] Document invoice, payment allocation, receipt, refund and double-entry workflow requirements in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21).
 - [x] Harden the existing journal schema and database invariants (migration 0028 merged after PostgreSQL integration, FreeRADIUS and Ubuntu 24.04 CI passed).
-- [ ] Implement invoice lifecycle, immutable invoice lines and issue snapshots.
-- [ ] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls.
-- [ ] Implement concurrent-safe payment allocation and customer-credit balances.
+- [x] Implement invoice lifecycle, immutable invoice lines and issue snapshots (PR #23, CI run #618 green).
+- [x] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls (PR #24, CI run #653 green).
+- [ ] Implement concurrent-safe payment allocation and customer-credit balances (in review on `feature/payment-allocation-credit-v1`).
 - [ ] Implement controlled refunds, credit/debit notes, receipts and reconciliation reports.
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
@@ -98,3 +98,19 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] PostgreSQL integration, security and Ruff CI green; merge only after all required jobs pass.
 - [ ] Register and validate exact provider adapters, signatures, replay windows and sandbox interoperability.
 - [ ] Implement payment allocation and customer-credit application as the next separate milestone.
+
+
+### Payment Intake v1 (merged PR #24, CI green)
+- [x] Tenant-scoped immutable manual/gateway payment schema, intents and append-only event receipts.
+- [x] Decimal-safe manual payments, idempotency and duplicate-reference protection.
+- [x] Server-owned provider-to-tenant registry and verified event processing.
+- [x] Atomic settlement-asset debit and customer-credit liability credit.
+- [x] Operator API and PostgreSQL integration tests; all three CI jobs passed on run #653.
+- [ ] Configure tenant posting profiles through an authorized accounting setup workflow and validate real provider adapters in their sandboxes.
+
+### Payment Allocation and Customer Credit v1 (under review)
+- [x] Immutable tenant-scoped payment allocations and DB over-allocation guards.
+- [x] Atomic liability-to-receivable journal posting; no duplicate revenue recognition.
+- [x] Derived invoice outstanding and customer available-credit summaries.
+- [x] Operator allocation, invoice-balance and customer-credit API contracts.
+- [ ] PostgreSQL integration, Ruff, FreeRADIUS REST and Ubuntu 24.04 CI green; merge only after all required jobs pass.
