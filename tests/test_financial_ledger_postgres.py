@@ -109,8 +109,18 @@ def test_posted_journal_is_immutable_and_account_currency_is_enforced():
                 "DELETE FROM journal_entries WHERE tenant_id = %s AND id = %s",
                 (tenant_id, journal_id),
             )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE journal_entries SET status = 'draft' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, journal_id),
+            )
 
         draft_id = _insert_journal(connection, tenant_id, f"currency-{uuid4()}")
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE journal_lines SET journal_entry_id = %s WHERE tenant_id = %s AND id = %s",
+                (draft_id, tenant_id, debit_line),
+            )
         with pytest.raises(psycopg.errors.ForeignKeyViolation), connection.transaction():
             _insert_line(
                 connection, tenant_id, draft_id, debit_account, 1, "debit", 100, currency="USD"
