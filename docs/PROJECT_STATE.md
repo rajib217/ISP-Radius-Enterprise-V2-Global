@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -66,3 +66,13 @@ Last updated: 2026-12-04
 - Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Invoice, payment, allocation, refund, receipt and reconciliation runtime implementation remain pending. Migration 0028 ledger hardening is under review and is not yet merged.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
+
+
+## Current feature branch: Invoice Engine v1
+- Branch: `feature/invoice-engine-v1`; implementation is in progress and is not merged or production-ready.
+- Migration 0029 adds tenant-scoped invoice drafts/lines, idempotency digests, per-tenant/year numbering, issue-time snapshots, immutable issued documents and tenant/currency posting profiles.
+- Runtime service provides Decimal-only calculations, tenant-scoped draft creation/read/list, actor-bound idempotency, issue-time service-plan/customer snapshots and atomic invoice journal posting.
+- Operator API routes are mounted under `/operator/invoices`, using the existing operator session, billing RBAC, origin and CSRF controls.
+- Invoice issue requires a configured posting profile: active asset receivable account, active revenue account and (when tax is later enabled) active liability tax account. The operator API rejects non-zero tax rates until tenant tax policy is implemented.
+- PostgreSQL integration coverage is being added for idempotency, issue-time plan changes, balanced ledger posting, tenant isolation and issued-document immutability. CI validation is pending.
+- Payments, allocations, customer credit, refunds, credit notes, receipts, invoice voiding and tax configuration remain out of scope for this first invoice milestone.
