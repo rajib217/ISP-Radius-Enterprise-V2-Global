@@ -242,22 +242,12 @@ class JuniperJunosAdapter:
                 AdapterErrorCode.RATE_LIMITED,
                 "Junos subscriber response exceeded the configured size limit",
             )
-        try:
-            ET.fromstring(payload)
-        except ET.ParseError:
-            raise AdapterError(
-                AdapterErrorCode.INVALID_RESPONSE, "Junos returned malformed subscriber XML"
-            ) from None
+        _parse_junos_xml(payload)
         return payload
 
     async def _fetch_active_sessions(self, observed_at: datetime) -> tuple[DeviceSession, ...]:
         payload = await self._fetch_xml()
-        try:
-            root = ET.fromstring(payload)
-        except ET.ParseError:
-            raise AdapterError(
-                AdapterErrorCode.INVALID_RESPONSE, "Junos returned malformed subscriber XML"
-            ) from None
+        root = _parse_junos_xml(payload)
 
         records: list[dict[str, str]] = []
         for element in root.iter():
@@ -309,7 +299,9 @@ class JuniperJunosAdapter:
                     AdapterErrorCode.INVALID_RESPONSE,
                     "An active Junos user has no tenant-scoped subscriber mapping",
                 )
-            address = _parse_address(record.get("ip-address", ""))
+            address = _parse_address(
+                record.get("ip-address") or record.get("ipv6-address", "")
+            )
             sessions.append(
                 DeviceSession(
                     session_id=session_id,
@@ -322,7 +314,7 @@ class JuniperJunosAdapter:
                     framed_ip_address=address,
                 )
             )
-        return tuple(sessions)
+        return tuple(sorted(sessions, key=lambda item: item.session_id))
 
     def _store_snapshot(
         self,
@@ -378,3 +370,24 @@ def _parse_address(value: str):
         raise AdapterError(
             AdapterErrorCode.INVALID_RESPONSE, "Junos returned an invalid subscriber IP address"
         ) from None
+
+
+def _parse_junos_xml(payload: bytes) -> ET.Element:
+    upper_payload = payload.upper()
+    if b"<!DOCTYPE" in upper_payload or b"<!ENTITY" in upper_payload:
+        raise AdapterError(
+            AdapterErrorCode.INVALID_RESPONSE,
+            "Junos XML response contains a prohibited document declaration",
+        )
+    try:
+        root = ET.fromstring(payload)
+    except ET.ParseError:
+        raise AdapterError(
+            AdapterErrorCode.INVALID_RESPONSE, "Junos returned malformed subscriber XML"
+        ) from None
+    if any(_local_name(element.tag) == "rpc-error" for element in root.iter()):
+        raise AdapterError(
+            AdapterErrorCode.PERMISSION_DENIED,
+            "Junos rejected the read-only subscriber inventory RPC",
+        )
+    return root
