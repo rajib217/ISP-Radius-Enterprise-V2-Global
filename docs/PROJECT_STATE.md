@@ -93,6 +93,11 @@ Last updated: 2026-12-04
 - No production authentication, credentials, schema, directory join or protocol policy changed.
 
 
+## Juniper MX adapter implementation (2026-12-04)
+- Merged PR #16 (`c2bfd677aa19f17332904a4341b2c408f290f32f`) adding the initial read-only `JuniperJunosAdapter` for active subscriber inventory.
+- CI run [47300251971](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/47300251971) passed all three jobs: unit/PostgreSQL/Ruff, Ubuntu 24.04 FreeRADIUS package validation and package-matched REST/PAP integration, and pinned FreeRADIUS REST/PAP integration.
+- The adapter is mock/CI validated only. Exact XML fixture, least-privilege NETCONF login class, model/Junos release and live MX/BNG interoperability remain pending.
+
 ## Juniper MX adapter design (2026-12-04)
 - Added `docs/JUNIPER_MX_READONLY_ADAPTER_DESIGN.md` based on Juniper's official `show subscribers` and NETCONF/Junos XML API documentation.
 - Implemented an initial read-only `JuniperJunosAdapter` with fixed `get-subscribers` NETCONF RPC, mandatory known-host verification, tenant-scoped identity mapping, bounded XML/snapshot pagination, and mock tests. The optional `juniper-netconf` extra provides `ncclient`.
