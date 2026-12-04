@@ -112,6 +112,10 @@ ALTER TABLE payment_intents
     FOREIGN KEY (tenant_id, payment_id)
     REFERENCES payments (tenant_id, id) ON DELETE RESTRICT;
 
+CREATE UNIQUE INDEX payments_manual_reference_unique
+    ON payments (tenant_id, channel, reference)
+    WHERE source_kind = 'manual';
+
 CREATE INDEX payments_subscriber_created_idx
     ON payments (tenant_id, subscriber_id, confirmed_at DESC);
 CREATE INDEX payment_intents_status_expiry_idx
