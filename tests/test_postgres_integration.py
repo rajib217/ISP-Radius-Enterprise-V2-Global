@@ -1370,7 +1370,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 service_period_start=date(2026, 12, 1),
                 service_period_end=date(2026, 12, 31),
             )
-            assert replay["id"] == invoice_id
+            assert str(replay["id"]) == invoice_id
 
             with pytest.raises(ValueError, match="different invoice request"):
                 create_invoice_draft(
@@ -1426,7 +1426,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 connection, tenant_id=tenant_id, status="issued", limit=10, offset=0,
             )
             assert listed["total"] == 1
-            assert listed["items"][0]["id"] == invoice_id
+            assert str(listed["items"][0]["id"]) == invoice_id
 
         with pytest.raises(LookupError, match="not found"):
             get_invoice(
