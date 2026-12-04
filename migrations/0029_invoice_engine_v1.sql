@@ -190,6 +190,10 @@ DECLARE
     tax_value NUMERIC(19,4);
     total_value NUMERIC(19,4);
     currency_count BIGINT;
+    journal_debit_total NUMERIC(19,4);
+    journal_currency_count BIGINT;
+    journal_status VARCHAR(16);
+    journal_reference VARCHAR(96);
 BEGIN
     IF NEW.status <> 'issued' OR OLD.status = 'issued' THEN
         RETURN NEW;
@@ -214,6 +218,26 @@ BEGIN
            AND currency <> NEW.currency
     ) THEN
         RAISE EXCEPTION 'Invoice line currency must match invoice currency';
+    END IF;
+
+    SELECT status, reference
+      INTO journal_status, journal_reference
+      FROM journal_entries
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.journal_entry_id;
+    SELECT COALESCE(SUM(amount) FILTER (WHERE side = 'debit'), 0),
+           COUNT(DISTINCT currency)
+      INTO journal_debit_total, journal_currency_count
+      FROM journal_lines
+     WHERE tenant_id = NEW.tenant_id AND journal_entry_id = NEW.journal_entry_id;
+    IF journal_status <> 'posted' OR journal_reference <> NEW.invoice_number
+       OR journal_debit_total <> NEW.total OR journal_currency_count <> 1
+       OR EXISTS (
+            SELECT 1 FROM journal_lines
+             WHERE tenant_id = NEW.tenant_id
+               AND journal_entry_id = NEW.journal_entry_id
+               AND currency <> NEW.currency
+       ) THEN
+        RAISE EXCEPTION 'Invoice must reference its posted, balanced invoice journal';
     END IF;
     RETURN NEW;
 END;
