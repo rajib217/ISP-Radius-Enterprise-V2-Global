@@ -113,7 +113,7 @@ def create_invoice_router(
             lines = []
             for item in raw_lines:
                 if not isinstance(item, dict):
-                    raise ValueError("each invoice line must be an object")
+                    raise TypeError("each invoice line must be an object")
                 plan_id = item.get("service_plan_id")
                 if plan_id is not None:
                     plan_id = str(UUID(plan_id))
