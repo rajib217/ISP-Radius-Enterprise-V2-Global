@@ -1339,7 +1339,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             line = InvoiceLineInput(
                 description="Monthly service",
                 quantity=Decimal("1.0000"),
-                unit_price=Decimal("0"),
+                unit_price=Decimal(0),
                 service_plan_id=plan_id,
             )
             draft = create_invoice_draft(
