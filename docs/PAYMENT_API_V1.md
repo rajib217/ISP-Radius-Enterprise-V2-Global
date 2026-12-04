@@ -1,6 +1,6 @@
 # Payment API v1
 
-Status: implementation is in progress on `feature/payment-intake-v1`. It is not merged or production-ready until PostgreSQL, security, Ruff and integration CI pass.
+Status: merged in PR #24 (CI run #653 green). Production readiness still requires tenant posting-profile setup, exact provider adapters and sandbox/live validation.
 
 ## Accounting model
 
@@ -80,8 +80,7 @@ All operator endpoints use the existing MFA-verified session and centralized RBA
 
 ## Deliberate v1 exclusions
 
-- Payment allocation to invoices and outstanding-balance calculation.
-- Customer-credit application, refunds, chargebacks and reversals.
+- Refunds, chargebacks and allocation reversals (allocation and derived customer-credit application are specified in `docs/PAYMENT_ALLOCATION_API_V1.md`).
 - Receipt numbering, PDF/email receipts and reconciliation.
 - Hosted checkout creation and provider-specific adapters.
 - Gateway fees, withholding, FX, tax and fiscal-period close.
