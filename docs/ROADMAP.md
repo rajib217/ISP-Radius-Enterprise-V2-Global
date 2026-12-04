@@ -79,12 +79,22 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Execute the runbook on a clean Ubuntu Server 24.04 LTS amd64 staging host and review sanitized evidence. Documentation and CI are not substitutes for this target-host test.
 
 
-### Invoice Engine v1 implementation (feature branch, CI pending)
+### Invoice Engine v1 (merged PR #23, CI green)
 - [x] Tenant-scoped invoice draft and line schema with request-digest idempotency.
 - [x] Per-tenant/year atomic invoice numbering and immutable issued invoice snapshots.
 - [x] Decimal-only line calculations and PostgreSQL issue-total validation.
 - [x] Tenant/currency ledger posting profiles and atomic invoice-to-journal posting.
 - [x] Operator draft, issue, detail and paginated list API routes with existing session/RBAC/CSRF protections.
-- [ ] PostgreSQL integration and unit CI green; merge only after all required jobs pass.
+- [x] PostgreSQL integration and unit CI green; all three required CI jobs passed on run #618.
 - [ ] Configure posting profiles through an authorized accounting setup workflow.
 - [ ] Implement payments, allocation, customer-credit balances, refunds, credit/debit notes and receipts as separate subsequent milestones.
+
+
+### Payment Intake v1 implementation (feature branch, CI pending)
+- [x] Migration 0030 for tenant-scoped payment records, intents, gateway event receipts and posting profiles.
+- [x] Decimal-safe manual payment posting and idempotency service.
+- [x] Provider-neutral verified gateway event contract, server-owned tenant/provider registry and replay-safe event processor.
+- [x] Operator manual-payment, payment-intent, list/detail and signed webhook API routes.
+- [ ] PostgreSQL integration, security and Ruff CI green; merge only after all required jobs pass.
+- [ ] Register and validate exact provider adapters, signatures, replay windows and sandbox interoperability.
+- [ ] Implement payment allocation and customer-credit application as the next separate milestone.
