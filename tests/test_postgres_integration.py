@@ -1266,6 +1266,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
         create_invoice_draft,
         get_invoice,
         issue_invoice,
+        list_invoices,
     )
 
     connection = psycopg.connect(DATABASE_URL)
@@ -1421,6 +1422,11 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 (tenant_id, issued["journal_entry_id"]),
             ).fetchone()
             assert journal_totals == (Decimal("600.0000"), Decimal("600.0000"))
+            listed = list_invoices(
+                connection, tenant_id=tenant_id, status="issued", limit=10, offset=0,
+            )
+            assert listed["total"] == 1
+            assert listed["items"][0]["id"] == invoice_id
 
         with pytest.raises(LookupError, match="not found"):
             get_invoice(
