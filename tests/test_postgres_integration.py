@@ -1253,5 +1253,5 @@ def test_posted_journal_must_balance_and_reversal_must_exactly_invert():
             """,
             (tenant_id, original_id),
         ).fetchone()
-        assert state == ("reversed", "posted", original_id)
+        assert state == ("reversed", "posted", str(original_id))
         connection.execute("SET CONSTRAINTS ALL IMMEDIATE")
