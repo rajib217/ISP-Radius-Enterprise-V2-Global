@@ -49,7 +49,7 @@
 - [x] Implement and merge Juniper MX BNG read-only subscriber inventory adapter and mock tests using the fixed NETCONF `get-subscribers` RPC (PR #16). Mock/CI validation passed; live-device gates remain open.
 - [ ] Validate Juniper XML fixtures, least-privilege NETCONF access, and live MX/BNG interoperability for an explicitly recorded model and Junos release.
 - [ ] Huawei BNG read-only active-subscriber inventory adapter, using only a verified model/release-specific operational interface (NETCONF/YANG or a fixed read-only CLI profile where NETCONF is unavailable).
-- [ ] Huawei OLT read-only ONU/ONT, PON-port, optical-metrics and alarm inventory architecture, with model/release-specific YANG/MIB profiles and a separate device-inventory contract.
+- [x] Define Huawei OLT read-only ONU/ONT, PON-port, optical-metrics and alarm architecture (PR #17) and a separate capability-gated device-inventory contract v1. Model/release-specific YANG/MIB drivers and live hardware validation remain pending.
 - [ ] Validate Huawei BNG/OLT model, VRP release, board, YANG revision and MIB compatibility against controlled lab devices.
 - [ ] OLT adapter SDK and separate vendor drivers based on verified APIs/MIBs/firmware.
 
