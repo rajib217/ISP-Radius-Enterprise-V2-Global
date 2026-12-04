@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -22,7 +22,7 @@ Last updated: 2026-12-03
 - MS-CHAPv2 verifier threat model, external-verifier non-production POC plan and tenant-safe external-principal mapping contract documented; no credential or production protocol changes.
 - FreeRADIUS 3.2 deployment installer merged in PR #12. It defaults to prepare-only, supports an explicit Ubuntu 24.04 amd64 REST-module install, and leaves active virtual-server/NAS client changes operator-reviewed.
 - Network adapter contract v1 merged in PR #13: typed adapter errors, server-derived request context, bounded read-only session inventory, and explicit capability enforcement.
-- MikroTik RouterOS read-only PPP session adapter implementation is in progress on `feature/mikrotik-routeros-readonly-session-adapter`. It uses HTTPS GET only, tenant-scoped username mapping, bounded response/snapshot pagination, and no device mutation. Mock CI and live RouterOS interoperability gates remain pending.
+- MikroTik RouterOS read-only PPP active-session inventory adapter merged in PR #14 (`dd545727948ca9507086e95ec8316613a08a9963`). It uses HTTPS GET only, trusted TLS, tenant-scoped username mapping, bounded response/snapshot pagination, and no device mutation. Mock/unit/PostgreSQL/Ruff, Ubuntu 24.04 package validation, and FreeRADIUS REST/PAP CI jobs passed in run [47179537988](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/47179537988). Live RouterOS CHR/hardware interoperability remains pending; no live-device compatibility is claimed.
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
@@ -68,7 +68,7 @@ Last updated: 2026-12-03
 - Exact package inventory is retained as the `ubuntu-24.04-amd64-radius-package-inventory` workflow artifact. The recorded versions are evidence from the CI runner, not immutable production pins.
 
 ## Next work
-1. Complete and validate the MikroTik RouterOS read-only PPP session adapter with mock tests, then run a controlled RouterOS CHR/hardware interoperability test. Keep all device mutations disabled.
+1. Run a controlled MikroTik RouterOS CHR/hardware interoperability test against the merged read-only PPP session adapter. Keep all device mutations disabled; mock CI is not live-device evidence.
 2. Execute docs/UBUNTU_24_04_CLEAN_HOST_VALIDATION.md on a fresh Ubuntu Server 24.04 LTS amd64 staging host, then complete controlled staging PAP/NAS interoperability tests. CI package inventory is not a substitute.
 3. Complete the isolated Samba AD lab plan in docs/SAMBA_AD_ISOLATED_VERIFIER_LAB.md using two independent synthetic authorities and no trust relationship.
 4. Prove tenant-safe mapped-principal handoff and all fail-closed acceptance cases before any verifier runtime implementation.
