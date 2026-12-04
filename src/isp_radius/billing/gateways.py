@@ -85,7 +85,7 @@ class PaymentGatewayRegistry:
             raise ValueError("provider key must be a lowercase provider slug")
         tenant = str(UUID(tenant_id))
         if not callable(getattr(verifier, "verify_and_parse", None)):
-            raise ValueError("gateway verifier must implement verify_and_parse")
+            raise TypeError("gateway verifier must implement verify_and_parse")
         if provider in self._bindings:
             raise ValueError("payment gateway provider is already registered")
         self._bindings[provider] = PaymentGatewayBinding(tenant, verifier)
