@@ -239,7 +239,7 @@ def get_invoice_balance(
           LEFT JOIN payment_allocations a
             ON a.tenant_id = i.tenant_id AND a.invoice_id = i.id
          WHERE i.tenant_id = %s AND i.id = %s
-         GROUP BY i.id
+         GROUP BY i.tenant_id, i.id
         """,
         (tenant_id, invoice_id),
     ).fetchone()
