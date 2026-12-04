@@ -1447,3 +1447,300 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             )
     finally:
         connection.close()
+
+
+def test_payment_manual_gateway_idempotency_and_ledger_posting():
+    from decimal import Decimal
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.gateways import VerifiedGatewayEvent
+    from isp_radius.billing.payments import (
+        create_payment_intent,
+        get_payment,
+        get_payment_intent,
+        list_payments,
+        process_verified_gateway_event,
+        record_manual_payment,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    settlement_id, credit_id = str(uuid4()), str(uuid4())
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Payment Intake Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"payment-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"payment-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("payment-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'PAY-BASIC', 'Payment Basic', 500, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'payment-user', 'Payment Customer', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-CASH', 'Cash and Clearing', 'asset', 'BDT'),
+                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT')
+                """,
+                (settlement_id, tenant_id, credit_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES
+                    (%s, 'BDT', 'bank_transfer', %s, %s),
+                    (%s, 'BDT', 'gateway', %s, %s)
+                """,
+                (tenant_id, settlement_id, credit_id,
+                 tenant_id, settlement_id, credit_id),
+            )
+
+            received_at = datetime.now(UTC) - timedelta(minutes=2)
+            manual = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="manual-payment-integration-001",
+                amount=Decimal("125.5000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="BANK-REF-1001",
+                reason="Verified customer bank transfer",
+                payer_name="Payment Customer",
+                received_at=received_at,
+            )
+            assert manual["payment_number"] == "PAY-2026-000001"
+            assert manual["amount"] == Decimal("125.5000")
+            replay = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="manual-payment-integration-001",
+                amount=Decimal("125.5000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="BANK-REF-1001",
+                reason="Verified customer bank transfer",
+                payer_name="Payment Customer",
+                received_at=received_at,
+            )
+            assert str(replay["id"]) == str(manual["id"])
+            with pytest.raises(ValueError, match="different payment"):
+                record_manual_payment(
+                    connection,
+                    tenant_id=tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=operator_id,
+                    idempotency_key="manual-payment-integration-001",
+                    amount=Decimal("126.0000"),
+                    currency="BDT",
+                    channel="bank_transfer",
+                    reference="BANK-REF-1001",
+                    reason="Verified customer bank transfer",
+                    payer_name="Payment Customer",
+                    received_at=received_at,
+                )
+
+            manual_journal = connection.execute(
+                """
+                SELECT status FROM journal_entries
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, manual["journal_entry_id"]),
+            ).fetchone()
+            assert manual_journal == ("posted",)
+
+            expiry = datetime.now(UTC) + timedelta(minutes=10)
+            intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="payment-intent-integration-001",
+                provider="testgateway",
+                provider_order_reference="ORDER-1001",
+                amount=Decimal("300.0000"),
+                currency="BDT",
+                expires_at=expiry,
+            )
+            assert intent["status"] == "pending"
+            event_time = datetime.now(UTC)
+            event = VerifiedGatewayEvent(
+                event_id="event-1001",
+                order_reference="ORDER-1001",
+                external_transaction_id="GW-TXN-1001",
+                status="confirmed",
+                amount=Decimal("300.0000"),
+                currency="BDT",
+                occurred_at=event_time,
+                payload_digest="a" * 64,
+            )
+            result = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway", event=event
+            )
+            assert result["outcome"] == "confirmed"
+            assert result["payment"]["payment_number"] == "PAY-2026-000002"
+            duplicate = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway", event=event
+            )
+            assert duplicate["duplicate"] is True
+            assert str(duplicate["payment"]["id"]) == str(result["payment"]["id"])
+
+            second_event = VerifiedGatewayEvent(
+                event_id="event-1001-retry",
+                order_reference="ORDER-1001",
+                external_transaction_id="GW-TXN-1001",
+                status="confirmed",
+                amount=Decimal("300.0000"),
+                currency="BDT",
+                occurred_at=event_time,
+                payload_digest="b" * 64,
+            )
+            retry_result = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway", event=second_event
+            )
+            assert retry_result["outcome"] == "confirmed"
+            assert retry_result["duplicate"] is True
+
+            confirmed_intent = get_payment_intent(
+                connection, tenant_id=tenant_id, intent_id=str(intent["id"])
+            )
+            assert confirmed_intent["status"] == "confirmed"
+            assert str(confirmed_intent["payment_id"]) == str(result["payment"]["id"])
+
+            wrong_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="payment-intent-integration-002",
+                provider="testgateway",
+                provider_order_reference="ORDER-1002",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+            rejected = process_verified_gateway_event(
+                connection,
+                tenant_id=tenant_id,
+                provider="testgateway",
+                event=VerifiedGatewayEvent(
+                    event_id="event-1002",
+                    order_reference="ORDER-1002",
+                    external_transaction_id="GW-TXN-1002",
+                    status="confirmed",
+                    amount=Decimal("101.0000"),
+                    currency="BDT",
+                    occurred_at=datetime.now(UTC),
+                    payload_digest="c" * 64,
+                ),
+            )
+            assert rejected["outcome"] == "rejected"
+            assert get_payment_intent(
+                connection, tenant_id=tenant_id, intent_id=str(wrong_intent["id"])
+            )["status"] == "pending"
+
+            failed_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="payment-intent-integration-003",
+                provider="testgateway",
+                provider_order_reference="ORDER-1003",
+                amount=Decimal("50.0000"),
+                currency="BDT",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+            failed_result = process_verified_gateway_event(
+                connection,
+                tenant_id=tenant_id,
+                provider="testgateway",
+                event=VerifiedGatewayEvent(
+                    event_id="event-1003",
+                    order_reference="ORDER-1003",
+                    external_transaction_id="GW-TXN-1003",
+                    status="failed",
+                    amount=Decimal("50.0000"),
+                    currency="BDT",
+                    occurred_at=datetime.now(UTC),
+                    payload_digest="d" * 64,
+                ),
+            )
+            assert failed_result["outcome"] == "failed"
+            assert get_payment_intent(
+                connection, tenant_id=tenant_id, intent_id=str(failed_intent["id"])
+            )["status"] == "failed"
+
+            payments = list_payments(connection, tenant_id=tenant_id, limit=10, offset=0)
+            assert payments["total"] == 2
+            assert len(payments["items"]) == 2
+
+        with pytest.raises(LookupError, match="not found"):
+            get_payment(connection, tenant_id=str(uuid4()), payment_id=str(manual["id"]))
+
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE payments SET amount = 1 WHERE tenant_id = %s AND id = %s",
+                (tenant_id, manual["id"]),
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "DELETE FROM payments WHERE tenant_id = %s AND id = %s",
+                (tenant_id, manual["id"]),
+            )
+        event_row = connection.execute(
+            """
+            SELECT id FROM payment_gateway_events
+             WHERE tenant_id = %s AND provider_event_id = 'event-1001'
+            """,
+            (tenant_id,),
+        ).fetchone()
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE payment_gateway_events SET outcome = 'rejected' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, event_row[0]),
+            )
+    finally:
+        connection.close()
