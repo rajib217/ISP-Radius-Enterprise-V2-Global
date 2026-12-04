@@ -252,7 +252,7 @@ def create_payment_router(
             event = binding.verifier.verify_and_parse(
                 raw_body=raw_body, signature=signature, timestamp=timestamp
             )
-        except PaymentVerificationError:
+        except (PaymentVerificationError, ValueError):
             raise HTTPException(status_code=401, detail="Gateway signature verification failed") from None
         try:
             with connection.transaction():
