@@ -40,7 +40,7 @@ def _timestamp(value: object, field: str) -> datetime:
     if not isinstance(value, str):
         raise HTTPException(status_code=400, detail=f"{field} must be an ISO-8601 timestamp")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"{field} is invalid") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
