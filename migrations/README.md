@@ -105,7 +105,7 @@ Creates a PostgreSQL-backed fixed-window counter table. Each bucket key is a SHA
 
 ## 0028: Financial journal hardening
 
-Adds account-currency foreign-key enforcement for journal lines; serializes journal-line changes against parent journal state; prevents line movement across journal headers; makes posted/reversed journal headers immutable; prohibits journal deletion; and requires linked posted reversals to exactly invert original account/currency totals. These controls harden the journal foundation only. Invoice, payment, allocation, refund, receipt, tax and fiscal-period workflows remain separate future implementation work.
+Adds account-currency foreign-key enforcement for journal lines; serializes journal-line changes against parent journal state; prevents line movement across journal headers; makes posted/reversed journal headers immutable; prohibits journal deletion; and requires linked posted reversals to exactly invert original account/currency totals. These controls harden the journal foundation. Migration 0029 builds the first invoice issue workflow on this ledger; payment, allocation, refund, receipt, tax configuration and fiscal-period workflows remain separate future implementation work.
 
 
 ## 0029: Invoice Engine v1
