@@ -107,7 +107,7 @@ Existing journal constraints should be reviewed and hardened before financial po
 
 ## 7. API contract direction
 
-Proposed versioned operator endpoints (exact route names to be finalized with the service/API implementation):
+Implemented Invoice Engine v1 operator endpoints and planned later workflow endpoints:
 
 - `POST /operator/invoices/drafts`
 - `POST /operator/invoices/{invoice_id}/issue`
