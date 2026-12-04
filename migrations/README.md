@@ -3,8 +3,8 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0027 in filename order.
-- These migrations assume an empty database for the baseline. Migrations 0013 through 0015 are additive and do not rewrite subscriber or financial data.
+- Apply every numbered migration from 0001 through 0028 in filename order.
+- These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
 - The application role should not own tables or have permission to bypass tenant-scoped service access.
@@ -15,9 +15,9 @@ Every tenant-owned record includes tenant_id and application queries must includ
 
 ## Accounting invariants
 
-Money uses NUMERIC(19,4), never floating point. A posted journal is checked at transaction commit for at least two lines, one currency, and equal debit/credit totals. Lines become immutable once the journal is posted or reversed. Corrections use a separate linked reversal.
+Money uses NUMERIC(19,4), never floating point. A posted journal is checked at transaction commit for at least two lines, one currency, and equal debit/credit totals. Migration 0028 additionally binds journal-line currency to the configured account currency, serializes line changes against posting, makes posted/reversed headers immutable, prohibits journal deletion, and requires a posted reversal to exactly invert the original account/currency totals.
 
-Post in one database transaction: insert draft header, insert all lines, update status to posted, then commit. A failure rolls back the entire transaction. A reversal workflow must also lock and verify the original journal, ensure it has not already been reversed, insert the reversing draft, and update the original state atomically.
+Post in one database transaction: insert draft header, insert all lines, update status to posted, then commit. A failure rolls back the entire transaction. A reversal workflow must lock the original journal, insert a reversing draft with exact inverse lines, post the reversal and mark the original reversed in one transaction. Migration 0028 validates the final state at commit.
 
 ## Accounting event and session lifecycle
 
@@ -52,8 +52,7 @@ The tenant-scoped outbox, fenced worker leases, retry policy and RFC 5176 UDP tr
 
 ## Important scope
 
-This is a foundational schema, not a complete billing or statutory accounting implementation. It does not yet include invoices, payment allocation, taxes, fiscal-period close, a production RADIUS listener, or a migration runner. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
-
+This is a foundational schema, not a complete billing or statutory accounting implementation. It does not yet include invoices, payment allocation, taxes, fiscal-period close, a production RADIUS listener, or a migration runner. Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`; it is not a claim that those workflows are implemented. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
 
 ## Operator MFA persistence foundation (migration 0015)
 
@@ -66,40 +65,27 @@ This is a foundational schema, not a complete billing or statutory accounting im
 
 ## 0016: TOTP wrapped data key
 
-Adds the KMS-wrapped AES-256 data key to operator TOTP factor records. TOTP
-secrets are encrypted with AES-256-GCM using a fresh data key and nonce; the
-wrapped data key is stored separately and can only be unwrapped by the configured
-KMS provider. Migration 0016 is additive and precedes any TOTP enrollment flow.
-
+Adds the KMS-wrapped AES-256 data key to operator TOTP factor records. TOTP secrets are encrypted with AES-256-GCM using a fresh data key and nonce; the wrapped data key is stored separately and can only be unwrapped by the configured KMS provider. Migration 0016 is additive and precedes any TOTP enrollment flow.
 
 ## 0017: Tenant-bound operator login MFA challenges
 
-Adds an optional tenant reference to MFA challenges. Login challenges must bind
-the selected tenant at password-authentication time so the assertion response
-cannot choose or switch tenant membership. Enrollment challenges leave this
-field NULL. Existing challenges remain valid and are not rewritten.
-
+Adds an optional tenant reference to MFA challenges. Login challenges must bind the selected tenant at password-authentication time so the assertion response cannot choose or switch tenant membership. Enrollment challenges leave this field NULL. Existing challenges remain valid and are not rewritten.
 
 ## 0018: TOTP enrollment attempt limits
 
-Adds a bounded failed-verification counter to pending TOTP factors. Five invalid
-codes revoke the pending factor so enrollment cannot be brute-forced indefinitely.
-
+Adds a bounded failed-verification counter to pending TOTP factors. Five invalid codes revoke the pending factor so enrollment cannot be brute-forced indefinitely.
 
 ## 0019: Recovery and administrative factor reset
 
 Recovery generation requires password re-authentication, replaces the previous batch, and displays ten 144-bit codes once. Only SHA-256 digests are stored. Login offers a five-minute tenant-bound recovery challenge; each code is consumed atomically once. Successful recovery revokes all prior sessions and pending challenges before issuing a new session. Factor reset requires a reason and a second distinct active owner/admin in the same tenant. Approval and revocation of TOTP, passkeys, recovery codes, challenges and sessions run in one transaction. The affected operator must enroll a new factor after reset. Application MFA enforcement defaults to enabled; disabling it is permitted only in development/test. Production rollout still requires verified KMS access and operational recovery procedures.
 
-
 ## 0020: MFA verification stamps on operator sessions
 
 Adds `operator_sessions.mfa_verified_at`, set only when a WebAuthn assertion, TOTP code or one-time recovery code has been successfully verified. Production API dependencies reject legacy/password-only sessions when `OPERATOR_MFA_ENFORCED=true`. Sensitive recovery-code rotation and administrative factor-reset operations require a session with MFA verification in the preceding ten minutes. The field is written by the application only after a successful MFA ceremony.
 
-
 ## 0021: Controlled first-factor provisioning
 
 Adds administrator-issued, tenant-bound, one-time MFA enrollment invitations and a separate restricted enrollment-session store. Invitation and restricted bearer tokens are represented in PostgreSQL only by SHA-256 digests. Invitations expire within 15 minutes; restricted enrollment contexts expire within 10 minutes. The API currently supports first-factor TOTP enrollment for active non-privileged staff. Owner/Admin provisioning remains blocked pending two-person approval. These tables do not grant normal operator access; the restricted context is atomically exchanged for an MFA-verified normal session only after successful factor verification.
-
 
 ## 0022: Privileged MFA provisioning and security notification outbox
 
@@ -109,12 +95,14 @@ Adds explicit second-person approval metadata for first-factor provisioning of O
 - `0024_operator_invitation_revocation_alert.sql`: allows a non-secret alert when an enrollment invitation is revoked.
 - `0025_operator_provisioning_passkey_challenges.sql`: adds one-time WebAuthn challenges bound to restricted first-factor enrollment sessions.
 
-
 ## 0026: Notification dead-letter administration
 
 Adds bounded replay metadata to the durable notification outbox. Owner/Admin operators can inspect dead-letter metadata only within their active tenant after recent MFA verification. Manual replay requires CSRF validation, recent MFA and password re-authentication; only dead-letter rows can be requeued, attempts are reset, and manual replay is capped at ten per notification. Each successful replay is recorded in the immutable operator audit log in the same database transaction. The listing deliberately omits notification payload contents.
 
-
 ## 0027: Shared API rate limits
 
 Creates a PostgreSQL-backed fixed-window counter table. Each bucket key is a SHA-256 digest; raw client IPs, usernames, credentials and tokens are not stored. A single INSERT ... ON CONFLICT DO UPDATE statement increments or resets a counter atomically, so application workers share the same limit. The expiry index supports bounded cleanup. Schedule the repository cleanup helper prune_expired_api_rate_limits or an equivalent maintenance task for rows expired by more than one hour. Apply this migration before starting the updated API.
+
+## 0028: Financial journal hardening
+
+Adds account-currency foreign-key enforcement for journal lines; serializes journal-line changes against parent journal state; prevents line movement across journal headers; makes posted/reversed journal headers immutable; prohibits journal deletion; and requires linked posted reversals to exactly invert original account/currency totals. These controls harden the journal foundation only. Invoice, payment, allocation, refund, receipt, tax and fiscal-period workflows remain separate future implementation work.

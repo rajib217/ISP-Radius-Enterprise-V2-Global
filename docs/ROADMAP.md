@@ -54,7 +54,12 @@
 - [ ] OLT adapter SDK and separate vendor drivers based on verified APIs/MIBs/firmware.
 
 ## Phase 5: Billing, operations and commercial readiness
-- [ ] Complete invoice, payment allocation, receipt, refund and financial posting workflows with double-entry controls.
+- [x] Document invoice, payment allocation, receipt, refund and double-entry workflow requirements in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21).
+- [ ] Harden the existing journal schema and database invariants (migration 0028 branch validation pending).
+- [ ] Implement invoice lifecycle, immutable invoice lines and issue snapshots.
+- [ ] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls.
+- [ ] Implement concurrent-safe payment allocation and customer-credit balances.
+- [ ] Implement controlled refunds, credit/debit notes, receipts and reconciliation reports.
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
