@@ -1271,6 +1271,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    receivable_id, revenue_id = str(uuid4()), str(uuid4())
     invoice_id = None
     try:
         with connection.transaction():
@@ -1315,6 +1316,24 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 ) VALUES (%s, %s, 'invoice-user', 'Invoice Customer', 'active', %s)
                 """,
                 (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1100-AR', 'Accounts Receivable', 'asset', 'BDT'),
+                    (%s, %s, '4000-REV', 'Service Revenue', 'revenue', 'BDT')
+                """,
+                (receivable_id, tenant_id, revenue_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO invoice_posting_profiles (
+                    tenant_id, currency, receivable_account_id, service_revenue_account_id
+                ) VALUES (%s, 'BDT', %s, %s)
+                """,
+                (tenant_id, receivable_id, revenue_id),
             )
             line = InvoiceLineInput(
                 description="Monthly service",
@@ -1363,6 +1382,14 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                     lines=(line,),
                 )
 
+            connection.execute(
+                """
+                UPDATE service_plans
+                   SET price = 600, name = 'Invoice Basic 60M'
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, plan_id),
+            )
             issued = issue_invoice(
                 connection,
                 tenant_id=tenant_id,
@@ -1372,6 +1399,28 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             assert issued["status"] == "issued"
             assert issued["invoice_number"] == "INV-2026-000001"
             assert issued["issued_at"] is not None
+            assert issued["total"] == Decimal("600.0000")
+            assert issued["lines"][0]["unit_price"] == Decimal("600.0000")
+            assert issued["lines"][0]["plan_name"] == "Invoice Basic 60M"
+            journal = connection.execute(
+                """
+                SELECT status FROM journal_entries
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, issued["journal_entry_id"]),
+            ).fetchone()
+            assert journal == ("posted",)
+            journal_totals = connection.execute(
+                """
+                SELECT
+                    SUM(amount) FILTER (WHERE side = 'debit'),
+                    SUM(amount) FILTER (WHERE side = 'credit')
+                  FROM journal_lines
+                 WHERE tenant_id = %s AND journal_entry_id = %s
+                """,
+                (tenant_id, issued["journal_entry_id"]),
+            ).fetchone()
+            assert journal_totals == (Decimal("600.0000"), Decimal("600.0000"))
 
         with pytest.raises(LookupError, match="not found"):
             get_invoice(
