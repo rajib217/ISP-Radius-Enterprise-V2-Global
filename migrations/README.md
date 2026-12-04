@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0029 in filename order.
+- Apply every numbered migration from 0001 through 0030 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -52,7 +52,7 @@ The tenant-scoped outbox, fenced worker leases, retry policy and RFC 5176 UDP tr
 
 ## Important scope
 
-This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds the first invoice draft/issue runtime schema, but payment allocation, taxes, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
+This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds the first invoice draft/issue runtime schema and migration 0030 adds manual/gateway payment intake. Payment allocation, refunds, receipts, tenant tax policy, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
 
 ## Operator MFA persistence foundation (migration 0015)
 
@@ -116,3 +116,14 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Each tenant/currency must configure an `invoice_posting_profiles` row referencing an active asset receivable account and active revenue account. Taxed invoices additionally require an active liability tax-payable account. The operator API currently rejects non-zero tax rates until tenant tax policy is configured.
 - Issued invoice totals are checked against line totals by PostgreSQL. Issued headers and lines cannot be updated or deleted. Drafts can be edited by service code; no invoice void, credit-note, payment or allocation workflow is included yet.
 - The migration does not configure a chart of accounts or posting profile. Provision these through an authorized accounting setup workflow before invoice issue is enabled.
+
+
+## 0030: Payment Intake v1
+
+- Adds tenant-scoped payment intents, immutable confirmed payments, append-only gateway event receipts, payment numbering and tenant/currency/channel posting profiles.
+- Manual payment requests are actor-bound to a SHA-256 request digest and idempotency key. Payment amounts use fixed-precision NUMERIC and Decimal arithmetic.
+- A confirmed payment posts settlement asset debit and customer-credit liability credit in the same transaction. Payment confirmation fails closed without an active tenant posting profile.
+- Gateway events are accepted only after a provider-specific verifier returns a canonical verified event. Provider-to-tenant bindings are server-owned; no tenant is read from webhook payloads.
+- Event ID/payload digest, provider order reference, amount, currency, event timestamp, intent state and external transaction identity are checked before confirmation. Duplicate callbacks do not post twice.
+- Raw webhook bodies, signatures, card data and provider secrets are not stored. Pending, failed, cancelled, expired, mismatched and unknown-order events do not create confirmed payment journals.
+- The migration does not include payment allocation, customer-credit application, refund, receipt, hosted checkout or any concrete provider integration. No live gateway compatibility is implied.
