@@ -106,10 +106,7 @@ def create_payment_router(
         subscriber_id = payload.get("subscriber_id")
         try:
             subscriber_id = str(UUID(subscriber_id))
-            received_at = (
-                _timestamp(payload["received_at"], "received_at")
-                if payload.get("received_at") is not None else datetime.now(UTC)
-            )
+            received_at = _timestamp(payload.get("received_at"), "received_at")
             with connection.transaction():
                 payment = record_manual_payment(
                     connection,
