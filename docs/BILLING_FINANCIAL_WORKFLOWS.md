@@ -144,8 +144,8 @@ All mutation requests require authenticated operator session, tenant derived fro
 ## 9. Implementation sequence
 
 1. [x] Audit and harden the existing chart-of-accounts/journal foundation, including account currency, immutable posting and exact reversal invariants (migration 0028, merged PR #22).
-2. [in progress] Implement invoice and invoice-line domain, immutable issue snapshot, invoice API and atomic journal posting (migration 0029, PR #23 pending CI/merge).
-3. Implement payment capture/manual entry and idempotent provider callback intake.
+2. [x] Implement invoice and invoice-line domain, immutable issue snapshot, invoice API and atomic journal posting (migration 0029, PR #23 merged; CI run #618 green).
+3. [in progress] Implement payment capture/manual entry and idempotent provider callback intake (migration 0030, `feature/payment-intake-v1`; CI pending).
 4. Implement allocation and customer-credit ledger with concurrency tests.
 5. Implement refund, credit/debit notes and controlled reversal.
 6. Implement receipt generation and reconciliation reports.
@@ -160,8 +160,18 @@ This design does not assert compliance with any jurisdiction-specific tax, accou
 
 
 ## Invoice Engine v1 implementation status (2026-12-05)
-The initial runtime milestone is being implemented on `feature/invoice-engine-v1` and is not yet merged. It includes draft creation, issue, detail and bounded list endpoints under `/operator/invoices`; all routes reuse the existing tenant-bound operator session, billing RBAC and CSRF/origin protections.
+The initial runtime milestone was merged to `main` in PR #23. CI run #618 passed all required jobs. It includes draft creation, issue, detail and bounded list endpoints under `/operator/invoices`; all routes reuse the existing tenant-bound operator session, billing RBAC and CSRF/origin protections. Staging acceptance and tenant posting-profile setup remain release gates.
 
 Invoice drafts use an `Idempotency-Key` header and a stored request digest bound to the authenticated operator. Reusing the key for a different request is rejected. Service-plan/customer snapshots are refreshed from tenant-owned records at issue time. Invoice numbering is allocated atomically per tenant and year.
 
-Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. The configured receivable account must be an active asset account and the service revenue account an active revenue account. Invoice issue creates and posts the balanced journal in the same PostgreSQL transaction before freezing the invoice. Non-zero tax rates are rejected by the operator API until jurisdiction-specific tenant tax policy is implemented. Payments, allocations, refunds, credit notes, receipts and voiding are not part of this milestone.
+Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. The configured receivable account must be an active asset account and the service revenue account an active revenue account. Invoice issue creates and posts the balanced journal in the same PostgreSQL transaction before freezing the invoice. Non-zero tax rates are rejected by the operator API until jurisdiction-specific tenant tax policy is implemented. Payment intake is now a separate in-progress milestone; allocation, refunds, credit notes, receipts and voiding remain out of scope for Invoice Engine v1.
+
+
+## Payment Intake v1 implementation status (2026-12-05)
+Manual payment intake and a provider-neutral gateway event processor are being implemented on `feature/payment-intake-v1`. Migration 0030 introduces payment intents, immutable confirmed payments, append-only gateway event receipts, payment numbering and tenant/currency/channel posting profiles.
+
+Manual payment confirmation and verified gateway confirmation both post settlement asset debit and customer-credit liability credit in one PostgreSQL transaction. Gateway signatures are delegated to provider-specific verifier adapters selected through a server-owned provider-to-tenant registry. No provider-specific live compatibility is claimed, and no provider is configured by default.
+
+The operator API supports manual payment intake, gateway payment-intent registration, payment list/detail and a separate signed webhook endpoint. Pending, failed, cancelled, mismatched, expired or unknown-order events do not create confirmed payments or journals. Duplicate provider events and external transaction reuse are handled without duplicate posting.
+
+Payment allocation, customer-credit application, refunds, receipts, hosted checkout creation and provider-specific live integrations remain later milestones. See `docs/PAYMENT_API_V1.md`.

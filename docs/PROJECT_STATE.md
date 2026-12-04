@@ -64,16 +64,26 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Invoice, payment, allocation, refund, receipt and reconciliation runtime implementation remain pending. Migration 0028 ledger hardening is under review and is not yet merged.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22) and Invoice Engine v1 (PR #23) are merged. Payment Intake v1 is now in progress on `feature/payment-intake-v1`; allocation, refund, credit-note, receipt and reconciliation runtime work remains pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
 
-## Current feature branch: Invoice Engine v1
-- Branch: `feature/invoice-engine-v1`; implementation is in progress and is not merged or production-ready.
+## Merged milestone: Invoice Engine v1 (PR #23)
+- Merged to `main` in PR #23 (`84d1b04d7aedd1910127e28b50bf45a8e942d241`). Latest CI run #618 passed all three jobs, including 388 tests and Ruff lint. Staging and posting-profile setup remain release gates.
 - Migration 0029 adds tenant-scoped invoice drafts/lines, idempotency digests, per-tenant/year numbering, issue-time snapshots, immutable issued documents and tenant/currency posting profiles.
 - Runtime service provides Decimal-only calculations, tenant-scoped draft creation/read/list, actor-bound idempotency, issue-time service-plan/customer snapshots and atomic invoice journal posting.
 - Operator API routes are mounted under `/operator/invoices`, using the existing operator session, billing RBAC, origin and CSRF controls.
 - Invoice issue requires a configured posting profile: active asset receivable account, active revenue account and (when tax is later enabled) active liability tax account. The operator API rejects non-zero tax rates until tenant tax policy is implemented.
-- PostgreSQL integration coverage is being added for idempotency, issue-time plan changes, balanced ledger posting, tenant isolation and issued-document immutability. CI validation is pending.
+- PostgreSQL integration coverage passed for idempotency, issue-time plan changes, balanced ledger posting, tenant isolation and issued-document immutability.
 - Payments, allocations, customer credit, refunds, credit notes, receipts, invoice voiding and tax configuration remain out of scope for this first invoice milestone.
+
+
+## Current feature branch: Payment Intake v1
+- Branch: `feature/payment-intake-v1`; implementation and CI validation are in progress.
+- Migration 0030 adds tenant-scoped manual/gateway payment records, payment intents, immutable provider event receipts, per-tenant/year payment numbering and tenant/currency/channel posting profiles.
+- Manual payment intake uses actor-bound idempotency, required received timestamp/reference/reason, Decimal amounts and immutable payment records.
+- Provider-neutral gateway verification contract binds provider to a server-owned tenant registry. Provider-specific signature verification is delegated to an adapter; no live gateway provider is claimed as supported.
+- Confirmed payments post settlement asset debit and customer-credit liability credit in one transaction. Pending/failed/cancelled events never post money. Duplicate event and external transaction protections are implemented.
+- Operator APIs include manual payment, payment intent, list/detail and a separate signed webhook endpoint. Allocation, refunds, receipts and provider checkout creation remain out of scope.
+- Posting profiles must be configured for each tenant/currency/channel before confirmation is enabled. CI and staging validation are pending.

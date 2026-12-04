@@ -1,0 +1,266 @@
+"""Authenticated operator payment intake and verified gateway webhook routes."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from uuid import UUID, uuid4
+
+import psycopg
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+
+from isp_radius.billing.gateways import (
+    PaymentGatewayRegistry,
+    PaymentVerificationError,
+)
+from isp_radius.billing.payments import (
+    create_payment_intent,
+    get_payment,
+    list_payments,
+    process_verified_gateway_event,
+    record_manual_payment,
+)
+from isp_radius.security.operator_auth import OperatorPrincipal
+
+
+def _decimal(value: object, field: str) -> Decimal:
+    if not isinstance(value, str):
+        raise HTTPException(status_code=400, detail=f"{field} must be a decimal string")
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation:
+        raise HTTPException(status_code=400, detail=f"{field} is invalid") from None
+    if not parsed.is_finite():
+        raise HTTPException(status_code=400, detail=f"{field} must be finite")
+    return parsed
+
+
+def _timestamp(value: object, field: str) -> datetime:
+    if not isinstance(value, str):
+        raise HTTPException(status_code=400, detail=f"{field} must be an ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{field} is invalid") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise HTTPException(status_code=400, detail=f"{field} must include a timezone")
+    return parsed
+
+
+def _payload(body: bytes) -> dict[str, object]:
+    if len(body) > 32_768:
+        raise HTTPException(status_code=413, detail="Request too large")
+    try:
+        payload = json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid payment request") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid payment request")
+    return payload
+
+
+def _response(value: object) -> JSONResponse:
+    def encode(item):
+        if isinstance(item, Decimal):
+            return format(item, "f")
+        if isinstance(item, UUID):
+            return str(item)
+        if isinstance(item, datetime):
+            return item.isoformat()
+        if isinstance(item, dict):
+            return {key: encode(part) for key, part in item.items()}
+        if isinstance(item, list):
+            return [encode(part) for part in item]
+        return item
+
+    return JSONResponse(content=encode(value))
+
+
+def create_payment_router(
+    *,
+    database_dependency,
+    require_permission,
+    csrf_guard,
+    origin_guard,
+    gateway_registry: PaymentGatewayRegistry,
+) -> APIRouter:
+    router = APIRouter()
+    database_injection = Depends(database_dependency)
+    billing_write_injection = Depends(require_permission("billing:write"))
+    billing_read_injection = Depends(require_permission("billing:read"))
+
+    @router.post("/operator/payments/manual")
+    async def create_manual_payment(
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        if not idempotency_key:
+            raise HTTPException(status_code=400, detail="Idempotency-Key is required")
+        payload = _payload(await request.body())
+        subscriber_id = payload.get("subscriber_id")
+        try:
+            subscriber_id = str(UUID(subscriber_id))
+            received_at = _timestamp(payload.get("received_at"), "received_at")
+            with connection.transaction():
+                payment = record_manual_payment(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=principal.user_id,
+                    idempotency_key=idempotency_key,
+                    amount=_decimal(payload.get("amount"), "amount"),
+                    currency=payload.get("currency"),
+                    channel=payload.get("channel"),
+                    reference=payload.get("reference"),
+                    reason=payload.get("reason"),
+                    payer_name=payload.get("payer_name"),
+                    received_at=received_at,
+                )
+                connection.execute(
+                    """
+                    INSERT INTO operator_audit_events (
+                        id, tenant_id, actor_user_id, actor_kind, action,
+                        target_type, target_id, correlation_id, metadata
+                    ) VALUES (%s, %s, %s, 'operator', 'billing.payment.manual_recorded',
+                              'payment', %s, %s, jsonb_build_object('channel', %s))
+                    """,
+                    (
+                        str(uuid4()), principal.tenant_id, principal.user_id,
+                        str(payment["id"]),
+                        request.headers.get("X-Request-ID", "")[:128] or None,
+                        payment["channel"],
+                    ),
+                )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Subscriber not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        return _response(payment)
+
+    @router.post("/operator/payment-intents")
+    async def create_intent(
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        if not idempotency_key:
+            raise HTTPException(status_code=400, detail="Idempotency-Key is required")
+        payload = _payload(await request.body())
+        try:
+            subscriber_id = str(UUID(payload.get("subscriber_id")))
+            provider = payload.get("provider")
+            binding = gateway_registry.resolve(provider) if isinstance(provider, str) else None
+            if binding is None or binding.tenant_id != principal.tenant_id:
+                raise HTTPException(status_code=422, detail="Payment provider is not configured for this tenant")
+            with connection.transaction():
+                intent = create_payment_intent(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=principal.user_id,
+                    idempotency_key=idempotency_key,
+                    provider=provider,
+                    provider_order_reference=payload.get("provider_order_reference"),
+                    amount=_decimal(payload.get("amount"), "amount"),
+                    currency=payload.get("currency"),
+                    expires_at=_timestamp(payload.get("expires_at"), "expires_at"),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO operator_audit_events (
+                        id, tenant_id, actor_user_id, actor_kind, action,
+                        target_type, target_id, correlation_id, metadata
+                    ) VALUES (%s, %s, %s, 'operator', 'billing.payment_intent.created',
+                              'payment_intent', %s, %s,
+                              jsonb_build_object('provider', %s))
+                    """,
+                    (
+                        str(uuid4()), principal.tenant_id, principal.user_id,
+                        str(intent["id"]),
+                        request.headers.get("X-Request-ID", "")[:128] or None,
+                        provider,
+                    ),
+                )
+        except HTTPException:
+            raise
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Subscriber not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        return _response(intent)
+
+    @router.get("/operator/payments")
+    def read_payments(
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        subscriber_id: str | None = Query(default=None, max_length=36),
+        channel: str | None = Query(default=None, max_length=32),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                list_payments(
+                    connection, tenant_id=principal.tenant_id,
+                    subscriber_id=subscriber_id, channel=channel,
+                    limit=limit, offset=offset,
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @router.get("/operator/payments/{payment_id}")
+    def read_payment(
+        payment_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            return _response(
+                get_payment(connection, tenant_id=principal.tenant_id, payment_id=payment_id)
+            )
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Payment not found") from None
+
+    @router.post("/webhooks/payments/{provider}")
+    async def receive_gateway_event(
+        provider: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        signature: str | None = Header(default=None, alias="X-Gateway-Signature"),
+        timestamp: str | None = Header(default=None, alias="X-Gateway-Timestamp"),
+    ):
+        binding = gateway_registry.resolve(provider)
+        if binding is None:
+            raise HTTPException(status_code=404, detail="Payment provider is not configured")
+        if not signature or not timestamp:
+            raise HTTPException(status_code=401, detail="Gateway signature headers are required")
+        raw_body = await request.body()
+        if len(raw_body) > 32_768:
+            raise HTTPException(status_code=413, detail="Webhook body too large")
+        try:
+            event = binding.verifier.verify_and_parse(
+                raw_body=raw_body, signature=signature, timestamp=timestamp
+            )
+        except (PaymentVerificationError, ValueError):
+            raise HTTPException(status_code=401, detail="Gateway signature verification failed") from None
+        try:
+            with connection.transaction():
+                result = process_verified_gateway_event(
+                    connection, tenant_id=binding.tenant_id, provider=provider, event=event
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        return _response(result)
+
+    return router
