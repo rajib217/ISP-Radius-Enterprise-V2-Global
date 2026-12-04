@@ -93,10 +93,10 @@ BEGIN
       FROM payment_allocations
      WHERE tenant_id = NEW.tenant_id AND invoice_id = NEW.invoice_id;
     IF payment_allocated + NEW.amount > payment_amount THEN
-        RAISE EXCEPTION 'Allocation exceeds the payment's available amount';
+        RAISE EXCEPTION 'Allocation exceeds payment available amount';
     END IF;
     IF invoice_allocated + NEW.amount > invoice_total THEN
-        RAISE EXCEPTION 'Allocation exceeds the invoice's outstanding amount';
+        RAISE EXCEPTION 'Allocation exceeds invoice outstanding amount';
     END IF;
 
     SELECT status, reference INTO journal_status, journal_reference
