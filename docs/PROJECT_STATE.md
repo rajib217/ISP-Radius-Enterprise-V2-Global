@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22) and Invoice Engine v1 (PR #23) are merged. Payment Intake v1 is now in progress on `feature/payment-intake-v1`; allocation, refund, credit-note, receipt and reconciliation runtime work remains pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), and Payment Intake v1 (PR #24) are merged. Payment allocation/customer-credit v1 is under review on `feature/payment-allocation-credit-v1`; refunds, credit/debit notes, receipts and reconciliation runtime work remain pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -87,3 +87,20 @@ Last updated: 2026-12-05
 - Confirmed payments post settlement asset debit and customer-credit liability credit in one transaction. Pending/failed/cancelled events never post money. Duplicate event and external transaction protections are implemented.
 - Operator APIs include manual payment, payment intent, list/detail and a separate signed webhook endpoint. Allocation, refunds, receipts and provider checkout creation remain out of scope.
 - Posting profiles must be configured for each tenant/currency/channel before confirmation is enabled. CI and staging validation are pending.
+
+
+## Merged milestone: Payment Intake v1 (PR #24)
+- Merged to `main` in PR #24 (`9b98d67f79f364d0fb31a810cf34374434f7cad6`). CI run #653 passed all three required jobs.
+- Migration 0030 adds tenant-scoped immutable manual/gateway payments, payment intents, append-only gateway event receipts, payment numbering and currency/channel posting profiles.
+- Manual payments use actor-bound idempotency and duplicate-reference protection. Verified gateway callbacks use a server-owned provider-to-tenant registry and replay-safe canonical events.
+- Confirmed payments debit settlement assets and credit customer-credit liabilities atomically. This does not settle invoices or recognize revenue.
+- Operator APIs cover manual intake, payment intents, payment reads and verified provider callbacks. No provider-specific live gateway compatibility is claimed.
+
+## Current feature branch: Payment Allocation and Customer Credit v1
+- Branch: `feature/payment-allocation-credit-v1`.
+- Migration 0031 adds immutable tenant-scoped payment allocations with same-currency composite foreign keys and database-enforced payment/invoice over-allocation protection.
+- Allocation posts debit to the payment channel's customer-credit liability and credit to invoice receivables. It does not recognize revenue a second time.
+- Partial allocations, split payments across invoices and multiple payments against one invoice are supported by repeated allocation records.
+- Available customer credit and invoice outstanding balances are derived from immutable payment/allocation evidence; no mutable balance counter is introduced.
+- Operator API routes reuse existing tenant session, RBAC, origin and CSRF controls. PostgreSQL/Ruff/FreeRADIUS/Ubuntu CI is pending.
+- Refunds, allocation reversals, credit/debit notes, receipts and reconciliation remain separate milestones.
