@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -25,6 +25,7 @@ Last updated: 2026-12-04
 - MikroTik RouterOS read-only PPP active-session inventory adapter merged in PR #14 (`dd545727948ca9507086e95ec8316613a08a9963`). It uses HTTPS GET only, trusted TLS, tenant-scoped username mapping, bounded response/snapshot pagination, and no device mutation. Mock/unit/PostgreSQL/Ruff, Ubuntu 24.04 package validation, and FreeRADIUS REST/PAP CI jobs passed in run [47179537988](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/47179537988). Live RouterOS CHR/hardware interoperability remains pending; no live-device compatibility is claimed.
 - Juniper MX read-only subscriber inventory adapter merged in PR #16 (`c2bfd677aa19f17332904a4341b2c408f290f32f`). It uses a fixed NETCONF `get-subscribers` RPC, mandatory SSH host-key verification, tenant-scoped identity mapping and bounded XML/snapshot pagination. CI passed all three jobs in run [47300251971](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/47300251971). Live model/Junos release and least-privilege NETCONF validation remain pending.
 - Huawei BNG/OLT architecture proposal merged in PR #17 (`afb0728af91bf77e590cd06ab46b9a3a64ddbb70`). It keeps BNG sessions and OLT inventory separate, requires exact model/release profiles, and prohibits unverified RPC/YANG/MIB/CLI assumptions. All three CI jobs passed in run [47300665904](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/47300665904).
+- Double-entry ledger integrity hardening merged in PR #22 (`c4e94a267edfe69300de11b42d3e9c6360b7ffa8`): account-currency composite foreign keys, serialized line mutations, immutable posted/reversed headers, and exact linked reversal validation. CI run #550 passed all three required jobs.
 - OLT device-inventory contract v1 is implemented on the current feature branch: separate capability-gated ONU, PON-port, optical-metric and alarm reads; bounded opaque-ID queries/pages; timezone-aware observations; finite Decimal optical values with explicit units; and preserved vendor alarm source codes. This is a generic domain contract, not a Huawei driver or hardware compatibility claim. See `docs/ADAPTER_CONTRACT.md`.
 
 ## Current security and integration invariants
@@ -66,3 +67,13 @@ Last updated: 2026-12-04
 - Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Invoice, payment, allocation, refund, receipt and reconciliation runtime implementation remain pending. Migration 0028 ledger hardening is under review and is not yet merged.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
+
+
+## Current feature branch: Invoice Engine v1
+- Branch: `feature/invoice-engine-v1`; implementation is in progress and is not merged or production-ready.
+- Migration 0029 adds tenant-scoped invoice drafts/lines, idempotency digests, per-tenant/year numbering, issue-time snapshots, immutable issued documents and tenant/currency posting profiles.
+- Runtime service provides Decimal-only calculations, tenant-scoped draft creation/read/list, actor-bound idempotency, issue-time service-plan/customer snapshots and atomic invoice journal posting.
+- Operator API routes are mounted under `/operator/invoices`, using the existing operator session, billing RBAC, origin and CSRF controls.
+- Invoice issue requires a configured posting profile: active asset receivable account, active revenue account and (when tax is later enabled) active liability tax account. The operator API rejects non-zero tax rates until tenant tax policy is implemented.
+- PostgreSQL integration coverage is being added for idempotency, issue-time plan changes, balanced ledger posting, tenant isolation and issued-document immutability. CI validation is pending.
+- Payments, allocations, customer credit, refunds, credit notes, receipts, invoice voiding and tax configuration remain out of scope for this first invoice milestone.

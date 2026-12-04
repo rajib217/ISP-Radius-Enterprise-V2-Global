@@ -55,7 +55,7 @@
 
 ## Phase 5: Billing, operations and commercial readiness
 - [x] Document invoice, payment allocation, receipt, refund and double-entry workflow requirements in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21).
-- [ ] Harden the existing journal schema and database invariants (migration 0028 branch validation pending).
+- [x] Harden the existing journal schema and database invariants (migration 0028 merged after PostgreSQL integration, FreeRADIUS and Ubuntu 24.04 CI passed).
 - [ ] Implement invoice lifecycle, immutable invoice lines and issue snapshots.
 - [ ] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls.
 - [ ] Implement concurrent-safe payment allocation and customer-credit balances.
@@ -77,3 +77,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 ### Clean target-host validation
 - [x] Document the reproducible fresh-host package, configuration, TLS, NAS interoperability, service-recovery and evidence checklist in `docs/UBUNTU_24_04_CLEAN_HOST_VALIDATION.md`.
 - [ ] Execute the runbook on a clean Ubuntu Server 24.04 LTS amd64 staging host and review sanitized evidence. Documentation and CI are not substitutes for this target-host test.
+
+
+### Invoice Engine v1 implementation (feature branch, CI pending)
+- [x] Tenant-scoped invoice draft and line schema with request-digest idempotency.
+- [x] Per-tenant/year atomic invoice numbering and immutable issued invoice snapshots.
+- [x] Decimal-only line calculations and PostgreSQL issue-total validation.
+- [x] Tenant/currency ledger posting profiles and atomic invoice-to-journal posting.
+- [x] Operator draft, issue, detail and paginated list API routes with existing session/RBAC/CSRF protections.
+- [ ] PostgreSQL integration and unit CI green; merge only after all required jobs pass.
+- [ ] Configure posting profiles through an authorized accounting setup workflow.
+- [ ] Implement payments, allocation, customer-credit balances, refunds, credit/debit notes and receipts as separate subsequent milestones.

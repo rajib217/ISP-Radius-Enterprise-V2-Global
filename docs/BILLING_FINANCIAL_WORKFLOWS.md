@@ -1,6 +1,6 @@
 # Billing and Financial Workflow Design v1
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-05
 
 ## 1. Purpose and scope
 
@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current numbered migrations end at `0027_api_rate_limits.sql`; no invoice, payment, allocation, refund or receipt migration is present in that migration sequence.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migration 0028 ledger integrity hardening and migration 0029 Invoice Engine v1. Migration 0029 adds invoice drafts, lines, issue snapshots, numbering and posting profiles. Payment, allocation, refund and receipt migrations are not yet present.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -107,11 +107,11 @@ Existing journal constraints should be reviewed and hardened before financial po
 
 ## 7. API contract direction
 
-Proposed versioned operator endpoints (exact route names to be finalized with the service/API implementation):
+Implemented Invoice Engine v1 operator endpoints and planned later workflow endpoints:
 
-- `POST /api/v1/invoices/drafts`
-- `POST /api/v1/invoices/{invoice_id}/issue`
-- `GET /api/v1/invoices` and `GET /api/v1/invoices/{invoice_id}`
+- `POST /operator/invoices/drafts`
+- `POST /operator/invoices/{invoice_id}/issue`
+- `GET /operator/invoices` and `GET /operator/invoices/{invoice_id}`
 - `POST /api/v1/payments/manual`
 - `POST /api/v1/payments/{payment_id}/allocations`
 - `POST /api/v1/payments/{payment_id}/allocations/{allocation_id}/reverse`
@@ -143,8 +143,8 @@ All mutation requests require authenticated operator session, tenant derived fro
 
 ## 9. Implementation sequence
 
-1. Audit and harden the existing chart-of-accounts/journal foundation, including role permissions and database trigger edge cases.
-2. Implement invoice and invoice-line domain, immutable issue snapshot and invoice API.
+1. [x] Audit and harden the existing chart-of-accounts/journal foundation, including account currency, immutable posting and exact reversal invariants (migration 0028, merged PR #22).
+2. [in progress] Implement invoice and invoice-line domain, immutable issue snapshot, invoice API and atomic journal posting (migration 0029, PR #23 pending CI/merge).
 3. Implement payment capture/manual entry and idempotent provider callback intake.
 4. Implement allocation and customer-credit ledger with concurrency tests.
 5. Implement refund, credit/debit notes and controlled reversal.
@@ -157,3 +157,11 @@ All mutation requests require authenticated operator session, tenant derived fro
 Financial workflows are not production-ready until the database invariants, tenant-isolation tests, concurrency tests, duplicate-delivery tests, journal reconciliation, audit review, backup/restore and operator authorization tests pass on PostgreSQL 16+.
 
 This design does not assert compliance with any jurisdiction-specific tax, accounting or payment regulation. Tax rules, invoice fields, retention periods and financial reporting requirements must be confirmed for each deployment jurisdiction before enabling those features.
+
+
+## Invoice Engine v1 implementation status (2026-12-05)
+The initial runtime milestone is being implemented on `feature/invoice-engine-v1` and is not yet merged. It includes draft creation, issue, detail and bounded list endpoints under `/operator/invoices`; all routes reuse the existing tenant-bound operator session, billing RBAC and CSRF/origin protections.
+
+Invoice drafts use an `Idempotency-Key` header and a stored request digest bound to the authenticated operator. Reusing the key for a different request is rejected. Service-plan/customer snapshots are refreshed from tenant-owned records at issue time. Invoice numbering is allocated atomically per tenant and year.
+
+Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. The configured receivable account must be an active asset account and the service revenue account an active revenue account. Invoice issue creates and posts the balanced journal in the same PostgreSQL transaction before freezing the invoice. Non-zero tax rates are rejected by the operator API until jurisdiction-specific tenant tax policy is implemented. Payments, allocations, refunds, credit notes, receipts and voiding are not part of this milestone.

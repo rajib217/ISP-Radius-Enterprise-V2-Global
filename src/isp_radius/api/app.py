@@ -27,6 +27,7 @@ from isp_radius.aaa.authentication_dispatcher import (
 )
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
+from isp_radius.api.invoices import create_invoice_router
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
     activate_operator_totp_factor,
@@ -2632,3 +2633,14 @@ def monitoring_session_summary(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# Invoice routes reuse the established operator session, RBAC and CSRF guards.
+app.include_router(
+    create_invoice_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
