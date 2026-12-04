@@ -12,7 +12,7 @@ def test_invoice_line_amounts_use_four_decimal_half_up_rounding():
         quantity=Decimal("1.0000"),
         unit_price=Decimal("100.12345"),
         discount_amount=Decimal("0.1234"),
-        tax_rate=Decimal("0"),
+        tax_rate=Decimal(0),
     )
     assert line.amounts() == (
         Decimal("100.1235"),
@@ -25,8 +25,8 @@ def test_invoice_line_amounts_use_four_decimal_half_up_rounding():
 def test_invoice_line_rejects_discount_above_gross():
     line = InvoiceLineInput(
         description="Monthly broadband",
-        quantity=Decimal("1"),
-        unit_price=Decimal("100"),
+        quantity=Decimal(1),
+        unit_price=Decimal(100),
         discount_amount=Decimal("100.0001"),
     )
     with pytest.raises(ValueError, match="discount cannot exceed"):
@@ -41,7 +41,7 @@ def test_invoice_money_rejects_non_decimal_or_non_finite_values(value):
     with pytest.raises(ValueError):
         InvoiceLineInput(
             description="Manual charge",
-            quantity=Decimal("1"),
+            quantity=Decimal(1),
             unit_price=value,
         )
 
@@ -50,8 +50,8 @@ def test_invoice_tax_rate_is_bounded():
     with pytest.raises(ValueError, match="between zero and one"):
         InvoiceLineInput(
             description="Taxable charge",
-            quantity=Decimal("1"),
-            unit_price=Decimal("10"),
+            quantity=Decimal(1),
+            unit_price=Decimal(10),
             tax_rate=Decimal("1.0001"),
         )
 
@@ -68,13 +68,13 @@ def test_plan_line_digest_ignores_client_supplied_unit_price():
     }
     first = InvoiceLineInput(
         description="Monthly service",
-        quantity=Decimal("1"),
-        unit_price=Decimal("0"),
+        quantity=Decimal(1),
+        unit_price=Decimal(0),
         service_plan_id=plan_id,
     )
     second = InvoiceLineInput(
         description="Monthly service",
-        quantity=Decimal("1"),
+        quantity=Decimal(1),
         unit_price=Decimal("999999"),
         service_plan_id=plan_id,
     )
@@ -87,7 +87,7 @@ def test_invoice_quantity_must_remain_positive_after_rounding():
     line = InvoiceLineInput(
         description="Tiny quantity",
         quantity=Decimal("0.00001"),
-        unit_price=Decimal("1"),
+        unit_price=Decimal(1),
     )
     with pytest.raises(ValueError, match="remain positive"):
         line.amounts()
