@@ -70,7 +70,7 @@ Net allocated amount is the sum of immutable allocations minus the sum of their 
 
 ## Concurrency and tenant isolation
 
-Payment and invoice row locks serialize competing allocations. A payment cannot be over-allocated across multiple invoices, and an invoice cannot be over-allocated across multiple payments. Reversal uses the same payment-then-invoice lock order. Database triggers independently reject allocations beyond either remaining balance and reversals beyond the remaining allocation.
+Payment and invoice row locks serialize competing allocations. A payment cannot be over-allocated across multiple invoices, and an invoice cannot be over-allocated across multiple payments. Reversal uses the same payment-then-invoice lock order. Database triggers independently verify the original source-journal account mapping and reject allocations beyond either remaining balance and reversals beyond the remaining allocation.
 
 All queries and foreign keys are tenant-scoped. A payment and invoice belonging to different subscribers cannot be linked, even inside the same tenant.
 
