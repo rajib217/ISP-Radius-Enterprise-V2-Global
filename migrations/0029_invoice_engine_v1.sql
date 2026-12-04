@@ -77,7 +77,7 @@ CREATE TABLE invoice_lines (
     FOREIGN KEY (tenant_id, service_plan_id)
         REFERENCES service_plans (tenant_id, id) ON DELETE RESTRICT,
     CHECK (discount_amount <= quantity * unit_price),
-    CHECK (line_total = quantity * unit_price - discount_amount + tax_amount)
+    CHECK (line_total = round(quantity * unit_price, 4) - discount_amount + tax_amount)
 );
 
 CREATE INDEX invoice_lines_invoice_idx ON invoice_lines (tenant_id, invoice_id);
@@ -161,7 +161,7 @@ BEGIN
         RETURN NEW;
     END IF;
     SELECT COUNT(*), COUNT(DISTINCT currency),
-           COALESCE(SUM(quantity * unit_price), 0),
+           COALESCE(SUM(round(quantity * unit_price, 4)), 0),
            COALESCE(SUM(discount_amount), 0),
            COALESCE(SUM(tax_amount), 0),
            COALESCE(SUM(line_total), 0)
