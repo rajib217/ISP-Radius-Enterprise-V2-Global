@@ -107,38 +107,56 @@ def _net_allocated(
 
 
 def _posting_accounts(
-    connection: psycopg.Connection, *, tenant_id: str, currency: str, channel: str
+    connection: psycopg.Connection, *, tenant_id: str, payment_id: str, invoice_id: str
 ) -> tuple[str, str]:
     row = connection.execute(
         """
-        SELECT credit.id, credit.account_type, credit.is_active,
-               receivable.id, receivable.account_type, receivable.is_active
-          FROM payment_posting_profiles payment_profile
-          JOIN chart_of_accounts credit
-            ON credit.tenant_id = payment_profile.tenant_id
-           AND credit.id = payment_profile.customer_credit_account_id
-           AND credit.currency = payment_profile.currency
-          JOIN invoice_posting_profiles invoice_profile
-            ON invoice_profile.tenant_id = payment_profile.tenant_id
-           AND invoice_profile.currency = payment_profile.currency
-          JOIN chart_of_accounts receivable
-            ON receivable.tenant_id = invoice_profile.tenant_id
-           AND receivable.id = invoice_profile.receivable_account_id
-           AND receivable.currency = invoice_profile.currency
-         WHERE payment_profile.tenant_id = %s
-           AND payment_profile.currency = %s
-           AND payment_profile.channel = %s
+        SELECT payment_credit.id, payment_credit.account_type, payment_credit.is_active,
+               invoice_receivable.id, invoice_receivable.account_type,
+               invoice_receivable.is_active
+          FROM payments payment
+          JOIN journal_entries payment_journal
+            ON payment_journal.tenant_id = payment.tenant_id
+           AND payment_journal.id = payment.journal_entry_id
+           AND payment_journal.status = 'posted'
+          JOIN journal_lines source_credit
+            ON source_credit.tenant_id = payment.tenant_id
+           AND source_credit.journal_entry_id = payment.journal_entry_id
+           AND source_credit.side = 'credit'
+           AND source_credit.amount = payment.amount
+           AND source_credit.currency = payment.currency
+          JOIN chart_of_accounts payment_credit
+            ON payment_credit.tenant_id = payment.tenant_id
+           AND payment_credit.id = source_credit.account_id
+           AND payment_credit.currency = payment.currency
+          JOIN invoices invoice
+            ON invoice.tenant_id = payment.tenant_id
+           AND invoice.id = %s
+          JOIN journal_entries invoice_journal
+            ON invoice_journal.tenant_id = invoice.tenant_id
+           AND invoice_journal.id = invoice.journal_entry_id
+           AND invoice_journal.status = 'posted'
+          JOIN journal_lines source_receivable
+            ON source_receivable.tenant_id = invoice.tenant_id
+           AND source_receivable.journal_entry_id = invoice.journal_entry_id
+           AND source_receivable.side = 'debit'
+           AND source_receivable.amount = invoice.total
+           AND source_receivable.currency = invoice.currency
+          JOIN chart_of_accounts invoice_receivable
+            ON invoice_receivable.tenant_id = invoice.tenant_id
+           AND invoice_receivable.id = source_receivable.account_id
+           AND invoice_receivable.currency = invoice.currency
+         WHERE payment.tenant_id = %s AND payment.id = %s
         """,
-        (tenant_id, currency, channel),
+        (invoice_id, tenant_id, payment_id),
     ).fetchone()
     if row is None:
-        raise ValueError("configure payment and invoice posting profiles before allocation")
+        raise ValueError("payment and invoice must have posted source journals")
     if row[1] != "liability" or not row[2]:
-        raise ValueError("customer credit account must be an active liability account")
+        raise ValueError("original payment customer-credit account must be an active liability")
     if row[4] != "asset" or not row[5]:
-        raise ValueError("accounts receivable must be an active asset account")
+        raise ValueError("original invoice receivable account must be an active asset")
     return str(row[0]), str(row[3])
-
 
 def _post_allocation_journal(
     connection: psycopg.Connection,
@@ -238,7 +256,7 @@ def create_payment_allocation(
         raise ValueError("allocation exceeds invoice outstanding amount")
 
     credit_account, receivable_account = _posting_accounts(
-        connection, tenant_id=tenant_id, currency=payment[2], channel=payment[3]
+        connection, tenant_id=tenant_id, payment_id=payment_id, invoice_id=invoice_id
     )
     allocation_id = str(uuid4())
     now = datetime.now(UTC)
@@ -350,7 +368,7 @@ def reverse_payment_allocation(
         raise ValueError("allocation reversal exceeds remaining allocated amount")
 
     credit_account, receivable_account = _posting_accounts(
-        connection, tenant_id=tenant_id, currency=payment[2], channel=payment[3]
+        connection, tenant_id=tenant_id, payment_id=payment_id, invoice_id=invoice_id
     )
     reversal_id = str(uuid4())
     now = datetime.now(UTC)
