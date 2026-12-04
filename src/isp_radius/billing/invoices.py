@@ -493,6 +493,7 @@ def get_invoice(
         "customer_name", "customer_username", "issue_date", "due_date",
         "service_period_start", "service_period_end", "subtotal",
         "discount_total", "tax_total", "total", "created_at", "issued_at",
+        "journal_entry_id",
     )
     line_keys = (
         "id", "line_number", "description", "plan_code", "plan_name",
