@@ -1,4 +1,5 @@
 """Tests for the read-only Juniper Junos subscriber adapter."""
+
 from __future__ import annotations
 
 import asyncio
