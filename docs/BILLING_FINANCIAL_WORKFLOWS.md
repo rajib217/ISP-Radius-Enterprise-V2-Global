@@ -160,11 +160,11 @@ This design does not assert compliance with any jurisdiction-specific tax, accou
 
 
 ## Invoice Engine v1 implementation status (2026-12-05)
-The initial runtime milestone is being implemented on `feature/invoice-engine-v1` and is not yet merged. It includes draft creation, issue, detail and bounded list endpoints under `/operator/invoices`; all routes reuse the existing tenant-bound operator session, billing RBAC and CSRF/origin protections.
+The initial runtime milestone was merged to `main` in PR #23. CI run #618 passed all required jobs. It includes draft creation, issue, detail and bounded list endpoints under `/operator/invoices`; all routes reuse the existing tenant-bound operator session, billing RBAC and CSRF/origin protections. Staging acceptance and tenant posting-profile setup remain release gates.
 
 Invoice drafts use an `Idempotency-Key` header and a stored request digest bound to the authenticated operator. Reusing the key for a different request is rejected. Service-plan/customer snapshots are refreshed from tenant-owned records at issue time. Invoice numbering is allocated atomically per tenant and year.
 
-Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. The configured receivable account must be an active asset account and the service revenue account an active revenue account. Invoice issue creates and posts the balanced journal in the same PostgreSQL transaction before freezing the invoice. Non-zero tax rates are rejected by the operator API until jurisdiction-specific tenant tax policy is implemented. Payments, allocations, refunds, credit notes, receipts and voiding are not part of this milestone.
+Issuing an invoice requires a tenant/currency `invoice_posting_profiles` row. The configured receivable account must be an active asset account and the service revenue account an active revenue account. Invoice issue creates and posts the balanced journal in the same PostgreSQL transaction before freezing the invoice. Non-zero tax rates are rejected by the operator API until jurisdiction-specific tenant tax policy is implemented. Payment intake is now a separate in-progress milestone; allocation, refunds, credit notes, receipts and voiding remain out of scope for Invoice Engine v1.
 
 
 ## Payment Intake v1 implementation status (2026-12-05)
