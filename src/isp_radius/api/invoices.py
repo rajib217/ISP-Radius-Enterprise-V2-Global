@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from isp_radius.billing.invoices import (
@@ -15,6 +15,7 @@ from isp_radius.billing.invoices import (
     create_invoice_draft,
     get_invoice,
     issue_invoice,
+    list_invoices,
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
 
@@ -195,6 +196,28 @@ def create_invoice_router(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(invoice)
+
+    @router.get("/operator/invoices")
+    def read_invoices(
+        connection: psycopg.Connection = Depends(database_dependency),
+        principal: OperatorPrincipal = Depends(require_permission("invoices:read")),
+        status_filter: str | None = Query(default=None, alias="status"),
+        subscriber_id: str | None = Query(default=None, max_length=36),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            result = list_invoices(
+                connection,
+                tenant_id=principal.tenant_id,
+                status=status_filter,
+                subscriber_id=subscriber_id,
+                limit=limit,
+                offset=offset,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        return _response(result)
 
     @router.get("/operator/invoices/{invoice_id}")
     def read_invoice(
