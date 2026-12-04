@@ -75,7 +75,7 @@ def test_plan_line_digest_ignores_client_supplied_unit_price():
     second = InvoiceLineInput(
         description="Monthly service",
         quantity=Decimal(1),
-        unit_price=Decimal("999999"),
+        unit_price=Decimal(999999),
         service_plan_id=plan_id,
     )
     assert _request_digest(**common, lines=(first,)) == _request_digest(
