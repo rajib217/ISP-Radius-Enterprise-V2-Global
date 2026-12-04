@@ -82,7 +82,7 @@ CREATE TABLE invoice_lines (
         REFERENCES invoices (tenant_id, id) ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, service_plan_id)
         REFERENCES service_plans (tenant_id, id) ON DELETE RESTRICT,
-    CHECK (discount_amount <= quantity * unit_price),
+    CHECK (discount_amount <= round(quantity * unit_price, 4)),
     CHECK (line_total = round(quantity * unit_price, 4) - discount_amount + tax_amount)
 );
 
