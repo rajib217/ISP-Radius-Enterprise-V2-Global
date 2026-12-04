@@ -62,6 +62,8 @@ def _response(invoice: dict[str, object]) -> JSONResponse:
     def encode(value):
         if isinstance(value, Decimal):
             return format(value, "f")
+        if isinstance(value, UUID):
+            return str(value)
         if isinstance(value, (date,)):
             return value.isoformat()
         if hasattr(value, "isoformat"):
