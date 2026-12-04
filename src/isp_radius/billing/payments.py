@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
 import psycopg
@@ -298,7 +298,7 @@ def create_payment_intent(
     if not isinstance(provider, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", provider):
         raise ValueError("provider key must be a lowercase provider slug")
     if not isinstance(provider_order_reference, str):
-        raise ValueError("provider order reference is required")
+        raise TypeError("provider order reference must be a string")
     provider_order_reference = provider_order_reference.strip()
     if not 1 <= len(provider_order_reference) <= 128:
         raise ValueError("provider order reference is required")
