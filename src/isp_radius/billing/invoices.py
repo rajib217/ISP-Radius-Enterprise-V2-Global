@@ -9,7 +9,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
 
 import psycopg
@@ -21,13 +21,29 @@ _ZERO = Decimal("0.0000")
 def _money(value: Decimal) -> Decimal:
     if not isinstance(value, Decimal) or not value.is_finite():
         raise ValueError("money values must be finite Decimal instances")
-    return value.quantize(_MONEY, rounding=ROUND_HALF_UP)
+    if abs(value) >= Decimal("1000000000000000"):
+        raise ValueError("money value exceeds NUMERIC(19,4) capacity")
+    try:
+        return value.quantize(_MONEY, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ValueError("money value exceeds NUMERIC(19,4) capacity") from exc
 
 
 def _quantity(value: Decimal) -> Decimal:
     if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
         raise ValueError("quantity must be a finite positive Decimal")
-    return value.quantize(_MONEY, rounding=ROUND_HALF_UP)
+    if value >= Decimal("1000000000000000"):
+        raise ValueError("quantity exceeds NUMERIC(19,4) capacity")
+    try:
+        return value.quantize(_MONEY, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ValueError("quantity exceeds NUMERIC(19,4) capacity") from exc
+
+
+def _rate(value: Decimal) -> Decimal:
+    if not isinstance(value, Decimal) or not value.is_finite() or value < 0 or value > 1:
+        raise ValueError("tax_rate must be between zero and one")
+    return value.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +108,7 @@ def _request_digest(
                 "quantity": str(_quantity(line.quantity)),
                 "unit_price": str(_money(line.unit_price)),
                 "discount_amount": str(_money(line.discount_amount)),
-                "tax_rate": str(line.tax_rate),
+                "tax_rate": str(_rate(line.tax_rate)),
                 "service_plan_id": line.service_plan_id,
             }
             for line in lines
@@ -206,7 +222,7 @@ def create_invoice_draft(
             quantity=line.quantity,
             unit_price=unit_price,
             discount_amount=line.discount_amount,
-            tax_rate=line.tax_rate,
+            tax_rate=_rate(line.tax_rate),
             service_plan_id=plan_id,
         )
         gross, discount, tax, total = normalized.amounts()
@@ -223,7 +239,7 @@ def create_invoice_draft(
             (
                 str(uuid4()), tenant_id, invoice_id, index, plan_id,
                 description, plan_code, plan_name, _quantity(line.quantity),
-                unit_price, _money(line.discount_amount), line.tax_rate, tax,
+                unit_price, _money(line.discount_amount), _rate(line.tax_rate), tax,
                 total, currency,
             ),
         )
@@ -316,7 +332,7 @@ def issue_invoice(
         discount = _money(discount)
         if discount > gross:
             raise ValueError("updated service plan price is below the draft discount")
-        tax = _money((gross - discount) * tax_rate)
+        tax = _money((gross - discount) * _rate(tax_rate))
         line_total = _money(gross - discount + tax)
         totals = [
             totals[0] + gross,
