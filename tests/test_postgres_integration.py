@@ -3412,6 +3412,8 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
 
 
 def test_accounting_reports_preserve_reversed_journal_history_and_currency_totals():
+    from decimal import Decimal
+
     from isp_radius.billing.reports import (
         get_general_ledger,
         get_income_statement,
