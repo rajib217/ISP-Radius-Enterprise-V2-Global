@@ -157,7 +157,7 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Insert triggers lock the invoice, enforce the remaining receivable after net payment allocations and prior credit notes, and verify the posted balanced source-account journal.
 - A companion payment-allocation trigger prevents later allocations from consuming an amount already credited.
 - Credit-note history is append-only. Releasing an already allocated amount requires an explicit payment-allocation reversal before issuing the credit note.
-- Debit notes, tax adjustments, excess-credit liability treatment, refunds and receipts remain separate workflows.
+- Debit notes, tax adjustments, excess-credit liability treatment and receipts remain separate workflows.
 
 
 ## 0034: Debit Notes v1
