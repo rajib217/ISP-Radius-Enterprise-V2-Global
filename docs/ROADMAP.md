@@ -160,8 +160,15 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #47526801823.
 - [ ] Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance reconciliation remain separate milestones.
 
-### Accounting Reports v1 (new feature branch)
-- [ ] Implement tenant-scoped trial balance, general ledger account activity and income statement from posted/reversed journal history.
-- [ ] Preserve historical accounting effects when an original posted journal is later reversed; include the linked reversal without double-counting.
-- [ ] Keep each currency separate and use tenant timezone for report date boundaries.
-- [ ] Add read-only billing APIs, pagination, integration tests and API documentation.
+### Accounting Reports v1 (merged PR #34, CI green)
+- [x] Implement tenant-scoped trial balance, general ledger account activity and income statement from posted/reversed journal history.
+- [x] Preserve historical accounting effects when an original posted journal is later reversed; include the linked reversal without double-counting.
+- [x] Keep each currency separate and use tenant timezone for report date boundaries.
+- [x] Add read-only billing APIs, pagination, integration tests and API documentation; 446 tests passed and Ruff passed on CI run #939.
+
+### Accounting Configuration v1 (new feature branch)
+- [ ] Implement tenant-scoped chart-of-accounts list/create and safe metadata updates.
+- [ ] Configure invoice posting profiles with active asset receivable, revenue and optional liability tax accounts.
+- [ ] Configure payment posting profiles with active asset settlement and liability customer-credit accounts per currency/channel.
+- [ ] Enforce immutable account identity/type/currency, account type/currency compatibility, audit events and tenant isolation.
+- [ ] Add operator APIs, PostgreSQL integration tests and configuration API documentation.

@@ -1,6 +1,6 @@
 # Accounting Reports API v1
 
-Status: implementation in progress on `feature/accounting-reports-v1`.
+Status: merged to `main` in PR #34. CI run #939 passed all required jobs.
 
 ## Scope
 

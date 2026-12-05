@@ -226,3 +226,7 @@ A batch can close only when its stored totals/date range match the imported line
 
 ## Accounting Reports v1 implementation status (2026-12-05)
 Read-only accounting reports are being implemented on `feature/accounting-reports-v1`. The first scope is a tenant-local trial balance, general ledger account activity and income statement over posted/reversed journal history. Reports keep currencies separate and do not mutate the ledger. Balance sheet presentation, tax/fiscal reporting, cash flow, FX, export and period close remain separate milestones. See `docs/ACCOUNTING_REPORTS_API_V1.md`.
+
+
+## Accounting Configuration v1 implementation status (2026-12-05)
+Tenant-scoped chart-of-accounts management and invoice/payment posting-profile configuration are being implemented on `feature/accounting-configuration-v1`. Account identity, type and currency are immutable through the API; posting profiles validate active tenant-owned accounts and required accounting types. Mutations use billing write permission, CSRF/origin checks and audit events. Tax policy, fiscal-period configuration and arbitrary account merges remain separate. See `docs/ACCOUNTING_CONFIGURATION_API_V1.md`.
