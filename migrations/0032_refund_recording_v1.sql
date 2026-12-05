@@ -42,6 +42,7 @@ DECLARE
     payment_amount NUMERIC(19,4);
     payment_currency CHAR(3);
     payment_channel VARCHAR(32);
+    payment_confirmed_at TIMESTAMPTZ;
     payment_journal_id UUID;
     net_allocated NUMERIC(19,4);
     total_refunded NUMERIC(19,4);
@@ -50,14 +51,17 @@ DECLARE
     journal_debit NUMERIC(19,4);
     journal_currency_count BIGINT;
 BEGIN
-    SELECT amount, currency, channel, journal_entry_id
-      INTO payment_amount, payment_currency, payment_channel, payment_journal_id
+    SELECT amount, currency, channel, confirmed_at, journal_entry_id
+      INTO payment_amount, payment_currency, payment_channel, payment_confirmed_at, payment_journal_id
       FROM payments
      WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id
      FOR UPDATE;
 
     IF payment_amount IS NULL THEN
         RAISE EXCEPTION 'Payment not found for refund';
+    END IF;
+    IF NEW.refunded_at < payment_confirmed_at THEN
+        RAISE EXCEPTION 'Refund timestamp cannot precede payment confirmation';
     END IF;
     IF NEW.currency <> payment_currency OR NEW.refund_channel <> payment_channel THEN
         RAISE EXCEPTION 'Refund currency and channel must match the original payment';
