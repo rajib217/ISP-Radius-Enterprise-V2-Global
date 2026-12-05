@@ -205,6 +205,18 @@ def get_live_trial_balance(
     tenant_id = _uuid(tenant_id)
     if not isinstance(as_of, date):
         raise ValueError("trial-balance as-of value must be a date")
+    tenant = connection.execute(
+        "SELECT timezone FROM tenants WHERE id = %s",
+        (tenant_id,),
+    ).fetchone()
+    if tenant is None:
+        raise LookupError("tenant not found")
+    if connection.execute(
+        "SELECT 1 FROM pg_timezone_names WHERE name = %s",
+        (tenant[0],),
+    ).fetchone() is None:
+        raise ValueError("tenant timezone is not a recognized IANA timezone")
+
     rows = connection.execute(
         """
         SELECT account.id, account.code, account.name, account.account_type,
