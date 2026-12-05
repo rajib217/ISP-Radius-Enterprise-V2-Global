@@ -257,7 +257,7 @@ def get_live_trial_balance(
             ON entry.tenant_id = line.tenant_id
            AND entry.id = line.journal_entry_id
            AND entry.status IN ('posted', 'reversed')
-           AND (entry.effective_at AT TIME ZONE tenant.timezone)::date <= %s
+           AND entry.effective_at < ((%s + 1)::timestamp AT TIME ZONE tenant.timezone)
          WHERE account.tenant_id = %s
          GROUP BY account.id, account.code, account.name,
                   account.account_type, account.currency
