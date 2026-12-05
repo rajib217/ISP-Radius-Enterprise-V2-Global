@@ -146,8 +146,8 @@ All mutation requests require authenticated operator session, tenant derived fro
 1. [x] Audit and harden the existing chart-of-accounts/journal foundation, including account currency, immutable posting and exact reversal invariants (migration 0028, merged PR #22).
 2. [x] Implement invoice and invoice-line domain, immutable issue snapshot, invoice API and atomic journal posting (migration 0029, PR #23 merged; CI run #618 green).
 3. [x] Implement payment capture/manual entry and idempotent provider callback intake (migration 0030, PR #24 merged; CI run #653 green).
-4. [in progress] Implement allocation and customer-credit ledger with concurrency tests (migration 0031, `feature/payment-allocation-v1`; CI pending).
-5. Implement refund, credit/debit notes and controlled reversal.
+4. [x] Implement allocation, customer-credit ledger and partial allocation reversals with concurrency tests (migration 0031, PR #26 merged; CI run #702 green).
+5. [in progress] Implement controlled refund recording against unallocated customer credit (migration 0032, `feature/refund-recording-v1`; CI pending). Credit/debit notes and external payout initiation remain separate.
 6. Implement receipt generation and reconciliation reports.
 7. Add operator API contracts and frontend integration only after backend behavior is stable.
 8. Add migration/backup/restore/upgrade tests before production release.
@@ -184,3 +184,11 @@ Payment Intake v1 was merged to `main` in PR #24. CI run #653 passed all three j
 Allocation and partial reversal runtime work is in progress on `feature/payment-allocation-v1`. Migration 0031 adds immutable allocation rows and append-only reversal rows. The service locks payment then invoice, verifies tenant/subscriber/currency and computes net available credit/outstanding before posting a journal. Database triggers repeat over-allocation and over-reversal checks.
 
 Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posts the opposite compensating journal. Operator APIs expose allocation, reversal, balance and history. Refunds, credit notes, receipts and external money movement are not included in this milestone. See `docs/PAYMENT_ALLOCATION_API_V1.md`.
+
+
+## Refund Recording v1 implementation status (2026-12-05)
+Refund Recording v1 is under review on `feature/refund-recording-v1`. Migration 0032 adds immutable tenant-scoped refund records. The operator workflow records a refund that has already been paid outside the platform; it does not initiate bank, cash, MFS or gateway transfers.
+
+Refundable credit is derived as confirmed payment amount minus net invoice allocations and previous refunds. The payment row is locked before the balance is checked, and a PostgreSQL trigger repeats the limit check to serialize refund activity against concurrent allocation and refund operations. Refund posting debits the original customer-credit liability and credits the original settlement asset, both derived from the immutable source payment journal.
+
+The operator API requires a tenant-bound session, billing write permission, CSRF/origin checks, idempotency, a reason and an external payout reference. Refund rows are append-only and create a balanced compensating journal. Multi-operator approval, gateway refund APIs, chargebacks, credit/debit notes, receipts, tax and FX remain outside this milestone. See `docs/REFUND_API_V1.md`.
