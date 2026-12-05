@@ -3415,6 +3415,7 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
     from decimal import Decimal
 
     from isp_radius.billing.reports import (
+        get_balance_sheet,
         get_general_ledger,
         get_income_statement,
         get_trial_balance,
@@ -3567,6 +3568,26 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
                 "revenue": Decimal("100.0000"),
                 "expense": Decimal("20.0000"),
                 "net_income": Decimal("80.0000"),
+            }
+
+            balance_sheet = get_balance_sheet(
+                connection, tenant_id=tenant_id, as_of=date(2026, 2, 28)
+            )
+            assert balance_sheet["is_balanced"] is True
+            balance_bdt = next(
+                item for item in balance_sheet["currency_totals"]
+                if item["currency"] == "BDT"
+            )
+            assert balance_bdt == {
+                "currency": "BDT",
+                "assets": Decimal("80.0000"),
+                "liabilities": Decimal("0.0000"),
+                "equity_accounts": Decimal("0.0000"),
+                "unclosed_accumulated_earnings": Decimal("80.0000"),
+                "total_equity": Decimal("80.0000"),
+                "total_liabilities_and_equity": Decimal("80.0000"),
+                "balance_difference": Decimal("0.0000"),
+                "is_balanced": True,
             }
 
             ledger = get_general_ledger(

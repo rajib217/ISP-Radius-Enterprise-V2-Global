@@ -352,3 +352,126 @@ def get_general_ledger(
         "limit": limit,
         "offset": offset,
     }
+
+
+def get_balance_sheet(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    as_of: date,
+) -> dict[str, object]:
+    tenant_id = _tenant_uuid(tenant_id)
+    if not isinstance(as_of, date):
+        raise TypeError("as_of must be a calendar date")
+    timezone = _tenant_timezone(connection, tenant_id)
+    rows = connection.execute(
+        """
+        SELECT account.id, account.code, account.name, account.account_type,
+               account.currency, account.is_active,
+               COALESCE(
+                   SUM(line.amount) FILTER (
+                       WHERE entry.id IS NOT NULL AND line.side = 'debit'
+                   ), 0
+               ) AS debits,
+               COALESCE(
+                   SUM(line.amount) FILTER (
+                       WHERE entry.id IS NOT NULL AND line.side = 'credit'
+                   ), 0
+               ) AS credits
+          FROM chart_of_accounts account
+          LEFT JOIN journal_lines line
+            ON line.tenant_id = account.tenant_id
+           AND line.account_id = account.id
+          LEFT JOIN journal_entries entry
+            ON entry.tenant_id = line.tenant_id
+           AND entry.id = line.journal_entry_id
+           AND entry.status IN ('posted', 'reversed')
+           AND entry.effective_at < ((%s::date + 1)::timestamp AT TIME ZONE %s)
+         WHERE account.tenant_id = %s
+         GROUP BY account.id, account.code, account.name, account.account_type,
+                  account.currency, account.is_active
+         ORDER BY account.currency, account.account_type, account.code, account.id
+        """,
+        (as_of, timezone, tenant_id),
+    ).fetchall()
+    sections: dict[str, list[dict[str, object]]] = {
+        "assets": [],
+        "liabilities": [],
+        "equity_accounts": [],
+    }
+    totals: dict[str, dict[str, Decimal]] = {}
+    for row in rows:
+        account_id, code, name, account_type, currency, active, debits, credits = row
+        debits = debits or _ZERO
+        credits = credits or _ZERO
+        if account_type in {"asset", "expense"}:
+            normal_balance = debits - credits
+        else:
+            normal_balance = credits - debits
+        bucket = totals.setdefault(
+            currency,
+            {
+                "assets": _ZERO,
+                "liabilities": _ZERO,
+                "equity_accounts": _ZERO,
+                "revenue": _ZERO,
+                "expenses": _ZERO,
+            },
+        )
+        if account_type == "asset":
+            bucket["assets"] += normal_balance
+            section = "assets"
+        elif account_type == "liability":
+            bucket["liabilities"] += normal_balance
+            section = "liabilities"
+        elif account_type == "equity":
+            bucket["equity_accounts"] += normal_balance
+            section = "equity_accounts"
+        elif account_type == "revenue":
+            bucket["revenue"] += normal_balance
+            section = None
+        else:
+            bucket["expenses"] += normal_balance
+            section = None
+        if section is not None:
+            sections[section].append(
+                {
+                    "account_id": account_id,
+                    "code": code,
+                    "name": name,
+                    "currency": currency,
+                    "is_active": active,
+                    "debit_total": debits,
+                    "credit_total": credits,
+                    "normal_balance": normal_balance,
+                }
+            )
+    currency_totals = []
+    for currency, values in sorted(totals.items()):
+        accumulated_earnings = values["revenue"] - values["expenses"]
+        total_equity = values["equity_accounts"] + accumulated_earnings
+        total_liabilities_and_equity = values["liabilities"] + total_equity
+        difference = values["assets"] - total_liabilities_and_equity
+        currency_totals.append(
+            {
+                "currency": currency,
+                "assets": values["assets"],
+                "liabilities": values["liabilities"],
+                "equity_accounts": values["equity_accounts"],
+                "unclosed_accumulated_earnings": accumulated_earnings,
+                "total_equity": total_equity,
+                "total_liabilities_and_equity": total_liabilities_and_equity,
+                "balance_difference": difference,
+                "is_balanced": difference == _ZERO,
+            }
+        )
+    return {
+        "as_of": as_of,
+        "timezone": timezone,
+        "assets": sections["assets"],
+        "liabilities": sections["liabilities"],
+        "equity_accounts": sections["equity_accounts"],
+        "currency_totals": currency_totals,
+        "earnings_basis": "cumulative_unclosed_revenue_less_expenses",
+        "is_balanced": all(item["is_balanced"] for item in currency_totals),
+    }

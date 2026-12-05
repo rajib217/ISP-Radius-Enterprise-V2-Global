@@ -141,7 +141,13 @@ Last updated: 2026-12-05
 - Read-only tenant-scoped trial balance, general ledger account activity and income statement endpoints use billing:read.
 - Reports use tenant-local date boundaries, include posted and reversed journal history, preserve linked reversal effects and keep currencies separate.
 
-## Current feature branch: Accounting Configuration v1
-- Branch: `feature/accounting-configuration-v1`; runtime work is starting.
-- Scope: tenant-scoped chart-of-accounts management and invoice/payment posting-profile configuration through authorized operator APIs.
-- Account identity, type and currency remain immutable; posted journal history is never rewritten.
+## Merged milestone: Accounting Configuration v1 (PR #35)
+- Merged to `main` in PR #35 (`c0dd0d9997492a34ae0a2aecd32699672710a83c`). CI run #962 passed all three required jobs; test job reported 463 passed and Ruff passed.
+- Tenant-scoped chart-of-accounts list/create and safe metadata update APIs use billing read/write permissions.
+- Invoice and payment posting profiles validate account type, currency, active state and tenant ownership; mutations are audited and protected by CSRF/origin controls.
+- Account code, type, currency and identity cannot be changed through the API; accounts referenced by posting profiles cannot be deactivated.
+
+## Current feature branch: Balance Sheet Report v1
+- Branch: `feature/balance-sheet-report-v1`; runtime work is starting.
+- Scope: tenant-local as-of balance sheet with asset, liability and equity account balances plus unclosed accumulated earnings derived from revenue/expense journal balances.
+- Reports must preserve posted/reversed journal history and keep currencies separate. This is a management report, not a jurisdiction-specific statutory statement.
