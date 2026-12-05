@@ -128,10 +128,15 @@ Last updated: 2026-12-05
 - Receipt rows are append-only and can be reprinted from the stored snapshot. No payment, refund or journal is created or changed by receipt issuance.
 - PDF generation, delivery and tax/fiscal receipt claims remain separate release milestones.
 
-## Current feature branch: Bank Statement Reconciliation v1
-- Branch: `feature/payment-reconciliation-v1`; implementation is under review.
+## Merged milestone: Bank Statement Reconciliation v1 (PR #31)
+- Merged to `main` in PR #31 (`fc3daa93b33c0c75bba5909e6c669c0f38307750`). CI run #47526801823 passed all three required jobs: PostgreSQL/test suite, FreeRADIUS REST integration and Ubuntu 24.04 package validation.
 - Migration 0036 adds immutable tenant-scoped statement batches/lines, active payment/refund matches and append-only match/unmatch events.
 - Canonical CSV import is single-currency, bounded to 5 MiB/10,000 rows, and idempotent by tenant/account/file digest. Raw files are not persisted.
 - Exact auto-match verifies reference or external transaction ID, amount, currency, direction, posted journal and settlement account. Manual matches require operator reason and still verify amount/currency/direction/account.
 - Batch close requires every imported line to be actively matched and verifies line count, totals and date range. Closed batches cannot be changed.
 - Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and full opening/closing balance reconciliation remain out of scope.
+
+## Current feature branch: Accounting Reports v1
+- Branch: `feature/accounting-reports-v1`; implementation planning and runtime work are starting.
+- Scope: read-only tenant-scoped trial balance, general ledger account activity and income statement from immutable posted/reversed journals.
+- Reports must preserve historical journal effects, including original entries whose status later becomes `reversed` and their linked posted reversal. Never aggregate currencies together.

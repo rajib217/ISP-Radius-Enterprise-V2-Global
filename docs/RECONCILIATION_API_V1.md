@@ -1,6 +1,6 @@
 # Bank Statement Reconciliation API v1
 
-Status: implementation under review on `feature/payment-reconciliation-v1`.
+Status: merged to `main` in PR #31. CI run #47526801823 passed all three required jobs.
 
 ## Scope
 

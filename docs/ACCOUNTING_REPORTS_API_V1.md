@@ -1,0 +1,58 @@
+# Accounting Reports API v1
+
+Status: implementation in progress on `feature/accounting-reports-v1`.
+
+## Scope
+
+This read-only reporting layer exposes three reports over the tenant's posted double-entry journal history:
+
+- Trial balance as of a tenant-local calendar date.
+- General ledger activity for one chart-of-accounts account over an inclusive date range.
+- Income statement by revenue and expense account over an inclusive date range.
+
+These reports do not create, update, reverse or otherwise mutate financial records. The journal remains the accounting source of truth.
+
+## Endpoints
+
+All routes require an authenticated operator with `billing:read`. Tenant identity comes only from the authenticated operator session.
+
+### Trial balance
+
+`GET /operator/reports/accounting/trial-balance?as_of=2026-12-31`
+
+Returns all tenant chart-of-accounts entries, including accounts with zero activity, and their cumulative debit/credit totals and normal-side balances through the end of the requested date.
+
+### Income statement
+
+`GET /operator/reports/accounting/income-statement?date_from=2026-01-01&date_to=2026-12-31`
+
+Returns revenue and expense account activity for the inclusive date range and net income by currency.
+
+### General ledger
+
+`GET /operator/reports/accounting/accounts/{account_id}/ledger?date_from=2026-12-01&date_to=2026-12-31&limit=100&offset=0`
+
+Returns account metadata, opening balance before the date range, paginated journal-line activity with running normal-side balance, closing balance for the full range, and total row count.
+
+Pagination bounds are `limit=1..500` and `offset=0..1000000`.
+
+## Accounting semantics
+
+- Only journal entries in `posted` or `reversed` states contribute. Draft journals never contribute.
+- A journal that was posted and later reversed remains part of historical journal history. The linked posted reversal is also included. The two entries cancel in periods containing both; a prior period before the reversal retains the original posted effect.
+- Normal balance is debit minus credit for assets and expenses, and credit minus debit for liabilities, equity and revenue.
+- Income statement revenue is credit minus debit; expense is debit minus credit.
+- Each currency is reported separately. The API never adds BDT, USD or other currencies into a single total and does not perform FX conversion.
+- Date filters use the tenant's configured timezone. `date_to` is inclusive through the end of that local calendar day.
+- Monetary values are serialized as decimal strings. No binary floating-point arithmetic is used.
+
+## Deliberate exclusions
+
+- Balance sheet presentation and retained-earnings roll-forward.
+- Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
+- Cash-flow statement, budgets, forecasts, revenue recognition schedules and deferred revenue.
+- Consolidated multi-currency reports or FX translation.
+- Export to PDF, XLSX, CSV and scheduled delivery.
+- Period close, lock dates and post-close adjustment controls.
+
+These are separate milestones and must not be inferred from the three reports in this v1 scope.
