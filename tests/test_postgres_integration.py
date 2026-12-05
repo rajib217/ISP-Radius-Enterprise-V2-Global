@@ -3476,8 +3476,7 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
             )
 
             # A draft in the target period blocks close, even before it has lines.
-            with pytest.raises(ValueError, match="Draft journal"):
-                with connection.transaction():
+            with pytest.raises(ValueError, match="Draft journal"), connection.transaction():
                     connection.execute(
                         """
                         INSERT INTO journal_entries (
@@ -3496,8 +3495,7 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
                     )
 
             # An open statement batch overlapping the period also blocks close.
-            with pytest.raises(ValueError, match="bank statement batches"):
-                with connection.transaction():
+            with pytest.raises(ValueError, match="bank statement batches"), connection.transaction():
                     connection.execute(
                         """
                         INSERT INTO bank_statement_batches (
