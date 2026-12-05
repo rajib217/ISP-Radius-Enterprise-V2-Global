@@ -32,6 +32,7 @@ from isp_radius.api.credit_notes import create_credit_note_router
 from isp_radius.api.debit_notes import create_debit_note_router
 from isp_radius.api.invoices import create_invoice_router
 from isp_radius.api.payments import create_payment_router
+from isp_radius.api.reconciliation import create_reconciliation_router
 from isp_radius.api.receipts import create_receipt_router
 from isp_radius.api.refunds import create_refund_router
 from isp_radius.billing.gateways import payment_gateway_registry
@@ -2709,6 +2710,16 @@ app.include_router(
 # Receipt issue and reprint routes use the existing billing operator controls.
 app.include_router(
     create_receipt_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
+
+# Bank statement import, matching and close use the same billing operator controls.
+app.include_router(
+    create_reconciliation_router(
         database_dependency=_database_connection,
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,
