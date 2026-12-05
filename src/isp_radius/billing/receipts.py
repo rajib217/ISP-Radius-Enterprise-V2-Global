@@ -48,7 +48,8 @@ def get_receipt(
         """
         SELECT id, receipt_number, source_type, payment_id, refund_id,
                subscriber_id, amount, currency, channel, provider, external_transaction_id,
-               source_reference, source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
+               source_reference, source_reason, subscriber_name_snapshot,
+               subscriber_username_snapshot,
                payer_name_snapshot, source_occurred_at, issued_at, issued_by,
                journal_entry_id, created_at
           FROM receipts
