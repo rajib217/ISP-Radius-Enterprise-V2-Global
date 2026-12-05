@@ -3363,7 +3363,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 csv_bytes=statement_csv,
             )
             assert duplicate["created"] is False
-            assert duplicate["id"] == batch_id
+            assert str(duplicate["id"]) == batch_id
             assert get_statement_batch(
                 connection, tenant_id=tenant_id, batch_id=batch_id
             )["status"] == "reconciled"
