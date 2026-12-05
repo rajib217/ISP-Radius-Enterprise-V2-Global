@@ -175,7 +175,7 @@ FOR EACH ROW EXECUTE FUNCTION prevent_payment_refund_history_mutation();
 
 -- A refund consumes customer credit, so later allocations must see refunded value.
 CREATE FUNCTION guard_payment_allocation_refund_balance() RETURNS TRIGGER
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $refund_guard$
 DECLARE
     payment_amount NUMERIC(19,4);
     net_allocated NUMERIC(19,4);
@@ -211,7 +211,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$refund_guard$;
 
 CREATE TRIGGER payment_allocations_refund_balance_guard
 BEFORE INSERT ON payment_allocations
