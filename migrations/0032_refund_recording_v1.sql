@@ -9,10 +9,12 @@ CREATE TABLE payment_refunds (
     currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     refund_channel VARCHAR(32) NOT NULL
         CHECK (refund_channel IN ('cash', 'bank_transfer', 'mobile_financial_service', 'gateway')),
-    external_reference VARCHAR(160) NOT NULL,
+    external_reference VARCHAR(160) NOT NULL
+        CHECK (length(btrim(external_reference)) BETWEEN 1 AND 160),
     reason VARCHAR(500) NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 500),
     refunded_at TIMESTAMPTZ NOT NULL,
-    idempotency_key VARCHAR(128) NOT NULL,
+    idempotency_key VARCHAR(128) NOT NULL
+        CHECK (length(btrim(idempotency_key)) BETWEEN 8 AND 128),
     request_digest CHAR(64) NOT NULL CHECK (request_digest ~ '^[0-9a-f]{64}$'),
     created_by UUID NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
