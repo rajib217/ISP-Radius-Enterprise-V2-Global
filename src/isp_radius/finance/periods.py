@@ -44,7 +44,7 @@ def close_fiscal_period(
     """Close a non-overlapping tenant-local date range and capture its trial balance."""
     tenant_id, closed_by = _uuid(tenant_id), _uuid(closed_by)
     if not isinstance(period_start, date) or not isinstance(period_end, date):
-        raise ValueError("fiscal period boundaries must be dates")
+        raise TypeError("fiscal period boundaries must be dates")
     if period_start > period_end:
         raise ValueError("fiscal period start must not be after its end")
     if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 500:
@@ -204,7 +204,7 @@ def get_live_trial_balance(
 ) -> dict[str, object]:
     tenant_id = _uuid(tenant_id)
     if not isinstance(as_of, date):
-        raise ValueError("trial-balance as-of value must be a date")
+        raise TypeError("trial-balance as-of value must be a date")
     tenant = connection.execute(
         "SELECT timezone FROM tenants WHERE id = %s",
         (tenant_id,),
