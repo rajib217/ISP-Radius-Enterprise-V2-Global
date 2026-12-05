@@ -53,6 +53,7 @@ def _parse_csv(
     credit_total = Decimal("0.0000")
     debit_total = Decimal("0.0000")
     dates: list[date] = []
+    seen_external_ids: set[str] = set()
     for line_number, row in enumerate(reader, start=1):
         if line_number > _MAX_ROWS:
             raise ValueError("statement CSV exceeds 10,000 rows")
@@ -88,6 +89,10 @@ def _parse_csv(
             raise ValueError(f"statement CSV row {line_number} reference exceeds 160 characters")
         if external_id is not None and len(external_id) > 160:
             raise ValueError(f"statement CSV row {line_number} external transaction ID exceeds 160 characters")
+        if external_id is not None and external_id in seen_external_ids:
+            raise ValueError(f"statement CSV row {line_number} duplicates an external transaction ID")
+        if external_id is not None:
+            seen_external_ids.add(external_id)
         description = row["description"].strip() or None
         if description is not None and len(description) > 500:
             raise ValueError(f"statement CSV row {line_number} description exceeds 500 characters")
