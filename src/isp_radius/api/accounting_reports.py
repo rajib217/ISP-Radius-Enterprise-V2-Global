@@ -1,0 +1,107 @@
+"""Read-only operator APIs for tenant-scoped accounting reports."""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
+
+from isp_radius.billing.reports import (
+    get_general_ledger,
+    get_income_statement,
+    get_trial_balance,
+)
+from isp_radius.security.operator_auth import OperatorPrincipal
+
+
+def _response(value: object) -> JSONResponse:
+    def encode(item):
+        if isinstance(item, Decimal):
+            return format(item, "f")
+        if isinstance(item, UUID):
+            return str(item)
+        if hasattr(item, "isoformat"):
+            return item.isoformat()
+        if isinstance(item, dict):
+            return {key: encode(part) for key, part in item.items()}
+        if isinstance(item, list):
+            return [encode(part) for part in item]
+        return item
+
+    return JSONResponse(content=encode(value))
+
+
+def create_accounting_reports_router(*, database_dependency, require_permission) -> APIRouter:
+    router = APIRouter()
+    database_injection = Depends(database_dependency)
+    billing_read_injection = Depends(require_permission("billing:read"))
+
+    @router.get("/operator/reports/accounting/trial-balance")
+    def trial_balance(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            return _response(
+                get_trial_balance(
+                    connection, tenant_id=principal.tenant_id, as_of=as_of
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/reports/accounting/income-statement")
+    def income_statement(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            return _response(
+                get_income_statement(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/reports/accounting/accounts/{account_id}/ledger")
+    def general_ledger(
+        account_id: str,
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                get_general_ledger(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    account_id=account_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                    limit=limit,
+                    offset=offset,
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Account not found") from None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    return router
