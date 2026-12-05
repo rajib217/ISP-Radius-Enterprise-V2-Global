@@ -27,7 +27,7 @@ def _currency(value: str) -> str:
 
 def _account_code(value: str) -> str:
     if not isinstance(value, str):
-        raise ValueError("account code must be text")
+        raise TypeError("account code must be text")
     code = value.strip().upper()
     if not _ACCOUNT_CODES.fullmatch(code):
         raise ValueError(
@@ -38,7 +38,7 @@ def _account_code(value: str) -> str:
 
 def _account_name(value: str) -> str:
     if not isinstance(value, str):
-        raise ValueError("account name must be text")
+        raise TypeError("account name must be text")
     name = value.strip()
     if not 2 <= len(name) <= 160:
         raise ValueError("account name must contain 2 to 160 characters")
