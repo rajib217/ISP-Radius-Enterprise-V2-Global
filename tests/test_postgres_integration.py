@@ -3549,7 +3549,7 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
             assert bdt["difference"] == Decimal("0.0000")
             cash = next(
                 item for item in trial["accounts"]
-                if item["account_id"] == account_ids["cash"]
+                if str(item["account_id"]) == account_ids["cash"]
             )
             assert cash["normal_balance"] == Decimal("80.0000")
 
