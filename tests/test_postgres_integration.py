@@ -3468,7 +3468,7 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
             tenant_today = connection.execute(
                 "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date"
             ).fetchone()[0]
-            period_end = tenant_today - timedelta(days=1)
+            period_end = tenant_today.replace(day=1) - timedelta(days=1)
             period_start = period_end.replace(day=1)
             entry_date = period_start + timedelta(days=10)
             entry_time = datetime(
@@ -3554,7 +3554,7 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
                 closed_by=operator_id,
                 period_start=period_start,
                 period_end=period_end,
-                reason="November accounting period reviewed and closed",
+                reason="Completed prior-month accounting period reviewed and closed",
             )
             assert closure["created"] is True
             closure_id = str(closure["id"])
