@@ -199,34 +199,43 @@ def update_chart_account(
     return dict(zip(keys, row, strict=True))
 
 
-def _validate_posting_account(
+def _validate_posting_accounts(
     connection: psycopg.Connection,
     *,
     tenant_id: str,
-    account_id: str,
     currency: str,
-    account_type: str,
-) -> str:
-    account_id = _uuid(account_id, "account_id")
-    row = connection.execute(
+    requirements: list[tuple[str, str]],
+) -> list[str]:
+    normalized = [
+        (_uuid(account_id, "account_id"), expected_type)
+        for account_id, expected_type in requirements
+    ]
+    unique_ids = sorted({account_id for account_id, _ in normalized})
+    rows = connection.execute(
         """
-        SELECT account_type, currency, is_active
+        SELECT id, account_type, currency, is_active
           FROM chart_of_accounts
-         WHERE tenant_id = %s AND id = %s
+         WHERE tenant_id = %s AND id = ANY(%s::uuid[])
+         ORDER BY id
          FOR UPDATE
         """,
-        (tenant_id, account_id),
-    ).fetchone()
-    if row is None:
+        (tenant_id, [UUID(account_id) for account_id in unique_ids]),
+    ).fetchall()
+    accounts = {
+        str(row[0]): {"account_type": row[1], "currency": row[2], "is_active": row[3]}
+        for row in rows
+    }
+    if len(accounts) != len(unique_ids):
         raise LookupError("posting account not found in the active tenant")
-    actual_type, actual_currency, is_active = row
-    if actual_type != account_type:
-        raise ValueError(f"posting account must have account_type {account_type}")
-    if actual_currency != currency:
-        raise ValueError("posting account currency does not match the profile currency")
-    if not is_active:
-        raise ValueError("posting account must be active")
-    return account_id
+    for account_id, expected_type in normalized:
+        account = accounts[account_id]
+        if account["account_type"] != expected_type:
+            raise ValueError(f"posting account must have account_type {expected_type}")
+        if account["currency"] != currency:
+            raise ValueError("posting account currency does not match the profile currency")
+        if not account["is_active"]:
+            raise ValueError("posting account must be active")
+    return [account_id for account_id, _ in normalized]
 
 
 def list_posting_profiles(
@@ -308,21 +317,17 @@ def configure_invoice_posting_profile(
     tax_payable_account_id: str | None,
 ) -> dict[str, object]:
     tenant_id, currency = _tenant_uuid(tenant_id), _currency(currency)
-    receivable_id = _validate_posting_account(
-        connection, tenant_id=tenant_id, account_id=receivable_account_id,
-        currency=currency, account_type="asset",
+    requirements = [
+        (receivable_account_id, "asset"),
+        (service_revenue_account_id, "revenue"),
+    ]
+    if tax_payable_account_id is not None:
+        requirements.append((tax_payable_account_id, "liability"))
+    validated_ids = _validate_posting_accounts(
+        connection, tenant_id=tenant_id, currency=currency, requirements=requirements
     )
-    revenue_id = _validate_posting_account(
-        connection, tenant_id=tenant_id, account_id=service_revenue_account_id,
-        currency=currency, account_type="revenue",
-    )
-    tax_id = (
-        _validate_posting_account(
-            connection, tenant_id=tenant_id, account_id=tax_payable_account_id,
-            currency=currency, account_type="liability",
-        )
-        if tax_payable_account_id is not None else None
-    )
+    receivable_id, revenue_id = validated_ids[:2]
+    tax_id = validated_ids[2] if len(validated_ids) == 3 else None
     account_ids = [receivable_id, revenue_id]
     if tax_id is not None:
         account_ids.append(tax_id)
@@ -364,13 +369,14 @@ def configure_payment_posting_profile(
     tenant_id, currency = _tenant_uuid(tenant_id), _currency(currency)
     if channel not in _PAYMENT_CHANNELS:
         raise ValueError("unsupported payment channel")
-    settlement_id = _validate_posting_account(
-        connection, tenant_id=tenant_id, account_id=settlement_account_id,
-        currency=currency, account_type="asset",
-    )
-    credit_id = _validate_posting_account(
-        connection, tenant_id=tenant_id, account_id=customer_credit_account_id,
-        currency=currency, account_type="liability",
+    settlement_id, credit_id = _validate_posting_accounts(
+        connection,
+        tenant_id=tenant_id,
+        currency=currency,
+        requirements=[
+            (settlement_account_id, "asset"),
+            (customer_credit_account_id, "liability"),
+        ],
     )
     if settlement_id == credit_id:
         raise ValueError("payment posting accounts must be distinct")
