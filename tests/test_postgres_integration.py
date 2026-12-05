@@ -3275,7 +3275,8 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 "external_transaction_id,description\n"
                 f"{date.today().isoformat()},credit,100.0000,BDT,BANK-REF-001,,Payment received\n"
                 f"{date.today().isoformat()},debit,25.0000,BDT,BANK-REF-REFUND-001,,Refund paid\n"
-                f"{date.today().isoformat()},credit,50.0000,BDT,MANUAL-REF-001,,Reviewed manual match\n"
+                f"{date.today().isoformat()},credit,50.0000,BDT,"
+                "MANUAL-REF-001,,Reviewed manual match\n"
             ).encode()
             batch = import_statement_csv(
                 connection,
