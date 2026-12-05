@@ -65,6 +65,13 @@ def close_fiscal_period(
         ).fetchone() is None:
             raise ValueError("tenant timezone is not a recognized IANA timezone")
 
+        tenant_today = connection.execute(
+            "SELECT (clock_timestamp() AT TIME ZONE %s)::date",
+            (tenant_timezone,),
+        ).fetchone()[0]
+        if period_end >= tenant_today:
+            raise ValueError("only completed fiscal periods can be closed")
+
         existing = connection.execute(
             """
             SELECT id FROM fiscal_period_closures
