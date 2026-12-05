@@ -3155,6 +3155,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
         get_statement_batch,
         import_statement_csv,
         list_statement_lines,
+        list_statement_match_events,
         match_statement_line,
         reconcile_statement_batch,
         unmatch_statement_line,
@@ -3374,6 +3375,13 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 (tenant_id,),
             ).fetchall()
             assert dict(event_counts) == {"matched": 4, "unmatched": 1}
+            event_history = list_statement_match_events(
+                connection, tenant_id=tenant_id, batch_id=batch_id
+            )
+            assert event_history["total"] == 5
+            assert {item["event_type"] for item in event_history["items"]} == {
+                "matched", "unmatched"
+            }
 
             with pytest.raises(LookupError, match="not found"):
                 get_statement_batch(
