@@ -136,7 +136,12 @@ Last updated: 2026-12-05
 - Batch close requires every imported line to be actively matched and verifies line count, totals and date range. Closed batches cannot be changed.
 - Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and full opening/closing balance reconciliation remain out of scope.
 
-## Current feature branch: Accounting Reports v1
-- Branch: `feature/accounting-reports-v1`; implementation planning and runtime work are starting.
-- Scope: read-only tenant-scoped trial balance, general ledger account activity and income statement from immutable posted/reversed journals.
-- Reports must preserve historical journal effects, including original entries whose status later becomes `reversed` and their linked posted reversal. Never aggregate currencies together.
+## Merged milestone: Accounting Reports v1 (PR #34)
+- Merged to `main` in PR #34 (`19ca339dfe2a84da9309529a5c53b6dffdb510c5`). Latest CI run #939 passed all three required jobs; test job reported 446 passed and Ruff passed.
+- Read-only tenant-scoped trial balance, general ledger account activity and income statement endpoints use billing:read.
+- Reports use tenant-local date boundaries, include posted and reversed journal history, preserve linked reversal effects and keep currencies separate.
+
+## Current feature branch: Accounting Configuration v1
+- Branch: `feature/accounting-configuration-v1`; runtime work is starting.
+- Scope: tenant-scoped chart-of-accounts management and invoice/payment posting-profile configuration through authorized operator APIs.
+- Account identity, type and currency remain immutable; posted journal history is never rewritten.
