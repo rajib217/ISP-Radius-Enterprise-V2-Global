@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0035 in filename order.
+- Apply every numbered migration from 0001 through 0036 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -178,3 +178,15 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Partial unique indexes and payment-row locking make repeated/concurrent issue requests idempotent.
 - Receipt rows are append-only. Reprinting reads the original snapshot.
 - PDF generation, delivery, tax/fiscal receipt claims and automatic issue on payment confirmation remain separate.
+
+
+## 0036: Bank Statement Reconciliation v1
+
+- Adds immutable tenant-scoped statement batches and normalized statement lines for canonical, single-currency CSV imports.
+- Adds active payment/refund matches with append-only match/unmatch event history.
+- Exact matching verifies source amount, currency, direction, reference or external transaction ID, posted journal and settlement account.
+- Manual matches may override a reference discrepancy only with an operator reason; amount, currency, direction and settlement account must still match.
+- One source payment/refund and one statement line can each have only one active match across the tenant.
+- Batch close verifies imported line count, totals, date range and that every line is actively matched. Closed batches and imported statement lines are immutable.
+- Raw statement files are not stored. File digests provide tenant/account scoped idempotent import.
+- Bank-specific formats, direct bank APIs, fees, suspense entries, partial matching, FX and balance-sheet reconciliation remain separate.
