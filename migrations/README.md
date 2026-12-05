@@ -173,7 +173,7 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 
 - Adds immutable tenant-scoped receipt records and tenant/year receipt-number counters.
 - Supports one receipt for each confirmed payment and one for each recorded refund.
-- Receipt snapshots include source amount, currency, channel, external reference, reason, subscriber/payer details, source-event time, issuing operator and posted source journal.
+- Receipt snapshots include source amount, currency, channel, gateway provider and external transaction ID where applicable, external reference, reason, subscriber/payer details, source-event time, issuing operator and posted source journal.
 - Insert triggers verify that every snapshot field matches the immutable payment or refund source and that the source journal is posted.
 - Partial unique indexes and payment-row locking make repeated/concurrent issue requests idempotent.
 - Receipt rows are append-only. Reprinting reads the original snapshot.
