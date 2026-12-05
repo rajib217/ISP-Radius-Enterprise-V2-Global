@@ -54,7 +54,7 @@ Last updated: 2026-12-05
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main currently includes migrations through 0035 (payment/refund receipts). Migration 0036 bank statement reconciliation is under review on `feature/payment-reconciliation-v1`.
+- Main currently includes migrations through 0036 (bank statement reconciliation). Migration 0037 fiscal-period close is under review on `feature/fiscal-period-close-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 (PR #29) is merged. Payment/refund receipts v1 (PR #30) is merged. Bank statement reconciliation v1 is under review on `feature/payment-reconciliation-v1`.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 (PR #29) is merged. Payment/refund receipts v1 (PR #30) and bank statement reconciliation v1 (PR #31) are merged. Fiscal-period close and trial-balance snapshots are under review on `feature/fiscal-period-close-v1`.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -128,10 +128,18 @@ Last updated: 2026-12-05
 - Receipt rows are append-only and can be reprinted from the stored snapshot. No payment, refund or journal is created or changed by receipt issuance.
 - PDF generation, delivery and tax/fiscal receipt claims remain separate release milestones.
 
-## Current feature branch: Bank Statement Reconciliation v1
-- Branch: `feature/payment-reconciliation-v1`; implementation is under review.
+## Merged milestone: Bank Statement Reconciliation v1 (PR #31)
+- Merged to `main` in PR #31 (`fc3daa93b33c0c75bba5909e6c669c0f38307750`). CI run #876 passed all three required jobs, including 439 tests and Ruff.
 - Migration 0036 adds immutable tenant-scoped statement batches/lines, active payment/refund matches and append-only match/unmatch events.
 - Canonical CSV import is single-currency, bounded to 5 MiB/10,000 rows, and idempotent by tenant/account/file digest. Raw files are not persisted.
 - Exact auto-match verifies reference or external transaction ID, amount, currency, direction, posted journal and settlement account. Manual matches require operator reason and still verify amount/currency/direction/account.
 - Batch close requires every imported line to be actively matched and verifies line count, totals and date range. Closed batches cannot be changed.
 - Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and full opening/closing balance reconciliation remain out of scope.
+
+## Current feature branch: Fiscal Period Close and Trial Balance v1
+- Branch: `feature/fiscal-period-close-v1`; implementation is under review.
+- Migration 0037 adds immutable tenant-scoped fiscal-period closures and period-end trial-balance snapshots by account and currency.
+- Period close uses the tenant IANA timezone, requires a completed non-overlapping date range, blocks draft journals and open overlapping bank statement batches, and permanently blocks new journals in the closed period.
+- Tenant row locks serialize period close against journal and statement-batch writes. A linked reversal remains possible only when the reversal journal is posted in an open period.
+- Trial-balance snapshots preserve account code/name/type, cumulative debits/credits and debit/credit balances. Live and closed snapshots are checked per currency.
+- No reopen, closing journal, income statement, balance sheet, tax/VAT, FX or cash-flow workflow is included in v1.
