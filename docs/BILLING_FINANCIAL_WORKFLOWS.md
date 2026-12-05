@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migration 0028 ledger integrity hardening and migration 0029 Invoice Engine v1. Migration 0029 adds invoice drafts, lines, issue snapshots, numbering and posting profiles. Payment, allocation, refund and receipt migrations are not yet present.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migration 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1 and 0031 Payment Allocation/Reversal v1. Migration 0032 adds Refund Recording v1 on the current review branch. Receipt, credit/debit-note, tax and reconciliation runtime workflows remain pending.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -107,18 +107,17 @@ Existing journal constraints should be reviewed and hardened before financial po
 
 ## 7. API contract direction
 
-Implemented Invoice Engine v1 operator endpoints and planned later workflow endpoints:
+Implemented operator billing endpoints and planned later workflow endpoints:
 
 - `POST /operator/invoices/drafts`
 - `POST /operator/invoices/{invoice_id}/issue`
 - `GET /operator/invoices` and `GET /operator/invoices/{invoice_id}`
-- `POST /api/v1/payments/manual`
-- `POST /api/v1/payments/{payment_id}/allocations`
-- `POST /api/v1/payments/{payment_id}/allocations/{allocation_id}/reverse`
-- `POST /api/v1/payments/{payment_id}/refunds`
-- `POST /api/v1/credit-notes`
-- `GET /api/v1/receipts/{receipt_id}`
-- `GET /api/v1/ledger/journals` and `GET /api/v1/ledger/journals/{journal_id}`
+- `POST /operator/payments/manual` and `POST /operator/payment-intents`
+- `POST /operator/payments/{payment_id}/allocations` and `POST /operator/payments/{payment_id}/allocations/{allocation_id}/reverse`
+- `POST /operator/payments/{payment_id}/refunds/manual` and `GET /operator/payments/{payment_id}/refunds` (refund recording under review)
+- `POST /operator/credit-notes` (planned)
+- `GET /operator/receipts/{receipt_id}` (planned)
+- `GET /operator/ledger/journals` and `GET /operator/ledger/journals/{journal_id}` (planned)
 
 All mutation requests require authenticated operator session, tenant derived from that session, CSRF protection, centralized RBAC, idempotency where retries are possible, audit events and rate limits. Gateway webhooks use a separate server-to-server authentication and replay-protection contract, not browser session auth.
 
