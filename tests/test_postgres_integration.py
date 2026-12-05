@@ -3447,14 +3447,15 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
                     "Operating Expense", "expense", "BDT",
                 ),
             ]
-            connection.executemany(
-                """
-                INSERT INTO chart_of_accounts
-                    (id, tenant_id, code, name, account_type, currency)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                account_rows,
-            )
+            for account_row in account_rows:
+                connection.execute(
+                    """
+                    INSERT INTO chart_of_accounts
+                        (id, tenant_id, code, name, account_type, currency)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    account_row,
+                )
 
             def insert_journal(reference, effective_at, lines, *, reversal_of=None):
                 journal_id = str(uuid4())
@@ -3470,21 +3471,19 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
                         effective_at, reversal_of,
                     ),
                 )
-                connection.executemany(
-                    """
-                    INSERT INTO journal_lines (
-                        id, tenant_id, journal_entry_id, account_id,
-                        line_number, side, amount, currency
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'BDT')
-                    """,
-                    [
+                for index, (account, side, amount) in enumerate(lines, start=1):
+                    connection.execute(
+                        """
+                        INSERT INTO journal_lines (
+                            id, tenant_id, journal_entry_id, account_id,
+                            line_number, side, amount, currency
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'BDT')
+                        """,
                         (
                             str(uuid4()), tenant_id, journal_id, account_ids[account],
                             index, side, amount,
-                        )
-                        for index, (account, side, amount) in enumerate(lines, start=1)
-                    ],
-                )
+                        ),
+                    )
                 return journal_id
 
             def post_journal(reference, effective_at, lines):
