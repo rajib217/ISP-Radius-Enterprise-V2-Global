@@ -222,3 +222,7 @@ Bank Statement Reconciliation v1 is under review on `feature/payment-reconciliat
 The initial importer accepts a canonical UTF-8, single-currency CSV with bounded file/row counts and an idempotent file digest. Automatic matching requires exact reference or external transaction ID, amount, currency, direction, posted source journal and settlement account. Manual matching may override reference discrepancies only with an operator reason; amount, currency, direction and settlement account remain exact.
 
 A batch can close only when its stored totals/date range match the imported lines and every line has an active match. Closed batches and imported lines are immutable. Bank-specific formats, bank fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance validation remain separate. See `docs/RECONCILIATION_API_V1.md`.
+
+
+## Accounting Reports v1 implementation status (2026-12-05)
+Read-only accounting reports are being implemented on `feature/accounting-reports-v1`. The first scope is a tenant-local trial balance, general ledger account activity and income statement over posted/reversed journal history. Reports keep currencies separate and do not mutate the ledger. Balance sheet presentation, tax/fiscal reporting, cash flow, FX, export and period close remain separate milestones. See `docs/ACCOUNTING_REPORTS_API_V1.md`.
