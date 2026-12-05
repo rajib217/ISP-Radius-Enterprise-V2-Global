@@ -400,7 +400,7 @@ def auto_match_statement_batch(
           FROM bank_statement_lines line
          WHERE line.tenant_id = %s AND line.batch_id = %s
            AND NOT EXISTS (
-               SELECT 1 FROM bank_statement_line_matches match
+               SELECT 1 FROM bank_statement_line_matches active_match
                 WHERE active_match.tenant_id = line.tenant_id
                   AND active_match.statement_line_id = line.id AND active_match.status = 'matched'
            )
