@@ -106,6 +106,20 @@ def _net_allocated(
     return row[0]
 
 
+def _net_refunded(
+    connection: psycopg.Connection, *, tenant_id: str, payment_id: str
+) -> Decimal:
+    row = connection.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0)
+          FROM payment_refunds
+         WHERE tenant_id = %s AND payment_id = %s
+        """,
+        (tenant_id, payment_id),
+    ).fetchone()
+    return row[0]
+
+
 def _posting_accounts(
     connection: psycopg.Connection, *, tenant_id: str, payment_id: str, invoice_id: str
 ) -> tuple[str, str]:
@@ -246,10 +260,12 @@ def create_payment_allocation(
     payment, invoice = _lock_payment_and_invoice(
         connection, tenant_id=tenant_id, payment_id=payment_id, invoice_id=invoice_id
     )
-    if amount > payment[1] - _net_allocated(
+    net_allocated = _net_allocated(
         connection, tenant_id=tenant_id, column="payment_id", record_id=payment_id
-    ):
-        raise ValueError("allocation exceeds available payment credit")
+    )
+    refunded = _net_refunded(connection, tenant_id=tenant_id, payment_id=payment_id)
+    if amount > payment[1] - net_allocated - refunded:
+        raise ValueError("allocation exceeds available payment credit after refunds")
     if amount > invoice[2] - _net_allocated(
         connection, tenant_id=tenant_id, column="invoice_id", record_id=invoice_id
     ):
@@ -476,9 +492,11 @@ def get_payment_credit_balance(
     allocated = _net_allocated(
         connection, tenant_id=tenant_id, column="payment_id", record_id=payment_id
     )
+    refunded = _net_refunded(connection, tenant_id=tenant_id, payment_id=payment_id)
     return {
         "payment_id": payment_id, "currency": row[1], "payment_amount": row[0],
-        "allocated_amount": allocated, "available_credit": row[0] - allocated,
+        "allocated_amount": allocated, "refunded_amount": refunded,
+        "available_credit": row[0] - allocated - refunded,
     }
 
 
