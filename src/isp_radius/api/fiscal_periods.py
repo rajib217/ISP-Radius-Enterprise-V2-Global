@@ -35,7 +35,7 @@ def _payload(body: bytes) -> dict[str, object]:
 def _date_field(payload: dict[str, object], key: str) -> date:
     raw = payload.get(key)
     if not isinstance(raw, str):
-        raise ValueError(f"{key} must use YYYY-MM-DD format")
+        raise TypeError(f"{key} must use YYYY-MM-DD format")
     parsed = date.fromisoformat(raw)
     if parsed.isoformat() != raw:
         raise ValueError(f"{key} must use YYYY-MM-DD format")
