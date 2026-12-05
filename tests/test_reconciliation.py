@@ -5,7 +5,6 @@ import pytest
 
 from isp_radius.billing.reconciliation import _parse_csv
 
-
 HEADER = (
     "transaction_date,direction,amount,currency,reference,"
     "external_transaction_id,description\n"
