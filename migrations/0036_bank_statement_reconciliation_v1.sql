@@ -222,13 +222,13 @@ BEGIN
     IF EXISTS (
         SELECT 1
           FROM bank_statement_lines line
-          LEFT JOIN bank_statement_line_matches match
-            ON match.tenant_id = line.tenant_id
-           AND match.statement_line_id = line.id
-           AND match.status = 'matched'
+          LEFT JOIN bank_statement_line_matches active_match
+            ON active_match.tenant_id = line.tenant_id
+           AND active_match.statement_line_id = line.id
+           AND active_match.status = 'matched'
          WHERE line.tenant_id = OLD.tenant_id
            AND line.batch_id = OLD.id
-           AND match.id IS NULL
+           AND active_match.id IS NULL
     ) THEN
         RAISE EXCEPTION 'Every statement line must be matched before reconciliation';
     END IF;
