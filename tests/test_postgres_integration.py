@@ -3140,3 +3140,272 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
             )
     finally:
         connection.close()
+
+
+
+def test_bank_statement_import_auto_manual_match_and_close_are_audited():
+    from datetime import date
+    from decimal import Decimal
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.payments import record_manual_payment
+    from isp_radius.billing.reconciliation import (
+        auto_match_statement_batch,
+        get_reconciliation_report,
+        get_statement_batch,
+        import_statement_csv,
+        list_statement_lines,
+        list_statement_match_events,
+        match_statement_line,
+        reconcile_statement_batch,
+        unmatch_statement_line,
+    )
+    from isp_radius.billing.refunds import record_manual_refund
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    settlement_id, credit_id = str(uuid4()), str(uuid4())
+
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Reconciliation Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"reconcile-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"reconcile-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("reconciliation-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'RECON-BASIC', 'Reconciliation Basic', 100, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'reconcile-user', 'Reconciliation Customer', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-BANK', 'Bank Settlement', 'asset', 'BDT'),
+                    (%s, %s, '2100-CREDIT', 'Customer Credit', 'liability', 'BDT')
+                """,
+                (settlement_id, tenant_id, credit_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES (%s, 'BDT', 'bank_transfer', %s, %s)
+                """,
+                (tenant_id, settlement_id, credit_id),
+            )
+            payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="reconcile-payment-first-001",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="BANK-REF-001",
+                reason="Bank transfer received",
+                received_at=datetime.now(UTC) - timedelta(minutes=3),
+            )
+            payment_id = str(payment["id"])
+            record_manual_refund(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                created_by=operator_id,
+                idempotency_key="reconcile-refund-first-001",
+                amount=Decimal("25.0000"),
+                refund_channel="bank_transfer",
+                external_reference="BANK-REF-REFUND-001",
+                reason="Refund paid by bank",
+                refunded_at=datetime.now(UTC) + timedelta(seconds=1),
+            )
+            second_payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="reconcile-payment-second-001",
+                amount=Decimal("50.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="OTHER-REF-002",
+                reason="Second bank transfer received",
+                received_at=datetime.now(UTC) - timedelta(minutes=2),
+            )
+            second_payment_id = str(second_payment["id"])
+
+            statement_csv = (
+                "transaction_date,direction,amount,currency,reference,"
+                "external_transaction_id,description\n"
+                f"{date.today().isoformat()},credit,100.0000,BDT,BANK-REF-001,,Payment received\n"
+                f"{date.today().isoformat()},debit,25.0000,BDT,BANK-REF-REFUND-001,,Refund paid\n"
+                f"{date.today().isoformat()},credit,50.0000,BDT,"
+                "MANUAL-REF-001,,Reviewed manual match\n"
+            ).encode()
+            batch = import_statement_csv(
+                connection,
+                tenant_id=tenant_id,
+                account_id=settlement_id,
+                imported_by=operator_id,
+                file_name="../../bank-2026-12-05.csv",
+                csv_bytes=statement_csv,
+            )
+            assert batch["created"] is True
+            assert batch["line_count"] == 3
+            assert batch["credit_total"] == Decimal("150.0000")
+            assert batch["debit_total"] == Decimal("25.0000")
+            batch_id = str(batch["id"])
+
+            auto_result = auto_match_statement_batch(
+                connection, tenant_id=tenant_id, batch_id=batch_id, actor_id=operator_id
+            )
+            assert auto_result == {"matched": 2, "ambiguous": 0, "unmatched": 1}
+            report = get_reconciliation_report(
+                connection, tenant_id=tenant_id, batch_id=batch_id
+            )
+            assert report["summary"]["matched_count"] == 2
+            assert report["summary"]["unmatched_count"] == 1
+            assert report["summary"]["matched_credit_total"] == Decimal("100.0000")
+            assert report["summary"]["matched_debit_total"] == Decimal("25.0000")
+            with pytest.raises(ValueError, match="every statement line"):
+                reconcile_statement_batch(
+                    connection, tenant_id=tenant_id, batch_id=batch_id,
+                    reconciled_by=operator_id,
+                )
+
+            lines = list_statement_lines(
+                connection, tenant_id=tenant_id, batch_id=batch_id
+            )["items"]
+            unmatch_statement_line(
+                connection,
+                tenant_id=tenant_id,
+                batch_id=batch_id,
+                line_id=str(lines[0]["id"]),
+                unmatched_by=operator_id,
+                reason="Reviewed source reference before final match",
+            )
+            match_statement_line(
+                connection,
+                tenant_id=tenant_id,
+                batch_id=batch_id,
+                line_id=str(lines[0]["id"]),
+                source_type="payment",
+                source_id=payment_id,
+                matched_by=operator_id,
+                method="manual",
+                reason="Operator confirmed payment against bank statement",
+            )
+            match_statement_line(
+                connection,
+                tenant_id=tenant_id,
+                batch_id=batch_id,
+                line_id=str(lines[2]["id"]),
+                source_type="payment",
+                source_id=second_payment_id,
+                matched_by=operator_id,
+                method="manual",
+                reason="Operator reviewed the bank transaction and payment",
+            )
+            final_report = get_reconciliation_report(
+                connection, tenant_id=tenant_id, batch_id=batch_id
+            )
+            assert final_report["summary"]["matched_count"] == 3
+            assert final_report["summary"]["unmatched_count"] == 0
+            assert final_report["summary"]["unmatched_credit_total"] == Decimal("0.0000")
+            closed = reconcile_statement_batch(
+                connection, tenant_id=tenant_id, batch_id=batch_id,
+                reconciled_by=operator_id,
+            )
+            assert closed["status"] == "reconciled"
+            duplicate = import_statement_csv(
+                connection,
+                tenant_id=tenant_id,
+                account_id=settlement_id,
+                imported_by=operator_id,
+                file_name="renamed-statement.csv",
+                csv_bytes=statement_csv,
+            )
+            assert duplicate["created"] is False
+            assert str(duplicate["id"]) == batch_id
+            assert get_statement_batch(
+                connection, tenant_id=tenant_id, batch_id=batch_id
+            )["status"] == "reconciled"
+            event_counts = connection.execute(
+                """
+                SELECT event_type, COUNT(*) FROM bank_statement_match_events
+                 WHERE tenant_id = %s GROUP BY event_type
+                """,
+                (tenant_id,),
+            ).fetchall()
+            assert dict(event_counts) == {"matched": 4, "unmatched": 1}
+            event_history = list_statement_match_events(
+                connection, tenant_id=tenant_id, batch_id=batch_id
+            )
+            assert event_history["total"] == 5
+            assert {item["event_type"] for item in event_history["items"]} == {
+                "matched", "unmatched"
+            }
+
+            with pytest.raises(LookupError, match="not found"):
+                get_statement_batch(
+                    connection, tenant_id=str(uuid4()), batch_id=batch_id
+                )
+            with pytest.raises(ValueError, match="reconciled"):
+                unmatch_statement_line(
+                    connection,
+                    tenant_id=tenant_id,
+                    batch_id=batch_id,
+                    line_id=str(lines[0]["id"]),
+                    unmatched_by=operator_id,
+                    reason="Attempt after close",
+                )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE bank_statement_lines SET amount = 1 WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, lines[0]["id"]),
+                )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE bank_statement_batches SET source_file_name = 'changed.csv' "
+                    "WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, batch_id),
+                )
+    finally:
+        connection.close()

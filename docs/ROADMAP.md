@@ -62,7 +62,8 @@
 - [x] Implement immutable refund recording against unallocated customer credit (PR #27, CI run #742).
 - [x] Implement credit notes against outstanding tax-free invoices (PR #28, CI run #767).
 - [x] Implement debit notes against issued tax-free invoices (PR #29, CI run #791).
-- [ ] Implement immutable payment/refund receipts (in review on `feature/payment-receipts-v1`); reconciliation remains pending.
+- [x] Implement immutable payment/refund receipts (PR #30, CI run #819).
+- [ ] Implement bank statement import, matching and reconciliation (in review on `feature/payment-reconciliation-v1`).
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -91,7 +92,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration and unit CI green; all three required CI jobs passed on run #618.
 - [ ] Configure posting profiles through an authorized accounting setup workflow.
 - [x] Implement payment intake, allocation, customer-credit balances, refunds, credit notes and debit notes as separate subsequent milestones (PRs #24, #26, #27, #28 and #29).
-- [ ] Complete payment/refund receipts and reconciliation (receipt implementation is under review; reconciliation remains pending).
+- [x] Complete payment/refund receipts (PR #30).
+- [ ] Complete bank statement import, matching and reconciliation (implementation under review).
 
 
 ### Payment Intake v1 (merged PR #24, CI green)
@@ -139,11 +141,20 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #791.
 - [ ] Taxed invoices and tax adjustments remain separate milestones.
 
-### Payment and Refund Receipts v1 implementation (feature branch, CI pending)
+### Payment and Refund Receipts v1 (merged PR #30, CI green)
 - [x] Migration 0035 for immutable tenant-scoped receipts and tenant/year numbering.
 - [x] Payment and refund receipt services with source-row locking and idempotent reissue.
-- [x] Source-event, subscriber/payer, amount, currency, channel, reference, reason and posted-journal snapshots.
+- [x] Source-event, subscriber/payer, amount, currency, channel, provider/external transaction ID, reference, reason and posted-journal snapshots.
 - [x] Database source-verification and append-only triggers.
 - [x] Operator issue/reprint APIs with billing RBAC, CSRF/origin checks and audit events.
-- [ ] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
-- [ ] PDF generation, delivery, tax/fiscal receipt compliance and reconciliation remain separate milestones.
+- [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #819.
+- [ ] PDF generation, delivery and tax/fiscal receipt compliance remain separate milestones.
+
+### Bank Statement Reconciliation v1 implementation (feature branch, CI pending)
+- [x] Migration 0036 for immutable statement batches/lines, current matches and append-only match events.
+- [x] Canonical CSV parser with file-digest idempotency, single-currency and bounded row/file sizes.
+- [x] Exact auto-match for posted payment/refund journals and operator-reviewed manual matching.
+- [x] Append-only match/unmatch history, serialized batch close and immutable reconciled statements.
+- [x] Reconciliation report and operator APIs with billing RBAC, CSRF/origin checks and audit events.
+- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [ ] Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance reconciliation remain separate milestones.

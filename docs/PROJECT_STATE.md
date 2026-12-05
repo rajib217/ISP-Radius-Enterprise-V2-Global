@@ -54,7 +54,7 @@ Last updated: 2026-12-05
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main currently includes migrations through 0034 (debit notes). Migration 0035 payment/refund receipts is under review on `feature/payment-receipts-v1`.
+- Main currently includes migrations through 0035 (payment/refund receipts). Migration 0036 bank statement reconciliation is under review on `feature/payment-reconciliation-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 (PR #29) is merged. Payment/refund receipts v1 is under review on `feature/payment-receipts-v1`; reconciliation runtime work remains pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 (PR #29) is merged. Payment/refund receipts v1 (PR #30) is merged. Bank statement reconciliation v1 is under review on `feature/payment-reconciliation-v1`.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -120,10 +120,18 @@ Last updated: 2026-12-05
 - Debit notes increase receivables on issued tax-free invoices and post a balanced journal using the original invoice receivable and revenue accounts.
 - Invoice outstanding and allocation limits include debit notes, credit notes and net payment allocations. Credit-note limits also include previously issued debit notes.
 
-## Current feature branch: Payment and Refund Receipts v1
-- Branch: `feature/payment-receipts-v1`; implementation is under review.
+## Merged milestone: Payment and Refund Receipts v1 (PR #30)
+- Merged to `main` in PR #30 (`8c5284194e2f3ffc4fd934df0e6ab962d125e99a`). CI run #819 passed all three required jobs, including 429 tests and Ruff.
 - Migration 0035 adds immutable tenant-scoped receipt records and tenant/year numbering.
 - One receipt can be issued for each confirmed payment and each recorded refund. Repeated/concurrent issue requests return the same receipt.
-- Receipt snapshots include subscriber/payer details, source amount/currency/channel/reference/reason, source event time and posted journal ID.
+- Receipt snapshots include subscriber/payer details, source amount/currency/channel/provider/external transaction ID/reference/reason, source event time and posted journal ID.
 - Receipt rows are append-only and can be reprinted from the stored snapshot. No payment, refund or journal is created or changed by receipt issuance.
-- PDF generation, delivery, tax/fiscal receipt claims and reconciliation remain separate release milestones.
+- PDF generation, delivery and tax/fiscal receipt claims remain separate release milestones.
+
+## Current feature branch: Bank Statement Reconciliation v1
+- Branch: `feature/payment-reconciliation-v1`; implementation is under review.
+- Migration 0036 adds immutable tenant-scoped statement batches/lines, active payment/refund matches and append-only match/unmatch events.
+- Canonical CSV import is single-currency, bounded to 5 MiB/10,000 rows, and idempotent by tenant/account/file digest. Raw files are not persisted.
+- Exact auto-match verifies reference or external transaction ID, amount, currency, direction, posted journal and settlement account. Manual matches require operator reason and still verify amount/currency/direction/account.
+- Batch close requires every imported line to be actively matched and verifies line count, totals and date range. Closed batches cannot be changed.
+- Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and full opening/closing balance reconciliation remain out of scope.

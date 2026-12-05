@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1 and 0034 Debit Note v1. Migration 0035 adds Payment and Refund Receipts v1 on the current review branch. Tax and reconciliation runtime workflows remain pending.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1 and 0035 Payment/Refund Receipts v1. Migration 0036 adds Bank Statement Reconciliation v1 on the current review branch. Tax and full balance reconciliation remain pending.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -149,8 +149,8 @@ All mutation requests require authenticated operator session, tenant derived fro
 5. [x] Implement immutable refund recording against unallocated customer credit (migration 0032, PR #27 merged; CI run #742 green). External payout initiation remains separate.
 6. [x] Implement credit notes against outstanding, tax-free invoices (migration 0033, PR #28 merged; CI run #767 green).
 7. [x] Implement debit notes against issued, tax-free invoices (migration 0034, PR #29 merged; CI run #791 green).
-8. [in progress] Implement immutable payment and refund receipts (migration 0035, `feature/payment-receipts-v1`; CI pending). PDF generation and delivery remain separate.
-9. Implement reconciliation reports and bank-statement intake.
+8. [x] Implement immutable payment and refund receipts (migration 0035, PR #30 merged; CI run #819 green). PDF generation and delivery remain separate.
+9. [in progress] Implement canonical bank-statement import, exact matching, match history and batch close (migration 0036, `feature/payment-reconciliation-v1`; CI pending).
 10. Add operator API contracts and frontend integration only after backend behavior is stable.
 11. Add migration/backup/restore/upgrade tests before production release.
 
@@ -209,9 +209,16 @@ Debit note journals debit the original accounts-receivable account and credit th
 
 Debit notes can be issued against an already-paid invoice, creating new outstanding value that can be settled through the payment allocation API. Taxed invoices and tax adjustments remain separate. See `docs/DEBIT_NOTE_API_V1.md`.
 
-## Payment and Refund Receipts v1 implementation status (2026-12-05)
-Payment and Refund Receipts v1 is under review on `feature/payment-receipts-v1`. Migration 0035 adds immutable tenant-scoped receipts and tenant/year numbering. One receipt can be issued for each confirmed payment and each already-recorded refund. Repeated or concurrent issue requests return the same stored receipt.
+## Payment and Refund Receipts v1 release status (2026-12-05)
+Payment and Refund Receipts v1 merged to `main` in PR #30. Migration 0035 adds immutable tenant-scoped receipts and tenant/year numbering. One receipt can be issued for each confirmed payment and each already-recorded refund. Repeated or concurrent issue requests return the same stored receipt.
 
-Receipt snapshots preserve source amount, currency, channel, external reference, reason, subscriber/payer details, source event time and posted journal ID. PostgreSQL verifies the source snapshot, and receipt rows are append-only. Reprinting reads the same record; receipt issuance does not create or change a payment, refund or journal.
+Receipt snapshots preserve source amount, currency, channel, gateway provider/external transaction ID where applicable, external reference, reason, subscriber/payer details, source event time and posted journal ID. PostgreSQL verifies the source snapshot, and receipt rows are append-only. Reprinting reads the same record; receipt issuance does not create or change a payment, refund or journal.
 
-PDF generation, email/SMS delivery, tax/fiscal receipt compliance and reconciliation remain separate. See `docs/RECEIPT_API_V1.md`.
+PDF generation, email/SMS delivery and tax/fiscal receipt compliance remain separate. See `docs/RECEIPT_API_V1.md`.
+
+## Bank Statement Reconciliation v1 implementation status (2026-12-05)
+Bank Statement Reconciliation v1 is under review on `feature/payment-reconciliation-v1`. Migration 0036 adds immutable tenant-scoped statement batches/lines, active payment/refund matches and append-only match/unmatch events.
+
+The initial importer accepts a canonical UTF-8, single-currency CSV with bounded file/row counts and an idempotent file digest. Automatic matching requires exact reference or external transaction ID, amount, currency, direction, posted source journal and settlement account. Manual matching may override reference discrepancies only with an operator reason; amount, currency, direction and settlement account remain exact.
+
+A batch can close only when its stored totals/date range match the imported lines and every line has an active match. Closed batches and imported lines are immutable. Bank-specific formats, bank fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance validation remain separate. See `docs/RECONCILIATION_API_V1.md`.
