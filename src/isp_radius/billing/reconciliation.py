@@ -630,7 +630,7 @@ def get_reconciliation_report(
                    WHERE line.direction = 'debit' AND active_match.id IS NULL
                ), 0) AS unmatched_debit_total
           FROM bank_statement_lines line
-          LEFT JOIN bank_statement_line_matches match
+          LEFT JOIN bank_statement_line_matches active_match
             ON active_match.tenant_id = line.tenant_id
            AND active_match.statement_line_id = line.id AND active_match.status = 'matched'
          WHERE line.tenant_id = %s AND line.batch_id = %s
