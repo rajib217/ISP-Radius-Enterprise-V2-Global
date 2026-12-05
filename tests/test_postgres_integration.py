@@ -3059,7 +3059,8 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
             assert replay["receipt_number"] == payment_receipt["receipt_number"]
 
             connection.execute(
-                "UPDATE subscribers SET full_name = 'Changed Customer Name' WHERE tenant_id = %s AND id = %s",
+                "UPDATE subscribers SET full_name = 'Changed Customer Name' "
+                "WHERE tenant_id = %s AND id = %s",
                 (tenant_id, subscriber_id),
             )
             refund_receipt = issue_refund_receipt(
