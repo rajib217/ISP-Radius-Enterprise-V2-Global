@@ -120,6 +120,20 @@ def _net_refunded(
     return row[0]
 
 
+def _net_credited(
+    connection: psycopg.Connection, *, tenant_id: str, invoice_id: str
+) -> Decimal:
+    row = connection.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0)
+          FROM credit_notes
+         WHERE tenant_id = %s AND invoice_id = %s
+        """,
+        (tenant_id, invoice_id),
+    ).fetchone()
+    return row[0]
+
+
 def _posting_accounts(
     connection: psycopg.Connection, *, tenant_id: str, payment_id: str, invoice_id: str
 ) -> tuple[str, str]:
@@ -266,10 +280,14 @@ def create_payment_allocation(
     refunded = _net_refunded(connection, tenant_id=tenant_id, payment_id=payment_id)
     if amount > payment[1] - net_allocated - refunded:
         raise ValueError("allocation exceeds available payment credit after refunds")
-    if amount > invoice[2] - _net_allocated(
+    invoice_allocated = _net_allocated(
         connection, tenant_id=tenant_id, column="invoice_id", record_id=invoice_id
-    ):
-        raise ValueError("allocation exceeds invoice outstanding amount")
+    )
+    invoice_credited = _net_credited(
+        connection, tenant_id=tenant_id, invoice_id=invoice_id
+    )
+    if amount > invoice[2] - invoice_allocated - invoice_credited:
+        raise ValueError("allocation exceeds invoice outstanding amount after credit notes")
 
     credit_account, receivable_account = _posting_accounts(
         connection, tenant_id=tenant_id, payment_id=payment_id, invoice_id=invoice_id
@@ -518,10 +536,12 @@ def get_invoice_outstanding_balance(
     allocated = _net_allocated(
         connection, tenant_id=tenant_id, column="invoice_id", record_id=invoice_id
     )
+    credited = _net_credited(connection, tenant_id=tenant_id, invoice_id=invoice_id)
     return {
         "invoice_id": invoice_id, "currency": row[1], "status": row[2],
         "invoice_total": row[0], "allocated_amount": allocated,
-        "outstanding_amount": row[0] - allocated,
+        "credited_amount": credited,
+        "outstanding_amount": row[0] - allocated - credited,
     }
 
 
