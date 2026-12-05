@@ -90,7 +90,7 @@ Returns the invoice header and ordered immutable line snapshots. A UUID belongin
 ## Deliberate v1 exclusions
 
 - Payment intake, gateway callbacks, payment allocation and customer credit.
-- Refunds, chargebacks, credit/debit notes, receipts and reconciliation are separate workflows. Credit Note v1 is documented in `docs/CREDIT_NOTE_API_V1.md`.
+- Refunds, chargebacks, credit/debit notes, receipts and reconciliation are separate workflows. Credit Note v1 is documented in `docs/CREDIT_NOTE_API_V1.md` and Debit Note v1 in `docs/DEBIT_NOTE_API_V1.md`.
 - Invoice voiding or editing after issue.
 - Tenant tax policy, statutory tax calculation and fiscal-period close.
 - Automatic creation of chart-of-account records or posting profiles.
