@@ -63,7 +63,8 @@
 - [x] Implement credit notes against outstanding tax-free invoices (PR #28, CI run #767).
 - [x] Implement debit notes against issued tax-free invoices (PR #29, CI run #791).
 - [x] Implement immutable payment/refund receipts (PR #30, CI run #819).
-- [ ] Implement bank statement import, matching and reconciliation (in review on `feature/payment-reconciliation-v1`).
+- [x] Implement bank statement import, matching and reconciliation (PR #31, CI run #876).
+- [ ] Implement fiscal-period close and trial-balance snapshots (in review on `feature/fiscal-period-close-v1`).
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -93,7 +94,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Configure posting profiles through an authorized accounting setup workflow.
 - [x] Implement payment intake, allocation, customer-credit balances, refunds, credit notes and debit notes as separate subsequent milestones (PRs #24, #26, #27, #28 and #29).
 - [x] Complete payment/refund receipts (PR #30).
-- [ ] Complete bank statement import, matching and reconciliation (implementation under review).
+- [x] Complete bank statement import, matching and reconciliation (PR #31).
+- [ ] Complete fiscal-period close and trial-balance snapshots (implementation under review).
 
 
 ### Payment Intake v1 (merged PR #24, CI green)
@@ -150,11 +152,20 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #819.
 - [ ] PDF generation, delivery and tax/fiscal receipt compliance remain separate milestones.
 
-### Bank Statement Reconciliation v1 implementation (feature branch, CI pending)
+### Bank Statement Reconciliation v1 (merged PR #31, CI green)
 - [x] Migration 0036 for immutable statement batches/lines, current matches and append-only match events.
 - [x] Canonical CSV parser with file-digest idempotency, single-currency and bounded row/file sizes.
 - [x] Exact auto-match for posted payment/refund journals and operator-reviewed manual matching.
 - [x] Append-only match/unmatch history, serialized batch close and immutable reconciled statements.
 - [x] Reconciliation report and operator APIs with billing RBAC, CSRF/origin checks and audit events.
-- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #876.
 - [ ] Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance reconciliation remain separate milestones.
+
+### Fiscal Period Close and Trial Balance v1 implementation (feature branch, CI pending)
+- [x] Migration 0037 for immutable tenant-scoped fiscal closures and per-currency trial-balance snapshots.
+- [x] Completed tenant-local date ranges, non-overlap, draft-journal and open-statement-batch close guards.
+- [x] Database tenant-row locking to serialize period close against journal and statement-batch writes.
+- [x] Block journal creation/posting in closed periods while permitting linked reversals posted in an open period.
+- [x] Live and immutable snapshot trial-balance services and authenticated operator APIs.
+- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [ ] Period reopen, closing entries, income statement, balance sheet, cash flow, tax/VAT, FX and statutory reporting remain separate milestones.

@@ -3409,3 +3409,309 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 )
     finally:
         connection.close()
+
+
+
+def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
+    from datetime import datetime, timedelta
+    from decimal import Decimal
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.finance.periods import (
+        close_fiscal_period,
+        get_fiscal_period_trial_balance,
+        get_live_trial_balance,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    cash_id, liability_id = str(uuid4()), str(uuid4())
+    original_id, reversal_id = str(uuid4()), str(uuid4())
+
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Fiscal Close Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"fiscal-close-{tenant_id[:8]}"),
+            )
+            operator_password = hash_subscriber_password(
+                "fiscal-close-integration-password"
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (operator_id, f"fiscal-{operator_id[:8]}@example.test", operator_password),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-CASH', 'Cash Settlement', 'asset', 'BDT'),
+                    (%s, %s, '2100-CREDIT', 'Customer Credit', 'liability', 'BDT')
+                """,
+                (cash_id, tenant_id, liability_id, tenant_id),
+            )
+
+            tenant_today = connection.execute(
+                "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date"
+            ).fetchone()[0]
+            period_end = tenant_today.replace(day=1) - timedelta(days=1)
+            period_start = period_end.replace(day=1)
+            entry_date = period_start + timedelta(days=10)
+            entry_time = datetime(
+                entry_date.year, entry_date.month, entry_date.day, 12, tzinfo=UTC
+            )
+
+            # A draft in the target period blocks close, even before it has lines.
+            with pytest.raises(ValueError, match="Draft journal"), connection.transaction():
+                    connection.execute(
+                        """
+                        INSERT INTO journal_entries (
+                            id, tenant_id, reference, description, effective_at
+                        ) VALUES (%s, %s, 'FISCAL-DRAFT-BLOCK', 'Draft blocks close', %s)
+                        """,
+                        (str(uuid4()), tenant_id, entry_time),
+                    )
+                    close_fiscal_period(
+                        connection,
+                        tenant_id=tenant_id,
+                        closed_by=operator_id,
+                        period_start=period_start,
+                        period_end=period_end,
+                        reason="Attempted close with a draft journal",
+                    )
+
+            # An open statement batch overlapping the period also blocks close.
+            with pytest.raises(ValueError, match="bank statement batches"), connection.transaction():
+                    connection.execute(
+                        """
+                        INSERT INTO bank_statement_batches (
+                            id, tenant_id, account_id, source_file_name, file_digest,
+                            currency, period_start, period_end, line_count,
+                            credit_total, debit_total, imported_by
+                        ) VALUES (%s, %s, %s, 'pending.csv', %s, 'BDT',
+                                  %s, %s, 1, 1, 0, %s)
+                        """,
+                        (
+                            str(uuid4()), tenant_id, cash_id, "a" * 64,
+                            period_start, period_end, operator_id,
+                        ),
+                    )
+                    close_fiscal_period(
+                        connection,
+                        tenant_id=tenant_id,
+                        closed_by=operator_id,
+                        period_start=period_start,
+                        period_end=period_end,
+                        reason="Attempted close with an open statement batch",
+                    )
+
+            connection.execute(
+                """
+                INSERT INTO journal_entries (
+                    id, tenant_id, reference, description, effective_at
+                ) VALUES (%s, %s, 'FISCAL-POSTED-001', 'Period opening balance', %s)
+                """,
+                (original_id, tenant_id, entry_time),
+            )
+            connection.execute(
+                """
+                INSERT INTO journal_lines (
+                    id, tenant_id, journal_entry_id, account_id,
+                    line_number, side, amount, currency
+                ) VALUES
+                    (%s, %s, %s, %s, 1, 'debit', 100, 'BDT'),
+                    (%s, %s, %s, %s, 2, 'credit', 100, 'BDT')
+                """,
+                (
+                    str(uuid4()), tenant_id, original_id, cash_id,
+                    str(uuid4()), tenant_id, original_id, liability_id,
+                ),
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, original_id),
+            )
+
+            closure = close_fiscal_period(
+                connection,
+                tenant_id=tenant_id,
+                closed_by=operator_id,
+                period_start=period_start,
+                period_end=period_end,
+                reason="Completed prior-month accounting period reviewed and closed",
+            )
+            assert closure["created"] is True
+            closure_id = str(closure["id"])
+            snapshot = get_fiscal_period_trial_balance(
+                connection, tenant_id=tenant_id, closure_id=closure_id
+            )
+            assert snapshot["balanced"] is True
+            assert snapshot["totals_by_currency"]["BDT"]["debit_balance"] == Decimal("100.0000")
+            assert snapshot["totals_by_currency"]["BDT"]["credit_balance"] == Decimal("100.0000")
+            cash_snapshot = next(
+                item for item in snapshot["items"] if str(item["account_id"]) == cash_id
+            )
+            liability_snapshot = next(
+                item for item in snapshot["items"] if str(item["account_id"]) == liability_id
+            )
+            assert cash_snapshot["debit_balance"] == Decimal("100.0000")
+            assert liability_snapshot["credit_balance"] == Decimal("100.0000")
+
+            duplicate_close = close_fiscal_period(
+                connection,
+                tenant_id=tenant_id,
+                closed_by=operator_id,
+                period_start=period_start,
+                period_end=period_end,
+                reason="Duplicate close request",
+            )
+            assert duplicate_close["created"] is False
+            with pytest.raises(ValueError, match="overlap"):
+                close_fiscal_period(
+                    connection,
+                    tenant_id=tenant_id,
+                    closed_by=operator_id,
+                    period_start=period_start + timedelta(days=1),
+                    period_end=period_end,
+                    reason="Overlapping period close",
+                )
+            with pytest.raises(ValueError, match="completed"):
+                close_fiscal_period(
+                    connection,
+                    tenant_id=tenant_id,
+                    closed_by=operator_id,
+                    period_start=tenant_today,
+                    period_end=tenant_today,
+                    reason="Cannot close the current day",
+                )
+
+            # New drafts and changes into a closed period fail at the database boundary.
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    """
+                    INSERT INTO journal_entries (
+                        id, tenant_id, reference, description, effective_at
+                    ) VALUES (%s, %s, 'FISCAL-LATE-001', 'Late closed-period draft', %s)
+                    """,
+                    (
+                        str(uuid4()), tenant_id,
+                        datetime(entry_date.year, entry_date.month, entry_date.day, 13, tzinfo=UTC),
+                    ),
+                )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    """
+                    INSERT INTO bank_statement_batches (
+                        id, tenant_id, account_id, source_file_name, file_digest,
+                        currency, period_start, period_end, line_count,
+                        credit_total, debit_total, imported_by
+                    ) VALUES (%s, %s, %s, 'late-statement.csv', %s, 'BDT',
+                              %s, %s, 1, 1, 0, %s)
+                    """,
+                    (
+                        str(uuid4()), tenant_id, cash_id, "b" * 64,
+                        period_start, period_end, operator_id,
+                    ),
+                )
+            outside_draft_id = str(uuid4())
+            connection.execute(
+                """
+                INSERT INTO journal_entries (
+                    id, tenant_id, reference, description, effective_at
+                ) VALUES (%s, %s, 'FISCAL-OUTSIDE-DRAFT', 'Draft outside closed period', %s)
+                """,
+                (
+                    outside_draft_id, tenant_id,
+                    datetime.combine(tenant_today, datetime.min.time(), tzinfo=UTC),
+                ),
+            )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE journal_entries SET effective_at = %s WHERE tenant_id = %s AND id = %s",
+                    (entry_time, tenant_id, outside_draft_id),
+                )
+
+            # A reversal in the next open period may reverse a closed-period journal.
+            reversal_time = datetime(
+                tenant_today.year, tenant_today.month, tenant_today.day, 12, tzinfo=UTC
+            )
+            connection.execute(
+                """
+                INSERT INTO journal_entries (
+                    id, tenant_id, reference, description, effective_at, reversal_of
+                ) VALUES (%s, %s, 'FISCAL-REVERSAL-001', 'Reversal after period close', %s, %s)
+                """,
+                (reversal_id, tenant_id, reversal_time, original_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO journal_lines (
+                    id, tenant_id, journal_entry_id, account_id,
+                    line_number, side, amount, currency
+                ) VALUES
+                    (%s, %s, %s, %s, 1, 'debit', 100, 'BDT'),
+                    (%s, %s, %s, %s, 2, 'credit', 100, 'BDT')
+                """,
+                (
+                    str(uuid4()), tenant_id, reversal_id, liability_id,
+                    str(uuid4()), tenant_id, reversal_id, cash_id,
+                ),
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'reversed' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, original_id),
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, reversal_id),
+            )
+
+            historical = get_live_trial_balance(
+                connection, tenant_id=tenant_id, as_of=period_end
+            )
+            current = get_live_trial_balance(
+                connection, tenant_id=tenant_id, as_of=tenant_today
+            )
+            assert historical["balanced"] is True
+            assert current["balanced"] is True
+            current_cash = next(
+                item for item in current["items"] if str(item["account_id"]) == cash_id
+            )
+            assert current_cash["debit_balance"] == Decimal("0.0000")
+            assert current_cash["credit_balance"] == Decimal("0.0000")
+            snapshot_after_reversal = get_fiscal_period_trial_balance(
+                connection, tenant_id=tenant_id, closure_id=closure_id
+            )
+            snapshot_cash_after = next(
+                item for item in snapshot_after_reversal["items"]
+                if str(item["account_id"]) == cash_id
+            )
+            assert snapshot_cash_after["debit_balance"] == Decimal("100.0000")
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE fiscal_period_closures SET close_reason = 'reopened' "
+                    "WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, closure_id),
+                )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE fiscal_period_close_balances SET debit_balance = 0 "
+                    "WHERE tenant_id = %s AND closure_id = %s AND account_id = %s",
+                    (tenant_id, closure_id, cash_id),
+                )
+    finally:
+        connection.close()
