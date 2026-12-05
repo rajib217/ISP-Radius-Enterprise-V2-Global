@@ -3695,5 +3695,25 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
             )
             assert current_cash["debit_balance"] == Decimal("0.0000")
             assert current_cash["credit_balance"] == Decimal("0.0000")
+            snapshot_after_reversal = get_fiscal_period_trial_balance(
+                connection, tenant_id=tenant_id, closure_id=closure_id
+            )
+            snapshot_cash_after = next(
+                item for item in snapshot_after_reversal["items"]
+                if str(item["account_id"]) == cash_id
+            )
+            assert snapshot_cash_after["debit_balance"] == Decimal("100.0000")
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE fiscal_period_closures SET close_reason = 'reopened' "
+                    "WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, closure_id),
+                )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    "UPDATE fiscal_period_close_balances SET debit_balance = 0 "
+                    "WHERE tenant_id = %s AND closure_id = %s AND account_id = %s",
+                    (tenant_id, closure_id, cash_id),
+                )
     finally:
         connection.close()
