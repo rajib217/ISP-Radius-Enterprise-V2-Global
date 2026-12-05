@@ -4,7 +4,7 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from isp_radius.billing.receipts import (
@@ -52,7 +52,7 @@ def create_receipt_router(
         request: Request,
         connection: psycopg.Connection = database_injection,
         principal: OperatorPrincipal = billing_write_injection,
-        csrf_token: str | None = None,
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ):
         origin_guard(request)
         csrf_guard(request, principal, csrf_token)
