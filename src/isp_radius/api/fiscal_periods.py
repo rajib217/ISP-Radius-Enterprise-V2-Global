@@ -187,6 +187,8 @@ def create_fiscal_period_router(
                     connection, tenant_id=principal.tenant_id, as_of=as_of
                 )
             )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
