@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0034 in filename order.
+- Apply every numbered migration from 0001 through 0035 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -167,3 +167,14 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Credit-note limits and invoice allocation guards now calculate outstanding as invoice total plus debit notes minus net allocations and credit notes.
 - Debit-note and credit-note inserts lock the invoice and verify their posted balanced source-account journals.
 - Debit-note history is append-only. Taxed invoices, tax adjustments and jurisdictional tax treatment remain unsupported in this milestone.
+
+
+## 0035: Payment and Refund Receipts v1
+
+- Adds immutable tenant-scoped receipt records and tenant/year receipt-number counters.
+- Supports one receipt for each confirmed payment and one for each recorded refund.
+- Receipt snapshots include source amount, currency, channel, external reference, reason, subscriber/payer details, source-event time, issuing operator and posted source journal.
+- Insert triggers verify that every snapshot field matches the immutable payment or refund source and that the source journal is posted.
+- Partial unique indexes and payment-row locking make repeated/concurrent issue requests idempotent.
+- Receipt rows are append-only. Reprinting reads the original snapshot.
+- PDF generation, delivery, tax/fiscal receipt claims and automatic issue on payment confirmation remain separate.
