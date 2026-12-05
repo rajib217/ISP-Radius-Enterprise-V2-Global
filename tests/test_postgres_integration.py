@@ -3438,8 +3438,14 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
             account_rows = [
                 (account_ids["cash"], tenant_id, "1000-CASH", "Cash", "asset", "BDT"),
                 (account_ids["receivable"], tenant_id, "1100-AR", "Receivables", "asset", "BDT"),
-                (account_ids["revenue"], tenant_id, "4000-REV", "Service Revenue", "revenue", "BDT"),
-                (account_ids["expense"], tenant_id, "5000-EXP", "Operating Expense", "expense", "BDT"),
+                (
+                    account_ids["revenue"], tenant_id, "4000-REV",
+                    "Service Revenue", "revenue", "BDT",
+                ),
+                (
+                    account_ids["expense"], tenant_id, "5000-EXP",
+                    "Operating Expense", "expense", "BDT",
+                ),
             ]
             connection.executemany(
                 """
@@ -3540,7 +3546,10 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
             assert bdt["debit_total"] == Decimal("240.0000")
             assert bdt["credit_total"] == Decimal("240.0000")
             assert bdt["difference"] == Decimal("0.0000")
-            cash = next(item for item in trial["accounts"] if item["account_id"] == account_ids["cash"])
+            cash = next(
+                item for item in trial["accounts"]
+                if item["account_id"] == account_ids["cash"]
+            )
             assert cash["normal_balance"] == Decimal("80.0000")
 
             income = get_income_statement(
