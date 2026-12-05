@@ -23,6 +23,21 @@ CREATE TABLE fiscal_period_closures (
 CREATE INDEX fiscal_period_closures_range_idx
     ON fiscal_period_closures (tenant_id, period_start, period_end);
 
+CREATE INDEX journal_entries_draft_effective_idx
+    ON journal_entries (tenant_id, effective_at)
+    WHERE status = 'draft';
+
+CREATE INDEX journal_entries_posted_effective_idx
+    ON journal_entries (tenant_id, effective_at)
+    WHERE status IN ('posted', 'reversed');
+
+CREATE INDEX journal_lines_journal_account_idx
+    ON journal_lines (tenant_id, journal_entry_id, account_id, currency, side);
+
+CREATE INDEX bank_statement_batches_open_period_idx
+    ON bank_statement_batches (tenant_id, period_start, period_end)
+    WHERE status = 'open';
+
 CREATE TABLE fiscal_period_close_balances (
     tenant_id UUID NOT NULL,
     closure_id UUID NOT NULL,
