@@ -2637,7 +2637,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                 amount=Decimal("100.0000"),
                 use_plan=True,
             )
-            first_allocation = create_payment_allocation(
+            create_payment_allocation(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
