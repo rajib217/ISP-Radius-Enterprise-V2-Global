@@ -173,4 +173,49 @@ CREATE TRIGGER payment_refunds_append_only
 BEFORE UPDATE OR DELETE ON payment_refunds
 FOR EACH ROW EXECUTE FUNCTION prevent_payment_refund_history_mutation();
 
+
+-- A refund consumes customer credit, so later allocations must see refunded value.
+CREATE FUNCTION guard_payment_allocation_refund_balance() RETURNS TRIGGER
+LANGUAGE plpgsql AS $
+DECLARE
+    payment_amount NUMERIC(19,4);
+    net_allocated NUMERIC(19,4);
+    total_refunded NUMERIC(19,4);
+BEGIN
+    SELECT amount INTO payment_amount
+      FROM payments
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id
+     FOR UPDATE;
+    IF payment_amount IS NULL THEN
+        RAISE EXCEPTION 'Payment not found for allocation';
+    END IF;
+
+    SELECT
+        COALESCE((
+            SELECT SUM(a.amount) FROM payment_allocations a
+             WHERE a.tenant_id = NEW.tenant_id AND a.payment_id = NEW.payment_id
+        ), 0) - COALESCE((
+            SELECT SUM(r.amount)
+              FROM payment_allocation_reversals r
+              JOIN payment_allocations a
+                ON a.tenant_id = r.tenant_id AND a.id = r.allocation_id
+             WHERE a.tenant_id = NEW.tenant_id AND a.payment_id = NEW.payment_id
+        ), 0)
+      INTO net_allocated;
+    SELECT COALESCE(SUM(amount), 0)
+      INTO total_refunded
+      FROM payment_refunds
+     WHERE tenant_id = NEW.tenant_id AND payment_id = NEW.payment_id;
+
+    IF NEW.amount > payment_amount - net_allocated - total_refunded THEN
+        RAISE EXCEPTION 'Payment allocation exceeds available credit after refunds';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER payment_allocations_refund_balance_guard
+BEFORE INSERT ON payment_allocations
+FOR EACH ROW EXECUTE FUNCTION guard_payment_allocation_refund_balance();
+
 COMMIT;
