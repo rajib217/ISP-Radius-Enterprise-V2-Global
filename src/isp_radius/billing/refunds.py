@@ -207,7 +207,7 @@ def record_manual_refund(
 
     payment = connection.execute(
         """
-        SELECT amount, currency, channel
+        SELECT amount, currency, channel, confirmed_at
           FROM payments
          WHERE tenant_id = %s AND id = %s
          FOR UPDATE
@@ -216,7 +216,9 @@ def record_manual_refund(
     ).fetchone()
     if payment is None:
         raise LookupError("payment not found in the active tenant")
-    payment_amount, currency, payment_channel = payment
+    payment_amount, currency, payment_channel, payment_confirmed_at = payment
+    if refunded_at < payment_confirmed_at:
+        raise ValueError("refunded_at cannot precede payment confirmation")
     if refund_channel != payment_channel:
         raise ValueError("refund channel must match the original payment channel")
 
