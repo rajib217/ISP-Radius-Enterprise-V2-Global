@@ -79,18 +79,29 @@ def _parse_csv(
         if normalized_amount != amount:
             raise ValueError(f"statement CSV row {line_number} amount has more than four decimals")
         currency = row["currency"].strip()
-        if len(currency) != 3 or not currency.isascii() or not currency.isalpha() or currency != currency.upper():
-            raise ValueError(f"statement CSV row {line_number} currency must be three uppercase letters")
+        if (
+            len(currency) != 3 or not currency.isascii()
+            or not currency.isalpha() or currency != currency.upper()
+        ):
+            raise ValueError(
+                f"statement CSV row {line_number} currency must be three uppercase letters"
+            )
         reference = row["reference"].strip() or None
         external_id = row["external_transaction_id"].strip() or None
         if reference is None and external_id is None:
-            raise ValueError(f"statement CSV row {line_number} requires a reference or external transaction ID")
+            raise ValueError(
+                f"statement CSV row {line_number} requires a reference or external transaction ID"
+            )
         if reference is not None and len(reference) > 160:
             raise ValueError(f"statement CSV row {line_number} reference exceeds 160 characters")
         if external_id is not None and len(external_id) > 160:
-            raise ValueError(f"statement CSV row {line_number} external transaction ID exceeds 160 characters")
+            raise ValueError(
+                f"statement CSV row {line_number} external transaction ID exceeds 160 characters"
+            )
         if external_id is not None and external_id in seen_external_ids:
-            raise ValueError(f"statement CSV row {line_number} duplicates an external transaction ID")
+            raise ValueError(
+                f"statement CSV row {line_number} duplicates an external transaction ID"
+            )
         if external_id is not None:
             seen_external_ids.add(external_id)
         description = row["description"].strip() or None
@@ -108,7 +119,11 @@ def _parse_csv(
             "description": description,
         }
         line_value["line_digest"] = _digest({
-            key: (value.isoformat() if isinstance(value, date) else str(value) if isinstance(value, Decimal) else value)
+            key: (
+                value.isoformat() if isinstance(value, date)
+                else str(value) if isinstance(value, Decimal)
+                else value
+            )
             for key, value in line_value.items()
         })
         lines.append(line_value)
@@ -160,7 +175,9 @@ def import_statement_csv(
     if account is None:
         raise LookupError("statement settlement account not found in the active tenant")
     if account[0] != "asset" or not account[2] or account[1] != currency:
-        raise ValueError("statement settlement account must be an active asset account in the statement currency")
+        raise ValueError(
+            "statement settlement account must be an active asset account in the statement currency"
+        )
 
     existing = connection.execute(
         """
