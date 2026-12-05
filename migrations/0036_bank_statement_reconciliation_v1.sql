@@ -316,10 +316,10 @@ BEGIN
          WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id;
         IF source_amount IS NULL OR source_amount <> line_amount
            OR source_currency <> line_currency
-           OR NOT (
+           OR (NEW.match_method = 'automatic' AND NOT (
                (line_reference IS NOT NULL AND line_reference = source_reference)
                OR (line_external_id IS NOT NULL AND line_external_id = source_external_id)
-           ) THEN
+           )) THEN
             RAISE EXCEPTION 'Statement line does not exactly match the payment reference, amount and currency';
         END IF;
         SELECT status INTO source_journal_status
@@ -346,10 +346,10 @@ BEGIN
          WHERE tenant_id = NEW.tenant_id AND id = NEW.refund_id;
         IF source_amount IS NULL OR source_amount <> line_amount
            OR source_currency <> line_currency
-           OR NOT (
+           OR (NEW.match_method = 'automatic' AND NOT (
                (line_reference IS NOT NULL AND line_reference = source_reference)
                OR (line_external_id IS NOT NULL AND line_external_id = source_reference)
-           ) THEN
+           )) THEN
             RAISE EXCEPTION 'Statement line does not exactly match the refund reference, amount and currency';
         END IF;
         SELECT status INTO source_journal_status
