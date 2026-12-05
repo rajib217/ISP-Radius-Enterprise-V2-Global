@@ -21,7 +21,7 @@ def _tenant_uuid(value: str) -> str:
 
 def _date_range(date_from: date, date_to: date) -> None:
     if not isinstance(date_from, date) or not isinstance(date_to, date):
-        raise ValueError("report dates must be calendar dates")
+        raise TypeError("report dates must be calendar dates")
     if date_from > date_to:
         raise ValueError("date_from must not be after date_to")
 
@@ -51,7 +51,7 @@ def get_trial_balance(
 ) -> dict[str, object]:
     tenant_id = _tenant_uuid(tenant_id)
     if not isinstance(as_of, date):
-        raise ValueError("as_of must be a calendar date")
+        raise TypeError("as_of must be a calendar date")
     timezone = _tenant_timezone(connection, tenant_id)
     rows = connection.execute(
         """
