@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0033 in filename order.
+- Apply every numbered migration from 0001 through 0034 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -158,3 +158,12 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - A companion payment-allocation trigger prevents later allocations from consuming an amount already credited.
 - Credit-note history is append-only. Releasing an already allocated amount requires an explicit payment-allocation reversal before issuing the credit note.
 - Debit notes, tax adjustments, excess-credit liability treatment, refunds and receipts remain separate workflows.
+
+
+## 0034: Debit Notes v1
+
+- Adds immutable tenant-scoped debit-note records and tenant/year numbering.
+- Debit notes apply to issued, tax-free invoices and increase the receivable. The debit-note journal debits the original receivable account and credits the original service-revenue account, derived from the immutable invoice issue journal.
+- Credit-note limits and invoice allocation guards now calculate outstanding as invoice total plus debit notes minus net allocations and credit notes.
+- Debit-note and credit-note inserts lock the invoice and verify their posted balanced source-account journals.
+- Debit-note history is append-only. Taxed invoices, tax adjustments and jurisdictional tax treatment remain unsupported in this milestone.

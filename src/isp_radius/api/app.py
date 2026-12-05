@@ -29,6 +29,7 @@ from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.api.allocations import create_allocation_router
 from isp_radius.api.credit_notes import create_credit_note_router
+from isp_radius.api.debit_notes import create_debit_note_router
 from isp_radius.api.invoices import create_invoice_router
 from isp_radius.api.payments import create_payment_router
 from isp_radius.api.refunds import create_refund_router
@@ -2687,6 +2688,16 @@ app.include_router(
 # Credit notes use the same tenant-bound operator session, billing RBAC and CSRF guards.
 app.include_router(
     create_credit_note_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
+
+# Debit notes use the same tenant-bound invoice and billing operator controls.
+app.include_router(
+    create_debit_note_router(
         database_dependency=_database_connection,
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,

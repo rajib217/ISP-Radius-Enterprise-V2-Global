@@ -219,7 +219,15 @@ def issue_credit_note(
         """,
         (tenant_id, invoice_id),
     ).fetchone()[0]
-    if amount > invoice[0] - net_allocated - credited:
+    debited = connection.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0)
+          FROM debit_notes
+         WHERE tenant_id = %s AND invoice_id = %s
+        """,
+        (tenant_id, invoice_id),
+    ).fetchone()[0]
+    if amount > invoice[0] + debited - net_allocated - credited:
         raise ValueError("credit note exceeds invoice outstanding amount")
 
     receivable_account_id, revenue_account_id, source_currency = _credit_note_accounts(

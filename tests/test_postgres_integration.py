@@ -2500,6 +2500,10 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
         issue_credit_note,
         list_invoice_credit_notes,
     )
+    from isp_radius.billing.debit_notes import (
+        issue_debit_note,
+        list_invoice_debit_notes,
+    )
     from isp_radius.billing.invoices import (
         InvoiceLineInput,
         create_invoice_draft,
@@ -2710,7 +2714,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                     amount=Decimal("31.0000"),
                     reason="Attempt to over-credit invoice",
                 )
-            with pytest.raises(ValueError, match="after credit notes"):
+            with pytest.raises(ValueError, match="after adjustments"):
                 create_payment_allocation(
                     connection,
                     tenant_id=tenant_id,
@@ -2770,6 +2774,68 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
             assert second_balance["allocated_amount"] == Decimal("30.0000")
             assert second_balance["credited_amount"] == Decimal("20.0000")
             assert second_balance["outstanding_amount"] == Decimal("0.0000")
+            debit_note = issue_debit_note(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=second_invoice_id,
+                created_by=operator_id,
+                idempotency_key="debit-note-second-001",
+                amount=Decimal("15.0000"),
+                reason="Additional approved service charge",
+            )
+            assert debit_note["debit_note_number"].startswith("DN-")
+            assert debit_note["amount"] == Decimal("15.0000")
+            debit_journal = connection.execute(
+                "SELECT status, reference FROM journal_entries WHERE tenant_id = %s AND id = %s",
+                (tenant_id, debit_note["journal_entry_id"]),
+            ).fetchone()
+            assert debit_journal == ("posted", f"DN-{debit_note['id']}")
+            debit_replay = issue_debit_note(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=second_invoice_id,
+                created_by=operator_id,
+                idempotency_key="debit-note-second-001",
+                amount=Decimal("15.0000"),
+                reason="Additional approved service charge",
+            )
+            assert str(debit_replay["id"]) == str(debit_note["id"])
+            adjusted_balance = get_invoice_outstanding_balance(
+                connection, tenant_id=tenant_id, invoice_id=second_invoice_id
+            )
+            assert adjusted_balance["debited_amount"] == Decimal("15.0000")
+            assert adjusted_balance["outstanding_amount"] == Decimal("15.0000")
+            issue_credit_note(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=second_invoice_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-offset-debit-001",
+                amount=Decimal("5.0000"),
+                reason="Offset part of additional charge",
+            )
+            final_adjusted_balance = get_invoice_outstanding_balance(
+                connection, tenant_id=tenant_id, invoice_id=second_invoice_id
+            )
+            assert final_adjusted_balance["outstanding_amount"] == Decimal("10.0000")
+            create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=second_invoice_id,
+                created_by=operator_id,
+                idempotency_key="debit-note-settlement-allocation-001",
+                amount=Decimal("10.0000"),
+                reason="Settle adjusted invoice receivable",
+            )
+            assert get_invoice_outstanding_balance(
+                connection, tenant_id=tenant_id, invoice_id=second_invoice_id
+            )["outstanding_amount"] == Decimal("0.0000")
+            debit_history = list_invoice_debit_notes(
+                connection, tenant_id=tenant_id, invoice_id=second_invoice_id
+            )
+            assert debit_history["total"] == 1
+            assert debit_history["items"][0]["amount"] == Decimal("15.0000")
             credit_history = list_invoice_credit_notes(
                 connection, tenant_id=tenant_id, invoice_id=first_invoice_id
             )
@@ -2778,7 +2844,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
             payment_balance = get_payment_credit_balance(
                 connection, tenant_id=tenant_id, payment_id=payment_id
             )
-            assert payment_balance["available_credit"] == Decimal("130.0000")
+            assert payment_balance["available_credit"] == Decimal("120.0000")
 
             race_invoice_id = create_invoice(
                 key="credit-note-invoice-race-001",
