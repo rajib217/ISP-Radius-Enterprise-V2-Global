@@ -155,7 +155,10 @@ def import_statement_csv(
         _uuid(tenant_id), _uuid(account_id), _uuid(imported_by)
     )
     safe_name = PurePosixPath(file_name.replace("\\", "/")).name.strip()
-    if not safe_name or safe_name in {'.', '..'} or len(safe_name) > 255:
+    if (
+        not safe_name or safe_name in {'.', '..'} or len(safe_name) > 255
+        or any(ord(character) < 32 or ord(character) == 127 for character in safe_name)
+    ):
         raise ValueError("statement file name must contain 1 to 255 characters")
     lines, currency, period_start, period_end, credit_total, debit_total = _parse_csv(csv_bytes)
     file_digest = hashlib.sha256(csv_bytes).hexdigest()
