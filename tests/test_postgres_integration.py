@@ -3608,3 +3608,146 @@ def test_accounting_reports_preserve_reversed_journal_history_and_currency_total
                 )
     finally:
         connection.close()
+
+
+def test_accounting_configuration_manages_accounts_and_validates_posting_profiles():
+    from isp_radius.billing.accounting_configuration import (
+        configure_invoice_posting_profile,
+        configure_payment_posting_profile,
+        create_chart_account,
+        list_chart_accounts,
+        list_posting_profiles,
+        update_chart_account,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id = str(uuid4())
+    other_tenant_id = str(uuid4())
+    try:
+        with connection.transaction():
+            for current_tenant, label in (
+                (tenant_id, "Accounting Configuration Tenant"),
+                (other_tenant_id, "Other Configuration Tenant"),
+            ):
+                connection.execute(
+                    """
+                    INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                    VALUES (%s, %s, %s, 'BDT', 'Asia/Dhaka')
+                    """,
+                    (current_tenant, label, f"acct-config-{current_tenant[:8]}"),
+                )
+
+            def account(code, name, account_type, currency="BDT", tenant=tenant_id):
+                return create_chart_account(
+                    connection,
+                    tenant_id=tenant,
+                    code=code,
+                    name=name,
+                    account_type=account_type,
+                    currency=currency,
+                )
+
+            receivable = account("1100-AR", "Accounts Receivable", "asset")
+            cash = account("1000-CASH", "Bank Settlement", "asset")
+            revenue = account("4000-REV", "Service Revenue", "revenue")
+            tax = account("2100-TAX", "Tax Payable", "liability")
+            credit = account("2200-CREDIT", "Customer Credit", "liability")
+            unused = account("5100-EXP", "Operating Expense", "expense")
+            usd_asset = account("1010-USD", "USD Cash", "asset", "USD")
+            foreign_account = account(
+                "1100-OTHER", "Other Tenant Receivable", "asset", tenant=other_tenant_id
+            )
+
+            invoice_profile = configure_invoice_posting_profile(
+                connection,
+                tenant_id=tenant_id,
+                currency="BDT",
+                receivable_account_id=str(receivable["id"]),
+                service_revenue_account_id=str(revenue["id"]),
+                tax_payable_account_id=str(tax["id"]),
+            )
+            assert invoice_profile["receivable_account_id"] == receivable["id"]
+            assert invoice_profile["tax_payable_account_id"] == tax["id"]
+
+            payment_profile = configure_payment_posting_profile(
+                connection,
+                tenant_id=tenant_id,
+                currency="BDT",
+                channel="bank_transfer",
+                settlement_account_id=str(cash["id"]),
+                customer_credit_account_id=str(credit["id"]),
+            )
+            assert payment_profile["settlement_account_id"] == cash["id"]
+            assert payment_profile["customer_credit_account_id"] == credit["id"]
+
+            profiles = list_posting_profiles(connection, tenant_id=tenant_id)
+            assert len(profiles["invoice_profiles"]) == 1
+            assert len(profiles["payment_profiles"]) == 1
+            assert profiles["invoice_profiles"][0]["service_revenue_account"]["id"] == revenue["id"]
+
+            accounts = list_chart_accounts(
+                connection, tenant_id=tenant_id, currency="BDT", limit=3, offset=0
+            )
+            assert accounts["total"] == 6
+            assert len(accounts["items"]) == 3
+
+            renamed = update_chart_account(
+                connection,
+                tenant_id=tenant_id,
+                account_id=str(unused["id"]),
+                name="Network Operations Expense",
+            )
+            assert renamed["name"] == "Network Operations Expense"
+            deactivated = update_chart_account(
+                connection,
+                tenant_id=tenant_id,
+                account_id=str(unused["id"]),
+                is_active=False,
+            )
+            assert deactivated["is_active"] is False
+
+            with pytest.raises(ValueError, match="posting profile"):
+                update_chart_account(
+                    connection,
+                    tenant_id=tenant_id,
+                    account_id=str(cash["id"]),
+                    is_active=False,
+                )
+            with pytest.raises(ValueError, match="account_type asset"):
+                configure_invoice_posting_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    currency="BDT",
+                    receivable_account_id=str(revenue["id"]),
+                    service_revenue_account_id=str(receivable["id"]),
+                    tax_payable_account_id=None,
+                )
+            with pytest.raises(ValueError, match="currency"):
+                configure_payment_posting_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    currency="BDT",
+                    channel="bank_transfer",
+                    settlement_account_id=str(usd_asset["id"]),
+                    customer_credit_account_id=str(credit["id"]),
+                )
+            with pytest.raises(LookupError, match="active tenant"):
+                configure_invoice_posting_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    currency="BDT",
+                    receivable_account_id=str(foreign_account["id"]),
+                    service_revenue_account_id=str(revenue["id"]),
+                    tax_payable_account_id=None,
+                )
+            with pytest.raises(ValueError, match="unsupported payment channel"):
+                configure_payment_posting_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    currency="BDT",
+                    channel="crypto",
+                    settlement_account_id=str(cash["id"]),
+                    customer_credit_account_id=str(credit["id"]),
+                )
+    finally:
+        connection.close()
