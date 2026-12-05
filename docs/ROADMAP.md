@@ -56,10 +56,10 @@
 ## Phase 5: Billing, operations and commercial readiness
 - [x] Document invoice, payment allocation, receipt, refund and double-entry workflow requirements in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21).
 - [x] Harden the existing journal schema and database invariants (migration 0028 merged after PostgreSQL integration, FreeRADIUS and Ubuntu 24.04 CI passed).
-- [ ] Implement invoice lifecycle, immutable invoice lines and issue snapshots.
-- [ ] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls.
-- [ ] Implement concurrent-safe payment allocation and customer-credit balances.
-- [ ] Implement controlled refunds, credit/debit notes, receipts and reconciliation reports.
+- [x] Implement invoice lifecycle, immutable invoice lines and issue snapshots (PR #23, CI run #618).
+- [x] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls (PR #24, CI run #653).
+- [x] Implement concurrent-safe payment allocation, customer-credit balances and partial allocation reversals (PR #26, CI run #702).
+- [ ] Implement controlled refund recording (in review on `feature/refund-recording-v1`); credit/debit notes, receipts and reconciliation remain pending.
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -100,11 +100,19 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Implement payment allocation and customer-credit application as the next separate milestone.
 
 
-### Payment Allocation v1 implementation (feature branch, CI pending)
-- [x] Migration 0031 for immutable allocations and append-only partial reversals.
+### Payment Allocation and Reversal v1 (merged PR #26, CI green)
+- [x] Migration 0031 for immutable tenant-scoped allocations and append-only partial reversals.
 - [x] Tenant-scoped allocation/reversal services with idempotency and payment-then-invoice row locking.
 - [x] Ledger posting for customer-credit application and compensating allocation reversals.
-- [x] Database triggers for over-allocation, currency/subscriber mismatch and over-reversal protection.
+- [x] Database triggers for over-allocation, currency/subscriber mismatch, source-account mapping and over-reversal protection.
 - [x] Operator APIs for allocation, reversal, payment credit balance, invoice outstanding and allocation history.
-- [ ] PostgreSQL concurrency, integration and Ruff CI green; merge only after all required jobs pass.
-- [ ] Implement refunds, credit/debit notes and receipt generation as separate financial milestones.
+- [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #702.
+
+### Refund Recording v1 implementation (feature branch, CI pending)
+- [x] Migration 0032 for immutable tenant-scoped refund records and append-only history.
+- [x] Refund service records already-paid refunds only against unallocated customer credit.
+- [x] Compensating refund journal derives original settlement and customer-credit accounts from the payment source journal.
+- [x] PostgreSQL trigger independently checks available credit, currency/channel and source-journal account mapping.
+- [x] Operator API for manual refund recording and paginated refund history, with session/RBAC/CSRF/origin/audit controls.
+- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [ ] Multi-operator approval and external provider refund adapters remain separate release gates.

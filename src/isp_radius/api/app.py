@@ -30,6 +30,7 @@ from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.api.allocations import create_allocation_router
 from isp_radius.api.invoices import create_invoice_router
 from isp_radius.api.payments import create_payment_router
+from isp_radius.api.refunds import create_refund_router
 from isp_radius.billing.gateways import payment_gateway_registry
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
@@ -2664,6 +2665,17 @@ app.include_router(
 # Payment allocation routes reuse the same operator session, tenant and audit controls.
 app.include_router(
     create_allocation_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
+
+
+# Refund recording uses the same tenant-bound operator, CSRF and audit controls.
+app.include_router(
+    create_refund_router(
         database_dependency=_database_connection,
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,

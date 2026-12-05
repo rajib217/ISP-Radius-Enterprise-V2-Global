@@ -4,7 +4,7 @@ Status: merged to `main` in PR #24. CI run #653 passed all required jobs, includ
 
 ## Accounting model
 
-A confirmed payment is recorded as money received but is not automatically revenue or invoice settlement. Until a separate allocation workflow exists, the amount is customer credit.
+A confirmed payment is recorded as money received but is not automatically revenue or invoice settlement. At intake, the amount is customer credit until a separate allocation record applies it to an issued invoice.
 
 The tenant must configure a `payment_posting_profiles` row for each currency and channel:
 - Settlement account: active asset account (cash, bank or gateway clearing).
@@ -80,8 +80,8 @@ All operator endpoints use the existing MFA-verified session and centralized RBA
 
 ## Deliberate v1 exclusions
 
-- Payment allocation to invoices and outstanding-balance calculation.
-- Customer-credit application, refunds, chargebacks and reversals.
+- Invoice allocation and customer-credit application are implemented separately in `docs/PAYMENT_ALLOCATION_API_V1.md`.
+- Refund recording is implemented separately in `docs/REFUND_API_V1.md`; external payout initiation, chargebacks and disputes remain unsupported.
 - Receipt numbering, PDF/email receipts and reconciliation.
 - Hosted checkout creation and provider-specific adapters.
 - Gateway fees, withholding, FX, tax and fiscal-period close.

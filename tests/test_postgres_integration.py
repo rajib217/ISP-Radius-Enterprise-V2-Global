@@ -2107,3 +2107,377 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
             )
     finally:
         connection.close()
+
+
+
+def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
+    from concurrent.futures import ThreadPoolExecutor
+    from decimal import Decimal
+    from threading import Barrier
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.allocations import (
+        create_payment_allocation,
+        get_payment_credit_balance,
+    )
+    from isp_radius.billing.invoices import (
+        InvoiceLineInput,
+        create_invoice_draft,
+        issue_invoice,
+    )
+    from isp_radius.billing.payments import record_manual_payment
+    from isp_radius.billing.refunds import (
+        list_payment_refunds,
+        record_manual_refund,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    cash_id, credit_id, receivable_id, revenue_id = (
+        str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
+    )
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Refund Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"refund-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"refund-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("refund-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'REFUND-BASIC', 'Refund Basic', 60, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'refund-user', 'Refund Customer', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-CASH', 'Bank Clearing', 'asset', 'BDT'),
+                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT'),
+                    (%s, %s, '1100-AR', 'Accounts Receivable', 'asset', 'BDT'),
+                    (%s, %s, '4000-REV', 'Service Revenue', 'revenue', 'BDT')
+                """,
+                (
+                    cash_id, tenant_id, credit_id, tenant_id,
+                    receivable_id, tenant_id, revenue_id, tenant_id,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES (%s, 'BDT', 'bank_transfer', %s, %s)
+                """,
+                (tenant_id, cash_id, credit_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO invoice_posting_profiles (
+                    tenant_id, currency, receivable_account_id, service_revenue_account_id
+                ) VALUES (%s, 'BDT', %s, %s)
+                """,
+                (tenant_id, receivable_id, revenue_id),
+            )
+
+            payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-payment-allocated-001",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="REFUND-BANK-ALLOC-001",
+                reason="Customer bank transfer",
+                received_at=datetime.now(UTC) - timedelta(minutes=2),
+            )
+            payment_id = str(payment["id"])
+            draft = create_invoice_draft(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-invoice-allocated-001",
+                due_date=date(2026, 12, 20),
+                lines=(
+                    InvoiceLineInput(
+                        description="Monthly broadband",
+                        quantity=Decimal("1.0000"),
+                        unit_price=Decimal("60.0000"),
+                        service_plan_id=plan_id,
+                    ),
+                ),
+            )
+            invoice = issue_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=str(draft["id"]),
+                issue_date=date(2026, 12, 5),
+            )
+            create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=str(invoice["id"]),
+                created_by=operator_id,
+                idempotency_key="refund-allocation-001",
+                amount=Decimal("60.0000"),
+                reason="Apply payment to issued invoice",
+            )
+
+            refund = record_manual_refund(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                created_by=operator_id,
+                idempotency_key="refund-record-001",
+                amount=Decimal("30.0000"),
+                refund_channel="bank_transfer",
+                external_reference="BANK-REFUND-001",
+                reason="Refund unallocated customer credit",
+                refunded_at=datetime.now(UTC),
+            )
+            replay = record_manual_refund(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                created_by=operator_id,
+                idempotency_key="refund-record-001",
+                amount=Decimal("30.0000"),
+                refund_channel="bank_transfer",
+                external_reference="BANK-REFUND-001",
+                reason="Refund unallocated customer credit",
+                refunded_at=refund["refunded_at"],
+            )
+            assert str(replay["id"]) == str(refund["id"])
+            with pytest.raises(ValueError, match="different refund"):
+                record_manual_refund(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    created_by=operator_id,
+                    idempotency_key="refund-record-001",
+                    amount=Decimal("31.0000"),
+                    refund_channel="bank_transfer",
+                    external_reference="BANK-REFUND-CHANGED",
+                    reason="Changed refund request",
+                    refunded_at=refund["refunded_at"],
+                )
+            with pytest.raises(ValueError, match="available unallocated"):
+                record_manual_refund(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    created_by=operator_id,
+                    idempotency_key="refund-over-credit-001",
+                    amount=Decimal("11.0000"),
+                    refund_channel="bank_transfer",
+                    external_reference="BANK-REFUND-OVER-001",
+                    reason="Attempt to refund allocated amount",
+                    refunded_at=datetime.now(UTC),
+                )
+            balance = get_payment_credit_balance(
+                connection, tenant_id=tenant_id, payment_id=payment_id
+            )
+            assert balance["allocated_amount"] == Decimal("60.0000")
+            assert balance["refunded_amount"] == Decimal("30.0000")
+            assert balance["available_credit"] == Decimal("10.0000")
+            second_draft = create_invoice_draft(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-invoice-second-001",
+                due_date=date(2026, 12, 20),
+                lines=(
+                    InvoiceLineInput(
+                        description="Second billing period",
+                        quantity=Decimal("1.0000"),
+                        unit_price=Decimal("60.0000"),
+                        service_plan_id=plan_id,
+                    ),
+                ),
+            )
+            second_invoice = issue_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=str(second_draft["id"]),
+                issue_date=date(2026, 12, 5),
+            )
+            with pytest.raises(ValueError, match="after refunds"):
+                create_payment_allocation(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    invoice_id=str(second_invoice["id"]),
+                    created_by=operator_id,
+                    idempotency_key="refund-allocation-after-refund",
+                    amount=Decimal("11.0000"),
+                    reason="Attempt to reallocate refunded customer credit",
+                )
+            history = list_payment_refunds(
+                connection, tenant_id=tenant_id, payment_id=payment_id
+            )
+            assert history["total"] == 1
+            assert history["items"][0]["amount"] == Decimal("30.0000")
+
+            second_payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-payment-race-001",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="REFUND-BANK-RACE-001",
+                reason="Payment for concurrent refund test",
+                received_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            second_payment_id = str(second_payment["id"])
+            third_payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-payment-allocation-race-001",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="REFUND-BANK-ALLOC-RACE-001",
+                reason="Payment for refund versus allocation test",
+                received_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            third_payment_id = str(third_payment["id"])
+
+        barrier = Barrier(2)
+
+        def refund_race(key: str, reference: str):
+            worker = psycopg.connect(DATABASE_URL)
+            try:
+                barrier.wait(timeout=10)
+                with worker.transaction():
+                    return record_manual_refund(
+                        worker,
+                        tenant_id=tenant_id,
+                        payment_id=second_payment_id,
+                        created_by=operator_id,
+                        idempotency_key=key,
+                        amount=Decimal("60.0000"),
+                        refund_channel="bank_transfer",
+                        external_reference=reference,
+                        reason="Concurrent refund attempt",
+                        refunded_at=datetime.now(UTC),
+                    )
+            except ValueError:
+                return None
+            finally:
+                worker.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(
+                lambda args: refund_race(*args),
+                [
+                    ("refund-race-key-001", "BANK-REFUND-RACE-001"),
+                    ("refund-race-key-002", "BANK-REFUND-RACE-002"),
+                ],
+            ))
+        assert sum(result is not None for result in results) == 1
+
+        cross_operation_barrier = Barrier(2)
+
+        def refund_or_allocate(kind: str):
+            worker = psycopg.connect(DATABASE_URL)
+            try:
+                cross_operation_barrier.wait(timeout=10)
+                with worker.transaction():
+                    if kind == "refund":
+                        return record_manual_refund(
+                            worker,
+                            tenant_id=tenant_id,
+                            payment_id=third_payment_id,
+                            created_by=operator_id,
+                            idempotency_key="refund-allocation-race-refund",
+                            amount=Decimal("60.0000"),
+                            refund_channel="bank_transfer",
+                            external_reference="BANK-REFUND-ALLOC-RACE",
+                            reason="Race refund against invoice allocation",
+                            refunded_at=datetime.now(UTC),
+                        )
+                    return create_payment_allocation(
+                        worker,
+                        tenant_id=tenant_id,
+                        payment_id=third_payment_id,
+                        invoice_id=str(second_invoice["id"]),
+                        created_by=operator_id,
+                        idempotency_key="refund-allocation-race-allocation",
+                        amount=Decimal("60.0000"),
+                        reason="Race invoice allocation against refund",
+                    )
+            except ValueError:
+                return None
+            finally:
+                worker.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            cross_results = list(executor.map(
+                refund_or_allocate, ["refund", "allocation"]
+            ))
+        assert sum(result is not None for result in cross_results) == 1
+
+        final_history = list_payment_refunds(
+            connection, tenant_id=tenant_id, payment_id=second_payment_id
+        )
+        assert final_history["total"] == 1
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE payment_refunds SET amount = 1 WHERE tenant_id = %s AND id = %s",
+                (tenant_id, refund["id"]),
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "DELETE FROM payment_refunds WHERE tenant_id = %s AND id = %s",
+                (tenant_id, refund["id"]),
+            )
+        with pytest.raises(LookupError, match="not found"):
+            list_payment_refunds(
+                connection, tenant_id=str(uuid4()), payment_id=payment_id
+            )
+    finally:
+        connection.close()
