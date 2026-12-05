@@ -2656,6 +2656,24 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                 amount=Decimal("30.0000"),
                 reason="Service interruption adjustment",
             )
+            assert credit_note["credit_note_number"].startswith("CN-")
+            assert credit_note["amount"] == Decimal("30.0000")
+            journal = connection.execute(
+                "SELECT status, reference FROM journal_entries WHERE tenant_id = %s AND id = %s",
+                (tenant_id, credit_note["journal_entry_id"]),
+            ).fetchone()
+            assert journal == ("posted", f"CN-{credit_note['id']}")
+            journal_lines = connection.execute(
+                """
+                SELECT side, amount, currency FROM journal_lines
+                 WHERE tenant_id = %s AND journal_entry_id = %s ORDER BY line_number
+                """,
+                (tenant_id, credit_note["journal_entry_id"]),
+            ).fetchall()
+            assert journal_lines == [
+                ("debit", Decimal("30.0000"), "BDT"),
+                ("credit", Decimal("30.0000"), "BDT"),
+            ]
             replay = issue_credit_note(
                 connection,
                 tenant_id=tenant_id,
