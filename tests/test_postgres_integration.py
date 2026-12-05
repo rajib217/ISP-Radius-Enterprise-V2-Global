@@ -3254,7 +3254,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 refund_channel="bank_transfer",
                 external_reference="BANK-REF-REFUND-001",
                 reason="Refund paid by bank",
-                refunded_at=datetime.now(UTC) - timedelta(minutes=1),
+                refunded_at=datetime.now(UTC) + timedelta(seconds=1),
             )
             second_payment = record_manual_payment(
                 connection,
