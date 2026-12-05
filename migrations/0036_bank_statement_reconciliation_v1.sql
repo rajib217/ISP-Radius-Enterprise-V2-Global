@@ -201,8 +201,23 @@ BEGIN
        OR NEW.line_count <> OLD.line_count
        OR NEW.credit_total <> OLD.credit_total OR NEW.debit_total <> OLD.debit_total
        OR NEW.imported_by <> OLD.imported_by OR NEW.imported_at <> OLD.imported_at
-       OR NEW.reconciled_by IS NULL OR NEW.reconciled_at IS NULL THEN
+       OR NEW.reconciled_by IS NULL OR NEW.reconciled_at IS NULL
+       OR NEW.reconciled_at < OLD.imported_at THEN
         RAISE EXCEPTION 'Statement batch metadata is immutable and may only be reconciled once';
+    END IF;
+    IF (SELECT COUNT(*) FROM bank_statement_lines line
+         WHERE line.tenant_id = OLD.tenant_id AND line.batch_id = OLD.id) <> OLD.line_count
+       OR (SELECT COALESCE(SUM(amount) FILTER (WHERE direction = 'credit'), 0)
+             FROM bank_statement_lines
+            WHERE tenant_id = OLD.tenant_id AND batch_id = OLD.id) <> OLD.credit_total
+       OR (SELECT COALESCE(SUM(amount) FILTER (WHERE direction = 'debit'), 0)
+             FROM bank_statement_lines
+            WHERE tenant_id = OLD.tenant_id AND batch_id = OLD.id) <> OLD.debit_total
+       OR (SELECT MIN(transaction_date) FROM bank_statement_lines
+            WHERE tenant_id = OLD.tenant_id AND batch_id = OLD.id) <> OLD.period_start
+       OR (SELECT MAX(transaction_date) FROM bank_statement_lines
+            WHERE tenant_id = OLD.tenant_id AND batch_id = OLD.id) <> OLD.period_end THEN
+        RAISE EXCEPTION 'Statement batch totals or period do not match imported lines';
     END IF;
     IF EXISTS (
         SELECT 1
@@ -244,7 +259,8 @@ DECLARE
 BEGIN
     SELECT status, currency INTO batch_status, batch_currency
       FROM bank_statement_batches
-     WHERE tenant_id = NEW.tenant_id AND id = NEW.batch_id;
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.batch_id
+     FOR UPDATE;
     IF batch_status <> 'open' OR NEW.currency <> batch_currency THEN
         RAISE EXCEPTION 'Statement line requires an open batch and matching currency';
     END IF;
