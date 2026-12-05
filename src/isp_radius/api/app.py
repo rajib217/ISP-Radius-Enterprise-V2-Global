@@ -27,6 +27,7 @@ from isp_radius.aaa.authentication_dispatcher import (
 )
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
+from isp_radius.api.allocations import create_allocation_router
 from isp_radius.api.invoices import create_invoice_router
 from isp_radius.api.payments import create_payment_router
 from isp_radius.billing.gateways import payment_gateway_registry
@@ -2656,5 +2657,16 @@ app.include_router(
         csrf_guard=_operator_csrf_guard,
         origin_guard=_operator_origin_guard,
         gateway_registry=payment_gateway_registry,
+    )
+)
+
+
+# Payment allocation routes reuse the same operator session, tenant and audit controls.
+app.include_router(
+    create_allocation_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
     )
 )

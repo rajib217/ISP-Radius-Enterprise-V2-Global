@@ -90,11 +90,21 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Implement payments, allocation, customer-credit balances, refunds, credit/debit notes and receipts as separate subsequent milestones.
 
 
-### Payment Intake v1 implementation (feature branch, CI pending)
+### Payment Intake v1 (merged PR #24, CI green)
 - [x] Migration 0030 for tenant-scoped payment records, intents, gateway event receipts and posting profiles.
 - [x] Decimal-safe manual payment posting and idempotency service.
 - [x] Provider-neutral verified gateway event contract, server-owned tenant/provider registry and replay-safe event processor.
 - [x] Operator manual-payment, payment-intent, list/detail and signed webhook API routes.
-- [ ] PostgreSQL integration, security and Ruff CI green; merge only after all required jobs pass.
+- [x] PostgreSQL integration, security and Ruff CI green; all three required jobs passed on run #653.
 - [ ] Register and validate exact provider adapters, signatures, replay windows and sandbox interoperability.
 - [ ] Implement payment allocation and customer-credit application as the next separate milestone.
+
+
+### Payment Allocation v1 implementation (feature branch, CI pending)
+- [x] Migration 0031 for immutable allocations and append-only partial reversals.
+- [x] Tenant-scoped allocation/reversal services with idempotency and payment-then-invoice row locking.
+- [x] Ledger posting for customer-credit application and compensating allocation reversals.
+- [x] Database triggers for over-allocation, currency/subscriber mismatch and over-reversal protection.
+- [x] Operator APIs for allocation, reversal, payment credit balance, invoice outstanding and allocation history.
+- [ ] PostgreSQL concurrency, integration and Ruff CI green; merge only after all required jobs pass.
+- [ ] Implement refunds, credit/debit notes and receipt generation as separate financial milestones.

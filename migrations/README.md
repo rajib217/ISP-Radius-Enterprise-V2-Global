@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0030 in filename order.
+- Apply every numbered migration from 0001 through 0031 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -52,7 +52,7 @@ The tenant-scoped outbox, fenced worker leases, retry policy and RFC 5176 UDP tr
 
 ## Important scope
 
-This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds the first invoice draft/issue runtime schema and migration 0030 adds manual/gateway payment intake. Payment allocation, refunds, receipts, tenant tax policy, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
+This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds invoice draft/issue, migration 0030 adds manual/gateway payment intake, and migration 0031 adds payment allocation and compensating allocation reversals. Refunds, receipts, tenant tax policy, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
 
 ## Operator MFA persistence foundation (migration 0015)
 
@@ -127,3 +127,13 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Event ID/payload digest, provider order reference, amount, currency, event timestamp, intent state and external transaction identity are checked before confirmation. Duplicate callbacks do not post twice.
 - Raw webhook bodies, signatures, card data and provider secrets are not stored. Pending, failed, cancelled, expired, mismatched and unknown-order events do not create confirmed payment journals.
 - The migration does not include payment allocation, customer-credit application, refund, receipt, hosted checkout or any concrete provider integration. No live gateway compatibility is implied.
+
+
+## 0031: Payment Allocation v1
+
+- Adds immutable tenant-scoped payment allocation rows and append-only partial reversal rows, each linked to a posted journal and an authenticated operator.
+- Allocation insert triggers lock payment then invoice, enforce same subscriber and currency, require an issued invoice, and independently reject allocation beyond payment credit or invoice outstanding.
+- Reversal insert triggers use the same lock order, enforce currency and reject reversals beyond the allocation's remaining unreversed amount.
+- Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posting debits accounts receivable and credits customer-credit liability.
+- Both allocation and reversal history are append-only. Corrections use new compensating rows and journals; no historical allocation is edited or deleted.
+- The migration does not implement refunds, credit notes, receipts, tax adjustments or FX. API and service tests must validate concurrent over-allocation and over-reversal before release.

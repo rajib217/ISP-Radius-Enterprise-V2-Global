@@ -1788,3 +1788,322 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             )
     finally:
         connection.close()
+
+
+def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
+    from concurrent.futures import ThreadPoolExecutor
+    from decimal import Decimal
+    from threading import Barrier
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.allocations import (
+        create_payment_allocation,
+        get_invoice_outstanding_balance,
+        get_payment_allocation,
+        get_payment_credit_balance,
+        list_payment_allocations,
+        reverse_payment_allocation,
+    )
+    from isp_radius.billing.invoices import (
+        InvoiceLineInput,
+        create_invoice_draft,
+        issue_invoice,
+    )
+    from isp_radius.billing.payments import record_manual_payment
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    cash_id, credit_id, receivable_id, revenue_id = (
+        str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
+    )
+    payment_id = None
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Allocation Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"allocation-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"allocation-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("allocation-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'ALLOC-BASIC', 'Allocation Basic', 100, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'allocation-user', 'Allocation Customer', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-CASH', 'Bank Clearing', 'asset', 'BDT'),
+                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT'),
+                    (%s, %s, '1100-AR', 'Accounts Receivable', 'asset', 'BDT'),
+                    (%s, %s, '4000-REV', 'Service Revenue', 'revenue', 'BDT')
+                """,
+                (
+                    cash_id, tenant_id, credit_id, tenant_id,
+                    receivable_id, tenant_id, revenue_id, tenant_id,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES (%s, 'BDT', 'bank_transfer', %s, %s)
+                """,
+                (tenant_id, cash_id, credit_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO invoice_posting_profiles (
+                    tenant_id, currency, receivable_account_id, service_revenue_account_id
+                ) VALUES (%s, 'BDT', %s, %s)
+                """,
+                (tenant_id, receivable_id, revenue_id),
+            )
+            payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="allocation-payment-integration-001",
+                amount=Decimal("150.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="ALLOC-BANK-REF-001",
+                reason="Verified transfer for invoice allocation",
+                received_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            payment_id = str(payment["id"])
+
+            def make_invoice(key: str):
+                draft = create_invoice_draft(
+                    connection,
+                    tenant_id=tenant_id,
+                    subscriber_id=subscriber_id,
+                    created_by=operator_id,
+                    idempotency_key=key,
+                    due_date=date(2026, 12, 20),
+                    lines=(
+                        InvoiceLineInput(
+                            description="Monthly broadband",
+                            quantity=Decimal("1.0000"),
+                            unit_price=Decimal(0),
+                            service_plan_id=plan_id,
+                        ),
+                    ),
+                )
+                issued = issue_invoice(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=str(draft["id"]),
+                    issue_date=date(2026, 12, 5),
+                )
+                return str(issued["id"])
+
+            first_invoice_id = make_invoice("allocation-invoice-001")
+            second_invoice_id = make_invoice("allocation-invoice-002")
+            third_invoice_id = make_invoice("allocation-invoice-003")
+
+            first_allocation = create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=first_invoice_id,
+                created_by=operator_id,
+                idempotency_key="allocation-first-001",
+                amount=Decimal("60.0000"),
+                reason="Allocate first partial payment",
+            )
+            replay = create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=first_invoice_id,
+                created_by=operator_id,
+                idempotency_key="allocation-first-001",
+                amount=Decimal("60.0000"),
+                reason="Allocate first partial payment",
+            )
+            assert str(replay["id"]) == str(first_allocation["id"])
+            with pytest.raises(ValueError, match="different allocation"):
+                create_payment_allocation(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    invoice_id=first_invoice_id,
+                    created_by=operator_id,
+                    idempotency_key="allocation-first-001",
+                    amount=Decimal("50.0000"),
+                    reason="Changed allocation request",
+                )
+            second_allocation = create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=first_invoice_id,
+                created_by=operator_id,
+                idempotency_key="allocation-second-001",
+                amount=Decimal("30.0000"),
+                reason="Allocate second partial payment",
+            )
+            assert second_allocation["amount"] == Decimal("30.0000")
+            with pytest.raises(ValueError, match="invoice outstanding"):
+                create_payment_allocation(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    invoice_id=first_invoice_id,
+                    created_by=operator_id,
+                    idempotency_key="allocation-over-invoice-001",
+                    amount=Decimal("20.0000"),
+                    reason="Attempt over invoice allocation",
+                )
+
+            reversal = reverse_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                allocation_id=str(first_allocation["id"]),
+                created_by=operator_id,
+                idempotency_key="allocation-reversal-001",
+                amount=Decimal("20.0000"),
+                reason="Correct partial allocation",
+            )
+            reversal_replay = reverse_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                allocation_id=str(first_allocation["id"]),
+                created_by=operator_id,
+                idempotency_key="allocation-reversal-001",
+                amount=Decimal("20.0000"),
+                reason="Correct partial allocation",
+            )
+            assert str(reversal_replay["id"]) == str(reversal["id"])
+            allocation_detail = get_payment_allocation(
+                connection, tenant_id=tenant_id, allocation_id=str(first_allocation["id"])
+            )
+            assert allocation_detail["reversed_amount"] == Decimal("20.0000")
+            assert allocation_detail["remaining_amount"] == Decimal("40.0000")
+
+            payment_balance = get_payment_credit_balance(
+                connection, tenant_id=tenant_id, payment_id=payment_id
+            )
+            invoice_balance = get_invoice_outstanding_balance(
+                connection, tenant_id=tenant_id, invoice_id=first_invoice_id
+            )
+            assert payment_balance["available_credit"] == Decimal("80.0000")
+            assert invoice_balance["outstanding_amount"] == Decimal("30.0000")
+            with pytest.raises(ValueError, match="remaining allocated amount"):
+                reverse_payment_allocation(
+                    connection,
+                    tenant_id=tenant_id,
+                    allocation_id=str(first_allocation["id"]),
+                    created_by=operator_id,
+                    idempotency_key="allocation-reversal-over-001",
+                    amount=Decimal("41.0000"),
+                    reason="Attempt excessive reversal",
+                )
+            allocations = list_payment_allocations(
+                connection, tenant_id=tenant_id, payment_id=payment_id, limit=10, offset=0
+            )
+            assert allocations["total"] == 2
+            assert len(allocations["items"]) == 2
+
+        barrier = Barrier(2)
+
+        def concurrent_allocate(target_invoice: str, key: str):
+            worker_connection = psycopg.connect(DATABASE_URL)
+            try:
+                barrier.wait(timeout=10)
+                with worker_connection.transaction():
+                    return create_payment_allocation(
+                        worker_connection,
+                        tenant_id=tenant_id,
+                        payment_id=payment_id,
+                        invoice_id=target_invoice,
+                        created_by=operator_id,
+                        idempotency_key=key,
+                        amount=Decimal("50.0000"),
+                        reason="Concurrent allocation race",
+                    )
+            except ValueError:
+                return None
+            finally:
+                worker_connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(
+                    concurrent_allocate, second_invoice_id, "allocation-race-001"
+                ),
+                executor.submit(
+                    concurrent_allocate, third_invoice_id, "allocation-race-002"
+                ),
+            ]
+            results = [future.result(timeout=30) for future in futures]
+        assert sum(result is not None for result in results) == 1
+
+        final_balance = get_payment_credit_balance(
+            connection, tenant_id=tenant_id, payment_id=payment_id
+        )
+        assert final_balance["available_credit"] == Decimal("30.0000")
+        final_first_invoice = get_invoice_outstanding_balance(
+            connection, tenant_id=tenant_id, invoice_id=first_invoice_id
+        )
+        assert final_first_invoice["outstanding_amount"] == Decimal("30.0000")
+
+        with pytest.raises(LookupError, match="not found"):
+            get_payment_credit_balance(
+                connection, tenant_id=str(uuid4()), payment_id=payment_id
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                """
+                UPDATE payment_allocations SET amount = 1
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, first_allocation["id"]),
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                """
+                DELETE FROM payment_allocation_reversals
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, reversal["id"]),
+            )
+    finally:
+        connection.close()

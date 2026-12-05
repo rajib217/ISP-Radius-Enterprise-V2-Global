@@ -1,6 +1,6 @@
 # Payment API v1
 
-Status: implementation is in progress on `feature/payment-intake-v1`. It is not merged or production-ready until PostgreSQL, security, Ruff and integration CI pass.
+Status: merged to `main` in PR #24. CI run #653 passed all required jobs, including 392 tests and Ruff. Provider-specific adapters and staging interoperability remain release gates.
 
 ## Accounting model
 
