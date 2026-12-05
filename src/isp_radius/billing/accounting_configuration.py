@@ -30,7 +30,9 @@ def _account_code(value: str) -> str:
         raise ValueError("account code must be text")
     code = value.strip().upper()
     if not _ACCOUNT_CODES.fullmatch(code):
-        raise ValueError("account code must be 2 to 32 uppercase letters, digits, dots, underscores or hyphens")
+        raise ValueError(
+            "account code must be 2 to 32 uppercase letters, digits, dots, underscores or hyphens"
+        )
     return code
 
 
