@@ -2714,7 +2714,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                     amount=Decimal("31.0000"),
                     reason="Attempt to over-credit invoice",
                 )
-            with pytest.raises(ValueError, match="after credit notes"):
+            with pytest.raises(ValueError, match="after adjustments"):
                 create_payment_allocation(
                     connection,
                     tenant_id=tenant_id,
