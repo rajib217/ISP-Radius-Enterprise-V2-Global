@@ -3614,6 +3614,21 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
                         datetime(entry_date.year, entry_date.month, entry_date.day, 13, tzinfo=UTC),
                     ),
                 )
+            with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+                connection.execute(
+                    """
+                    INSERT INTO bank_statement_batches (
+                        id, tenant_id, account_id, source_file_name, file_digest,
+                        currency, period_start, period_end, line_count,
+                        credit_total, debit_total, imported_by
+                    ) VALUES (%s, %s, %s, 'late-statement.csv', %s, 'BDT',
+                              %s, %s, 1, 1, 0, %s)
+                    """,
+                    (
+                        str(uuid4()), tenant_id, cash_id, "b" * 64,
+                        period_start, period_end, operator_id,
+                    ),
+                )
             outside_draft_id = str(uuid4())
             connection.execute(
                 """
