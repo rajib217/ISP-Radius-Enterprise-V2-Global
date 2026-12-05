@@ -80,8 +80,8 @@ All operator endpoints use the existing MFA-verified session and centralized RBA
 
 ## Deliberate v1 exclusions
 
-- Payment allocation to invoices and outstanding-balance calculation.
-- Customer-credit application, refunds, chargebacks and reversals.
+- Invoice allocation and customer-credit application are implemented separately in `docs/PAYMENT_ALLOCATION_API_V1.md`.
+- Refund recording is implemented separately in `docs/REFUND_API_V1.md`; external payout initiation, chargebacks and disputes remain unsupported.
 - Receipt numbering, PDF/email receipts and reconciliation.
 - Hosted checkout creation and provider-specific adapters.
 - Gateway fees, withholding, FX, tax and fiscal-period close.
