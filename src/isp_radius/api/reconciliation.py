@@ -15,6 +15,7 @@ from isp_radius.billing.reconciliation import (
     get_statement_batch,
     import_statement_csv,
     list_statement_lines,
+    list_statement_match_events,
     match_statement_line,
     reconcile_statement_batch,
     unmatch_statement_line,
@@ -183,6 +184,27 @@ def create_reconciliation_router(
             return _response(
                 get_reconciliation_report(
                     connection, tenant_id=principal.tenant_id, batch_id=batch_id
+                )
+            )
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Statement batch not found") from None
+
+    @router.get("/operator/reconciliation/statements/{batch_id}/match-events")
+    def read_statement_match_events(
+        batch_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                list_statement_match_events(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    batch_id=batch_id,
+                    limit=limit,
+                    offset=offset,
                 )
             )
         except (ValueError, LookupError):
