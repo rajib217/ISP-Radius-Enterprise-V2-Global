@@ -20,6 +20,8 @@ CREATE TABLE receipts (
     currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     channel VARCHAR(32) NOT NULL
         CHECK (channel IN ('cash', 'bank_transfer', 'mobile_financial_service', 'gateway')),
+    provider VARCHAR(64),
+    external_transaction_id VARCHAR(160),
     source_reference VARCHAR(160) NOT NULL
         CHECK (length(btrim(source_reference)) BETWEEN 1 AND 160),
     source_reason VARCHAR(500) NOT NULL
@@ -48,6 +50,8 @@ CREATE TABLE receipts (
         REFERENCES operator_users (id) ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, issued_by)
         REFERENCES operator_tenant_memberships (tenant_id, user_id) ON DELETE RESTRICT,
+    CHECK ((provider IS NULL AND external_transaction_id IS NULL)
+        OR (provider IS NOT NULL AND external_transaction_id IS NOT NULL)),
     CHECK (
         (source_type = 'payment' AND refund_id IS NULL)
         OR
@@ -72,6 +76,8 @@ DECLARE
     source_amount NUMERIC(19,4);
     source_currency CHAR(3);
     source_channel VARCHAR(32);
+    source_provider VARCHAR(64);
+    source_external_transaction_id VARCHAR(160);
     source_reference VARCHAR(160);
     source_reason VARCHAR(500);
     source_occurred_at TIMESTAMPTZ;
@@ -84,11 +90,12 @@ BEGIN
         IF NEW.refund_id IS NOT NULL THEN
             RAISE EXCEPTION 'Payment receipt cannot reference a refund';
         END IF;
-        SELECT subscriber_id, amount, currency, channel, reference, reason,
-               received_at, journal_entry_id, payer_name
+        SELECT subscriber_id, amount, currency, channel, provider,
+               external_transaction_id, reference, reason, received_at,
+               journal_entry_id, payer_name
           INTO source_subscriber_id, source_amount, source_currency, source_channel,
-               source_reference, source_reason, source_occurred_at, source_journal_id,
-               source_payer_name
+               source_provider, source_external_transaction_id, source_reference,
+               source_reason, source_occurred_at, source_journal_id, source_payer_name
           FROM payments
          WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id;
     ELSE
@@ -98,8 +105,9 @@ BEGIN
                source_reference, source_reason, source_occurred_at, source_journal_id
           FROM payment_refunds
          WHERE tenant_id = NEW.tenant_id AND id = NEW.refund_id;
-        SELECT subscriber_id, payer_name
-          INTO source_subscriber_id, source_payer_name
+        SELECT subscriber_id, payer_name, provider, external_transaction_id
+          INTO source_subscriber_id, source_payer_name, source_provider,
+               source_external_transaction_id
           FROM payments
          WHERE tenant_id = NEW.tenant_id AND id = source_payment_id;
     END IF;
@@ -111,6 +119,8 @@ BEGIN
        OR NEW.amount <> source_amount
        OR NEW.currency <> source_currency
        OR NEW.channel <> source_channel
+       OR NEW.provider IS DISTINCT FROM source_provider
+       OR NEW.external_transaction_id IS DISTINCT FROM source_external_transaction_id
        OR NEW.source_reference <> source_reference
        OR NEW.source_reason <> source_reason
        OR NEW.source_occurred_at <> source_occurred_at
