@@ -68,6 +68,8 @@ CREATE FUNCTION guard_fiscal_period_closure_insert() RETURNS TRIGGER
 LANGUAGE plpgsql AS $fiscal_period_close_guard$
 DECLARE
     tenant_timezone VARCHAR(64);
+    period_start_at TIMESTAMPTZ;
+    period_end_exclusive TIMESTAMPTZ;
 BEGIN
     -- Exclusive tenant lock serializes period close with journal and statement writes.
     SELECT timezone INTO tenant_timezone
