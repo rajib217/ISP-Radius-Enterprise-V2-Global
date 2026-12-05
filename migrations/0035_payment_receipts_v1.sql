@@ -20,8 +20,10 @@ CREATE TABLE receipts (
     currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     channel VARCHAR(32) NOT NULL
         CHECK (channel IN ('cash', 'bank_transfer', 'mobile_financial_service', 'gateway')),
-    source_reference VARCHAR(160) NOT NULL,
-    source_reason VARCHAR(500) NOT NULL,
+    source_reference VARCHAR(160) NOT NULL
+        CHECK (length(btrim(source_reference)) BETWEEN 1 AND 160),
+    source_reason VARCHAR(500) NOT NULL
+        CHECK (length(btrim(source_reason)) BETWEEN 1 AND 500),
     subscriber_name_snapshot VARCHAR(160) NOT NULL
         CHECK (length(btrim(subscriber_name_snapshot)) BETWEEN 1 AND 160),
     subscriber_username_snapshot VARCHAR(128) NOT NULL
@@ -112,6 +114,7 @@ BEGIN
        OR NEW.source_reference <> source_reference
        OR NEW.source_reason <> source_reason
        OR NEW.source_occurred_at <> source_occurred_at
+       OR NEW.issued_at < source_occurred_at
        OR NEW.journal_entry_id <> source_journal_id
        OR NEW.payer_name_snapshot IS DISTINCT FROM source_payer_name THEN
         RAISE EXCEPTION 'Receipt snapshot does not match its immutable source event';
