@@ -53,7 +53,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             )
         except LookupError:
             raise HTTPException(status_code=404, detail="Tenant not found") from None
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
     @router.get("/operator/reports/accounting/income-statement")
