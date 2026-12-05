@@ -593,10 +593,11 @@ def reconcile_statement_batch(
             connection.execute(
                 """
                 UPDATE bank_statement_batches
-                   SET status = 'reconciled', reconciled_by = %s, reconciled_at = %s
+                   SET status = 'reconciled', reconciled_by = %s,
+                       reconciled_at = clock_timestamp()
                  WHERE tenant_id = %s AND id = %s AND status = 'open'
                 """,
-                (reconciled_by, datetime.now(timezone.utc), tenant_id, batch_id),
+                (reconciled_by, tenant_id, batch_id),
             )
         except psycopg.errors.RaiseException as exc:
             raise ValueError("every statement line must be matched before reconciliation") from exc
