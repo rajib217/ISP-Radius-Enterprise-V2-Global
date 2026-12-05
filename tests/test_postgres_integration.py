@@ -1938,7 +1938,7 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
             second_invoice_id = make_invoice("allocation-invoice-002")
             third_invoice_id = make_invoice("allocation-invoice-003")
 
-            create_payment_allocation(
+            first_allocation = create_payment_allocation(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
