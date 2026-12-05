@@ -1,5 +1,5 @@
-from datetime import date
 from decimal import Decimal
+from datetime import date
 
 import pytest
 
