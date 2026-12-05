@@ -43,7 +43,6 @@ DECLARE
     payment_currency CHAR(3);
     payment_channel VARCHAR(32);
     payment_confirmed_at TIMESTAMPTZ;
-    payment_journal_id UUID;
     net_allocated NUMERIC(19,4);
     total_refunded NUMERIC(19,4);
     journal_status VARCHAR(16);
@@ -51,8 +50,8 @@ DECLARE
     journal_debit NUMERIC(19,4);
     journal_currency_count BIGINT;
 BEGIN
-    SELECT amount, currency, channel, confirmed_at, journal_entry_id
-      INTO payment_amount, payment_currency, payment_channel, payment_confirmed_at, payment_journal_id
+    SELECT amount, currency, channel, confirmed_at
+      INTO payment_amount, payment_currency, payment_channel, payment_confirmed_at
       FROM payments
      WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id
      FOR UPDATE;
