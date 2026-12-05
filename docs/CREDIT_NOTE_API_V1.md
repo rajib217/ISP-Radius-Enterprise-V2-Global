@@ -4,7 +4,7 @@ Status: implementation under review on `feature/credit-notes-v1`.
 
 ## Scope
 
-Credit Note v1 issues an immutable adjustment against the outstanding balance of an already-issued, tax-free invoice. It reduces the invoice receivable and reverses the original service revenue. It does not initiate a refund, edit the invoice, or change the original payment.
+Credit Note v1 issues an immutable adjustment against the outstanding balance of an already-issued, tax-free invoice. It reduces the invoice receivable and reverses the original service revenue. Issued debit notes increase the outstanding amount available for a later credit note. It does not initiate a refund, edit the invoice, or change the original payment.
 
 Taxed invoices are rejected until tenant tax policy, tax account treatment and jurisdiction-specific rules are implemented. Debit notes are a separate future milestone.
 
@@ -46,7 +46,7 @@ Tenant and actor are derived from the authenticated operator session. Amounts mu
 
 Outstanding invoice value is calculated as:
 
-`invoice total - net payment allocations - issued credit notes`
+`invoice total + issued debit notes - net payment allocations - issued credit notes`
 
 Net payment allocations equal immutable allocations minus their compensating reversals. A credit note cannot exceed the remaining outstanding value. PostgreSQL locks the invoice and repeats the limit check in a trigger. A companion payment-allocation trigger subtracts credit notes before permitting a later allocation.
 
