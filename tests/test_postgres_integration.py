@@ -2371,21 +2371,20 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
             ))
         assert sum(result is not None for result in results) == 1
 
-        with connection.transaction():
-            final_history = list_payment_refunds(
-                connection, tenant_id=tenant_id, payment_id=second_payment_id
+        final_history = list_payment_refunds(
+            connection, tenant_id=tenant_id, payment_id=second_payment_id
+        )
+        assert final_history["total"] == 1
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE payment_refunds SET amount = 1 WHERE tenant_id = %s AND id = %s",
+                (tenant_id, refund["id"]),
             )
-            assert final_history["total"] == 1
-            with pytest.raises(psycopg.errors.RaiseException):
-                connection.execute(
-                    "UPDATE payment_refunds SET amount = 1 WHERE tenant_id = %s AND id = %s",
-                    (tenant_id, refund["id"]),
-                )
-            with pytest.raises(psycopg.errors.RaiseException):
-                connection.execute(
-                    "DELETE FROM payment_refunds WHERE tenant_id = %s AND id = %s",
-                    (tenant_id, refund["id"]),
-                )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "DELETE FROM payment_refunds WHERE tenant_id = %s AND id = %s",
+                (tenant_id, refund["id"]),
+            )
         with pytest.raises(LookupError, match="not found"):
             list_payment_refunds(
                 connection, tenant_id=str(uuid4()), payment_id=payment_id
