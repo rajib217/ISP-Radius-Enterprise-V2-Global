@@ -169,15 +169,15 @@ CREATE FUNCTION guard_bank_statement_batch_insert() RETURNS TRIGGER
 LANGUAGE plpgsql AS $statement_batch_guard$
 DECLARE
     account_currency CHAR(3);
-    account_type VARCHAR(16);
+    account_type_value VARCHAR(16);
     account_active BOOLEAN;
 BEGIN
-    SELECT currency, account_type, is_active
-      INTO account_currency, account_type, account_active
+    SELECT currency, chart_of_accounts.account_type, is_active
+      INTO account_currency, account_type_value, account_active
       FROM chart_of_accounts
      WHERE tenant_id = NEW.tenant_id AND id = NEW.account_id;
     IF account_currency IS NULL OR account_currency <> NEW.currency
-       OR account_type <> 'asset' OR NOT account_active THEN
+       OR account_type_value <> 'asset' OR NOT account_active THEN
         RAISE EXCEPTION 'Statement account must be an active asset account in the batch currency';
     END IF;
     RETURN NEW;
