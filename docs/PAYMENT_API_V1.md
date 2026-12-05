@@ -4,7 +4,7 @@ Status: merged to `main` in PR #24. CI run #653 passed all required jobs, includ
 
 ## Accounting model
 
-A confirmed payment is recorded as money received but is not automatically revenue or invoice settlement. Until a separate allocation workflow exists, the amount is customer credit.
+A confirmed payment is recorded as money received but is not automatically revenue or invoice settlement. At intake, the amount is customer credit until a separate allocation record applies it to an issued invoice.
 
 The tenant must configure a `payment_posting_profiles` row for each currency and channel:
 - Settlement account: active asset account (cash, bank or gateway clearing).
