@@ -120,6 +120,20 @@ def _net_refunded(
     return row[0]
 
 
+def _net_debited(
+    connection: psycopg.Connection, *, tenant_id: str, invoice_id: str
+) -> Decimal:
+    row = connection.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0)
+          FROM debit_notes
+         WHERE tenant_id = %s AND invoice_id = %s
+        """,
+        (tenant_id, invoice_id),
+    ).fetchone()
+    return row[0]
+
+
 def _net_credited(
     connection: psycopg.Connection, *, tenant_id: str, invoice_id: str
 ) -> Decimal:
@@ -286,8 +300,11 @@ def create_payment_allocation(
     invoice_credited = _net_credited(
         connection, tenant_id=tenant_id, invoice_id=invoice_id
     )
-    if amount > invoice[2] - invoice_allocated - invoice_credited:
-        raise ValueError("allocation exceeds invoice outstanding amount after credit notes")
+    invoice_debited = _net_debited(
+        connection, tenant_id=tenant_id, invoice_id=invoice_id
+    )
+    if amount > invoice[2] + invoice_debited - invoice_allocated - invoice_credited:
+        raise ValueError("allocation exceeds invoice outstanding amount after adjustments")
 
     credit_account, receivable_account = _posting_accounts(
         connection, tenant_id=tenant_id, payment_id=payment_id, invoice_id=invoice_id
@@ -537,11 +554,12 @@ def get_invoice_outstanding_balance(
         connection, tenant_id=tenant_id, column="invoice_id", record_id=invoice_id
     )
     credited = _net_credited(connection, tenant_id=tenant_id, invoice_id=invoice_id)
+    debited = _net_debited(connection, tenant_id=tenant_id, invoice_id=invoice_id)
     return {
         "invoice_id": invoice_id, "currency": row[1], "status": row[2],
         "invoice_total": row[0], "allocated_amount": allocated,
-        "credited_amount": credited,
-        "outstanding_amount": row[0] - allocated - credited,
+        "credited_amount": credited, "debited_amount": debited,
+        "outstanding_amount": row[0] + debited - allocated - credited,
     }
 
 
