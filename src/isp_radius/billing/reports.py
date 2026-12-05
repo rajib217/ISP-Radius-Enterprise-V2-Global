@@ -57,8 +57,16 @@ def get_trial_balance(
         """
         SELECT account.id, account.code, account.name, account.account_type,
                account.currency, account.is_active,
-               COALESCE(SUM(line.amount) FILTER (WHERE entry.id IS NOT NULL AND line.side = 'debit'), 0) AS debits,
-               COALESCE(SUM(line.amount) FILTER (WHERE entry.id IS NOT NULL AND line.side = 'credit'), 0) AS credits
+               COALESCE(
+                   SUM(line.amount) FILTER (
+                       WHERE entry.id IS NOT NULL AND line.side = 'debit'
+                   ), 0
+               ) AS debits,
+               COALESCE(
+                   SUM(line.amount) FILTER (
+                       WHERE entry.id IS NOT NULL AND line.side = 'credit'
+                   ), 0
+               ) AS credits
           FROM chart_of_accounts account
           LEFT JOIN journal_lines line
             ON line.tenant_id = account.tenant_id
