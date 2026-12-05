@@ -139,6 +139,10 @@ def import_statement_csv(
         raise ValueError("statement file name must contain 1 to 255 characters")
     lines, currency, period_start, period_end, credit_total, debit_total = _parse_csv(csv_bytes)
     file_digest = hashlib.sha256(csv_bytes).hexdigest()
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (f"statement-import:{tenant_id}:{account_id}:{file_digest}",),
+    )
 
     account = connection.execute(
         """
@@ -390,6 +394,10 @@ def auto_match_statement_batch(
                 """
                 SELECT DISTINCT payment.id
                   FROM payments payment
+                  JOIN journal_entries source_journal
+                    ON source_journal.tenant_id = payment.tenant_id
+                   AND source_journal.id = payment.journal_entry_id
+                   AND source_journal.status = 'posted'
                   JOIN journal_lines settlement
                     ON settlement.tenant_id = payment.tenant_id
                    AND settlement.journal_entry_id = payment.journal_entry_id
@@ -422,6 +430,10 @@ def auto_match_statement_batch(
                 """
                 SELECT DISTINCT refund.id
                   FROM payment_refunds refund
+                  JOIN journal_entries source_journal
+                    ON source_journal.tenant_id = refund.tenant_id
+                   AND source_journal.id = refund.journal_entry_id
+                   AND source_journal.status = 'posted'
                   JOIN journal_lines settlement
                     ON settlement.tenant_id = refund.tenant_id
                    AND settlement.journal_entry_id = refund.journal_entry_id
@@ -549,7 +561,13 @@ def reconcile_statement_batch(
             raise LookupError("statement batch not found in the active tenant")
         if current[0] == "reconciled":
             return get_statement_batch(connection, tenant_id=tenant_id, batch_id=batch_id)
-        connection.execute(
+        report = get_reconciliation_report(
+            connection, tenant_id=tenant_id, batch_id=batch_id
+        )
+        if report["summary"]["unmatched_count"] != 0:
+            raise ValueError("every statement line must be matched before reconciliation")
+        try:
+            connection.execute(
             """
             UPDATE bank_statement_batches
                SET status = 'reconciled', reconciled_by = %s, reconciled_at = %s
@@ -557,6 +575,8 @@ def reconcile_statement_batch(
             """,
             (reconciled_by, datetime.now(timezone.utc), tenant_id, batch_id),
         )
+        except psycopg.errors.RaiseException as exc:
+            raise ValueError("every statement line must be matched before reconciliation") from exc
         result = get_statement_batch(connection, tenant_id=tenant_id, batch_id=batch_id)
         if result["status"] != "reconciled":
             raise ValueError("statement batch could not be reconciled")
