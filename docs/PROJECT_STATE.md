@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26) and Refund Recording v1 (PR #27) are merged. Credit Note v1 is under review on `feature/credit-notes-v1`; debit notes, receipts and reconciliation runtime work remain pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 is under review on `feature/debit-notes-v1`; receipts and reconciliation runtime work remain pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
