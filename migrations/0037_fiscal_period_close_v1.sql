@@ -225,8 +225,6 @@ FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_period_balance_mutation();
 
 CREATE FUNCTION guard_journal_entry_fiscal_period() RETURNS TRIGGER
 LANGUAGE plpgsql AS $journal_fiscal_period_guard$
-DECLARE
-
 BEGIN
     -- A posted journal may be marked reversed after its original period closes.
     -- The new reversal journal is independently checked when it is inserted/posted.
