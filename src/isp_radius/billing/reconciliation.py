@@ -275,7 +275,8 @@ def list_statement_lines(
         SELECT line.id, line.line_number, line.transaction_date, line.direction,
                line.amount, line.currency, line.reference, line.external_transaction_id,
                line.description, active_match.id, active_match.source_type, active_match.payment_id,
-               active_match.refund_id, active_match.match_method, active_match.match_reason, active_match.status
+               active_match.refund_id, active_match.match_method,
+               active_match.match_reason, active_match.status
           FROM bank_statement_lines line
           LEFT JOIN bank_statement_line_matches active_match
             ON active_match.tenant_id = line.tenant_id
@@ -613,9 +614,13 @@ def get_reconciliation_report(
     summary = connection.execute(
         """
         SELECT COUNT(*) AS line_count,
-               COUNT(active_match.id) FILTER (WHERE active_match.status = 'matched') AS matched_count,
+               COUNT(active_match.id) FILTER (
+                   WHERE active_match.status = 'matched'
+               ) AS matched_count,
                COUNT(*) FILTER (WHERE active_match.id IS NULL) AS unmatched_count,
-               COALESCE(SUM(line.amount) FILTER (WHERE line.direction = 'credit'), 0) AS credit_total,
+               COALESCE(SUM(line.amount) FILTER (
+                   WHERE line.direction = 'credit'
+               ), 0) AS credit_total,
                COALESCE(SUM(line.amount) FILTER (WHERE line.direction = 'debit'), 0) AS debit_total,
                COALESCE(SUM(line.amount) FILTER (
                    WHERE line.direction = 'credit' AND active_match.status = 'matched'
