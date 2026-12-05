@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 
@@ -121,11 +121,11 @@ def create_chart_account(
         INSERT INTO chart_of_accounts (
             id, tenant_id, code, name, account_type, currency,
             is_control_account, is_active
-        ) VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, FALSE, TRUE)
+        ) VALUES (%s, %s, %s, %s, %s, %s, FALSE, TRUE)
         RETURNING id, code, name, account_type, currency,
                   is_control_account, is_active
         """,
-        (tenant_id, code, name, account_type, currency),
+        (str(uuid4()), tenant_id, code, name, account_type, currency),
     ).fetchone()
     keys = (
         "id", "code", "name", "account_type", "currency",
@@ -323,7 +323,10 @@ def configure_invoice_posting_profile(
         )
         if tax_payable_account_id is not None else None
     )
-    if len({receivable_id, revenue_id, tax_id} - {None}) != 2 + (tax_id is not None):
+    account_ids = [receivable_id, revenue_id]
+    if tax_id is not None:
+        account_ids.append(tax_id)
+    if len(set(account_ids)) != len(account_ids):
         raise ValueError("invoice posting accounts must be distinct")
     row = connection.execute(
         """
