@@ -54,7 +54,7 @@ Last updated: 2026-12-05
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Latest schema migration on the active financial-ledger hardening branch: 0028_financial_ledger_hardening.sql. It is not part of main until PR validation and merge.
+- Main currently includes migrations through 0031 (payment allocation and reversal). Migration 0032 refund recording is under review on `feature/refund-recording-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23) and Payment Intake v1 (PR #24) are merged. Payment Allocation v1 is now in progress on `feature/payment-allocation-v1`; refunds, credit notes, receipts and reconciliation runtime work remain pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24) and Payment Allocation/Reversal v1 (PR #26) are merged. Refund recording v1 is under review on `feature/refund-recording-v1`; credit/debit notes, receipts and reconciliation runtime work remain pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -89,12 +89,20 @@ Last updated: 2026-12-05
 - Posting profiles must be configured for each tenant/currency/channel before confirmation is enabled. Provider-specific live adapters and staging validation remain pending.
 
 
-## Current feature branch: Payment Allocation v1
-- Branch: `feature/payment-allocation-v1`; implementation and CI validation are in progress.
-- Migration 0031 adds immutable payment allocations and append-only partial allocation reversals, each linked to a posted journal.
-- Allocation service uses tenant-scoped idempotency, payment-then-invoice row locking, same-subscriber/currency checks and available-credit/outstanding calculations.
-- PostgreSQL triggers independently enforce payment and invoice balance limits and prevent over-reversal.
+## Merged milestone: Payment Allocation and Reversal v1 (PR #26)
+- Merged to `main` in PR #26 (`4f0cf46296701f98dfd068e4aa15ea68ac36fba3`). CI run #702 passed all three required jobs.
+- Migration 0031 adds immutable tenant-scoped payment allocations and append-only partial allocation reversals, each linked to a posted journal.
+- Allocation and reversal services use idempotency, payment-then-invoice row locking, same-subscriber/currency checks and derived credit/outstanding calculations.
+- PostgreSQL triggers independently enforce over-allocation, over-reversal, currency/subscriber consistency and source-journal account mapping.
 - Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posting is compensating: debit accounts receivable and credit customer-credit liability.
-- Operator APIs expose allocation, partial reversal, payment credit balance, invoice outstanding balance and allocation history.
-- PostgreSQL concurrency tests are being added to prove two simultaneous allocation attempts cannot overdraw a payment.
-- Refunds, credit notes, receipts, write-offs, tax adjustments and FX remain separate later milestones.
+- Operator APIs expose allocation, reversal, payment credit balance, invoice outstanding balance and allocation history.
+- CI covers PostgreSQL allocation/reversal, concurrency, tenant isolation, immutable history, FreeRADIUS REST and Ubuntu 24.04 package validation.
+
+## Current feature branch: Refund Recording v1
+- Branch: `feature/refund-recording-v1`; implementation is under review.
+- Migration 0032 adds immutable tenant-scoped refund records, unique external references and append-only history.
+- Refunds can only consume payment credit that remains after net invoice allocations and previous refunds.
+- Refund journals debit the original customer-credit liability and credit the original settlement asset, derived from the immutable source payment journal.
+- Refund creation locks the payment row and PostgreSQL repeats the available-credit and journal-account checks in a trigger.
+- Operator API records an already-paid refund and lists refund history; it does not initiate an external transfer.
+- Multi-operator approval, provider refund APIs, chargebacks, credit/debit notes, receipts, tax and FX remain separate release milestones.
