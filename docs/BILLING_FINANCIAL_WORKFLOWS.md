@@ -184,7 +184,7 @@ Payment Intake v1 was merged to `main` in PR #24. CI run #653 passed all three j
 ## Payment Allocation and Reversal v1 release status (2026-12-05)
 Payment allocation and partial reversal runtime work merged to `main` in PR #26. Migration 0031 adds immutable allocation rows and append-only reversal rows. The service locks payment then invoice, verifies tenant/subscriber/currency and computes net available credit/outstanding before posting a journal. Database triggers repeat over-allocation and over-reversal checks.
 
-Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posts the opposite compensating journal. Operator APIs expose allocation, reversal, balance and history. Refunds are implemented separately in PR #27; credit notes are in progress. See `docs/PAYMENT_ALLOCATION_API_V1.md`.
+Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posts the opposite compensating journal. Operator APIs expose allocation, reversal, balance and history. Refunds are implemented separately in PR #27 and credit notes in PR #28; debit notes are in progress. The balance API now includes refund, credit-note and debit-note effects. See `docs/PAYMENT_ALLOCATION_API_V1.md`.
 
 
 ## Refund Recording v1 release status (2026-12-05)
