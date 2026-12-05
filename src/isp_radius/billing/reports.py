@@ -57,8 +57,8 @@ def get_trial_balance(
         """
         SELECT account.id, account.code, account.name, account.account_type,
                account.currency, account.is_active,
-               COALESCE(SUM(line.amount) FILTER (WHERE line.side = 'debit'), 0) AS debits,
-               COALESCE(SUM(line.amount) FILTER (WHERE line.side = 'credit'), 0) AS credits
+               COALESCE(SUM(line.amount) FILTER (WHERE entry.id IS NOT NULL AND line.side = 'debit'), 0) AS debits,
+               COALESCE(SUM(line.amount) FILTER (WHERE entry.id IS NOT NULL AND line.side = 'credit'), 0) AS credits
           FROM chart_of_accounts account
           LEFT JOIN journal_lines line
             ON line.tenant_id = account.tenant_id
@@ -309,21 +309,6 @@ def get_general_ledger(
     ]
     closing = opening
     if total:
-        last = connection.execute(
-            """
-            SELECT CASE WHEN line.side = %s THEN line.amount ELSE -line.amount END
-              FROM journal_lines line
-              JOIN journal_entries entry
-                ON entry.tenant_id = line.tenant_id AND entry.id = line.journal_entry_id
-             WHERE line.tenant_id = %s AND line.account_id = %s
-               AND entry.status IN ('posted', 'reversed')
-               AND entry.effective_at >= (%s::date::timestamp AT TIME ZONE %s)
-               AND entry.effective_at < ((%s::date + 1)::timestamp AT TIME ZONE %s)
-             ORDER BY entry.effective_at DESC, entry.id DESC, line.line_number DESC
-             LIMIT 1
-            """,
-            (normal_side, tenant_id, account_id, date_from, timezone, date_to, timezone),
-        ).fetchone()
         # The final running balance is computed with the same complete ordered set,
         # not from the paginated page, so later pages share the same closing balance.
         closing = connection.execute(
