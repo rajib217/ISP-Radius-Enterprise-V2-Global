@@ -166,9 +166,16 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Keep each currency separate and use tenant timezone for report date boundaries.
 - [x] Add read-only billing APIs, pagination, integration tests and API documentation; 446 tests passed and Ruff passed on CI run #939.
 
-### Accounting Configuration v1 (new feature branch)
-- [ ] Implement tenant-scoped chart-of-accounts list/create and safe metadata updates.
-- [ ] Configure invoice posting profiles with active asset receivable, revenue and optional liability tax accounts.
-- [ ] Configure payment posting profiles with active asset settlement and liability customer-credit accounts per currency/channel.
-- [ ] Enforce immutable account identity/type/currency, account type/currency compatibility, audit events and tenant isolation.
-- [ ] Add operator APIs, PostgreSQL integration tests and configuration API documentation.
+### Accounting Configuration v1 (merged PR #35, CI green)
+- [x] Implement tenant-scoped chart-of-accounts list/create and safe metadata updates.
+- [x] Configure invoice posting profiles with active asset receivable, revenue and optional liability tax accounts.
+- [x] Configure payment posting profiles with active asset settlement and liability customer-credit accounts per currency/channel.
+- [x] Enforce immutable account identity/type/currency, account type/currency compatibility, audit events and tenant isolation.
+- [x] Add operator APIs, PostgreSQL integration tests and configuration API documentation; 463 tests passed and Ruff passed on CI run #962.
+
+### Balance Sheet Report v1 (new feature branch)
+- [ ] Implement tenant-scoped balance sheet as of a tenant-local date.
+- [ ] Present assets, liabilities and equity by account and currency.
+- [ ] Include cumulative unclosed earnings derived from posted/reversed revenue and expense journals.
+- [ ] Assert balance sheet equation by currency and preserve reversal history.
+- [ ] Add read-only operator API, PostgreSQL integration tests and API documentation.
