@@ -1938,7 +1938,7 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
             second_invoice_id = make_invoice("allocation-invoice-002")
             third_invoice_id = make_invoice("allocation-invoice-003")
 
-            first_allocation = create_payment_allocation(
+            create_payment_allocation(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
@@ -2737,7 +2737,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                 amount=Decimal("20.0000"),
                 reason="Release amount for credit note",
             )
-            second_note = issue_credit_note(
+            issue_credit_note(
                 connection,
                 tenant_id=tenant_id,
                 invoice_id=second_invoice_id,
