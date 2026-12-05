@@ -626,3 +626,55 @@ def get_reconciliation_report(
         "unmatched_credit_total", "unmatched_debit_total",
     )
     return {"batch": batch, "summary": dict(zip(keys, summary, strict=True))}
+
+
+def list_statement_match_events(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    batch_id: str,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, object]:
+    tenant_id, batch_id = _uuid(tenant_id), _uuid(batch_id)
+    if not 1 <= limit <= 500 or not 0 <= offset <= 1_000_000:
+        raise ValueError("statement match-event pagination is outside the supported range")
+    if connection.execute(
+        "SELECT 1 FROM bank_statement_batches WHERE tenant_id = %s AND id = %s",
+        (tenant_id, batch_id),
+    ).fetchone() is None:
+        raise LookupError("statement batch not found in the active tenant")
+    total = connection.execute(
+        """
+        SELECT COUNT(*)
+          FROM bank_statement_match_events event
+          JOIN bank_statement_lines line
+            ON line.tenant_id = event.tenant_id AND line.id = event.statement_line_id
+         WHERE event.tenant_id = %s AND line.batch_id = %s
+        """,
+        (tenant_id, batch_id),
+    ).fetchone()[0]
+    rows = connection.execute(
+        """
+        SELECT event.id, event.statement_line_id, event.match_id, event.event_type,
+               event.source_type, event.payment_id, event.refund_id,
+               event.actor_user_id, event.reason, event.created_at
+          FROM bank_statement_match_events event
+          JOIN bank_statement_lines line
+            ON line.tenant_id = event.tenant_id AND line.id = event.statement_line_id
+         WHERE event.tenant_id = %s AND line.batch_id = %s
+         ORDER BY event.created_at DESC, event.id DESC
+         LIMIT %s OFFSET %s
+        """,
+        (tenant_id, batch_id, limit, offset),
+    ).fetchall()
+    keys = (
+        "id", "statement_line_id", "match_id", "event_type", "source_type",
+        "payment_id", "refund_id", "actor_user_id", "reason", "created_at",
+    )
+    return {
+        "items": [dict(zip(keys, row, strict=True)) for row in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
