@@ -413,6 +413,7 @@ BEGIN
        OR NEW.match_reason <> OLD.match_reason
        OR NEW.matched_by <> OLD.matched_by OR NEW.matched_at <> OLD.matched_at
        OR NEW.unmatched_by IS NULL OR NEW.unmatched_at IS NULL
+       OR NEW.unmatched_at < OLD.matched_at
        OR NEW.unmatch_reason IS NULL
        OR length(btrim(NEW.unmatch_reason)) NOT BETWEEN 3 AND 500 THEN
         RAISE EXCEPTION 'A statement match can only be unmatched once while its batch is open';
