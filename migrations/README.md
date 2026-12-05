@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0031 in filename order.
+- Apply every numbered migration from 0001 through 0032 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -137,3 +137,13 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posting debits accounts receivable and credits customer-credit liability.
 - Both allocation and reversal history are append-only. Corrections use new compensating rows and journals; no historical allocation is edited or deleted.
 - The migration does not implement refunds, credit notes, receipts, tax adjustments or FX. API and service tests must validate concurrent over-allocation and over-reversal before release.
+
+
+## 0032: Refund Recording v1
+
+- Adds immutable tenant-scoped records for refunds that have already been paid out through the original payment channel.
+- Refund rows reference the original confirmed payment, its source-currency journal, the authenticated operator and a unique external payout reference.
+- Insert triggers lock the payment and independently enforce that refunds do not exceed confirmed payment value minus net invoice allocations and previous refunds.
+- Refund journal lines must debit the original customer-credit liability account and credit the original settlement asset account, both derived from the immutable payment journal.
+- Refund history is append-only. Every refund posts a balanced compensating journal in the same transaction.
+- This migration does not initiate money movement, implement gateway refund APIs, chargebacks, credit/debit notes, receipts, tax or FX. Apply the deployment's financial dual-control policy before enabling refund write permission.
