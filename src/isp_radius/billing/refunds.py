@@ -171,9 +171,10 @@ def record_manual_refund(
         raise ValueError("external refund reference is required")
     if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 500:
         raise ValueError("refund reason must contain 3 to 500 characters")
-    if not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128:
-        raise ValueError("idempotency_key must contain 8 to 128 characters")
+    if not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key.strip()) <= 128:
+        raise ValueError("idempotency_key must contain 8 to 128 nonblank characters")
 
+    idempotency_key = idempotency_key.strip()
     external_reference = external_reference.strip()
     reason = reason.strip()
     payload = {
