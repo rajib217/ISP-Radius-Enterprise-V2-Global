@@ -54,7 +54,7 @@ Last updated: 2026-12-05
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main currently includes migrations through 0031 (payment allocation and reversal). Migration 0032 refund recording is under review on `feature/refund-recording-v1`.
+- Main currently includes migrations through 0032 (refund recording). Migration 0033 credit notes is under review on `feature/credit-notes-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24) and Payment Allocation/Reversal v1 (PR #26) are merged. Refund recording v1 is under review on `feature/refund-recording-v1`; credit/debit notes, receipts and reconciliation runtime work remain pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26) and Refund Recording v1 (PR #27) are merged. Credit Note v1 is under review on `feature/credit-notes-v1`; debit notes, receipts and reconciliation runtime work remain pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -98,11 +98,18 @@ Last updated: 2026-12-05
 - Operator APIs expose allocation, reversal, payment credit balance, invoice outstanding balance and allocation history.
 - CI covers PostgreSQL allocation/reversal, concurrency, tenant isolation, immutable history, FreeRADIUS REST and Ubuntu 24.04 package validation.
 
-## Current feature branch: Refund Recording v1
-- Branch: `feature/refund-recording-v1`; implementation is under review.
+## Merged milestone: Refund Recording v1 (PR #27)
+- Merged to `main` in PR #27 (`9ed572e7d58bb2d3da89ca7f1600c092fb024839`). CI run #742 passed all three required jobs, including 404 tests and Ruff.
 - Migration 0032 adds immutable tenant-scoped refund records, unique external references and append-only history.
-- Refunds can only consume payment credit that remains after net invoice allocations and previous refunds.
+- Refunds consume only payment credit remaining after net invoice allocations and previous refunds. Allocation service and database trigger also prevent refunded credit from being reallocated.
 - Refund journals debit the original customer-credit liability and credit the original settlement asset, derived from the immutable source payment journal.
-- Refund creation locks the payment row and PostgreSQL repeats the available-credit and journal-account checks in a trigger.
 - Operator API records an already-paid refund and lists refund history; it does not initiate an external transfer.
 - Multi-operator approval, provider refund APIs, chargebacks, credit/debit notes, receipts, tax and FX remain separate release milestones.
+
+## Current feature branch: Credit Note v1
+- Branch: `feature/credit-notes-v1`; implementation is under review.
+- Migration 0033 adds immutable tenant-scoped credit notes and tenant/year numbering.
+- Credit notes apply only to outstanding value on issued tax-free invoices. Amounts cannot exceed invoice total less net allocations and previous credit notes.
+- Credit note journals debit the original service-revenue account and credit the original receivable account, both derived from the immutable invoice journal.
+- Invoice outstanding API and payment-allocation service subtract issued credit notes; a PostgreSQL trigger independently blocks allocations beyond the adjusted receivable.
+- Paid/allocated invoices require an explicit allocation reversal before a credit note can be issued. Taxed invoices, excess-credit liability treatment and debit notes remain out of scope.
