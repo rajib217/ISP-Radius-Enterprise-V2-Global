@@ -59,8 +59,11 @@ BEGIN
       FROM tenants
      WHERE id = NEW.tenant_id
      FOR UPDATE;
-    IF tenant_timezone IS NULL OR NEW.timezone_snapshot <> tenant_timezone THEN
-        RAISE EXCEPTION 'Fiscal-period timezone must match the tenant timezone';
+    IF tenant_timezone IS NULL OR NEW.timezone_snapshot <> tenant_timezone
+       OR NOT EXISTS (
+           SELECT 1 FROM pg_timezone_names WHERE name = tenant_timezone
+       ) THEN
+        RAISE EXCEPTION 'Fiscal-period timezone must match a valid tenant timezone';
     END IF;
     IF NEW.period_end >= (clock_timestamp() AT TIME ZONE tenant_timezone)::date THEN
         RAISE EXCEPTION 'Only completed fiscal periods can be closed';
