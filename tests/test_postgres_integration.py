@@ -3621,7 +3621,10 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
                     id, tenant_id, reference, description, effective_at
                 ) VALUES (%s, %s, 'FISCAL-OUTSIDE-DRAFT', 'Draft outside closed period', %s)
                 """,
-                (outside_draft_id, tenant_id, datetime.combine(tenant_today, datetime.min.time(), tzinfo=UTC)),
+                (
+                    outside_draft_id, tenant_id,
+                    datetime.combine(tenant_today, datetime.min.time(), tzinfo=UTC),
+                ),
             )
             with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
                 connection.execute(
