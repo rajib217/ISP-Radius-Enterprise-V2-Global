@@ -65,6 +65,7 @@ CREATE INDEX receipts_subscriber_issued_idx
 CREATE FUNCTION guard_receipt_insert() RETURNS TRIGGER
 LANGUAGE plpgsql AS $receipt_guard$
 DECLARE
+    source_payment_id UUID;
     source_subscriber_id UUID;
     source_amount NUMERIC(19,4);
     source_currency CHAR(3);
@@ -77,6 +78,7 @@ DECLARE
     source_journal_status VARCHAR(16);
 BEGIN
     IF NEW.source_type = 'payment' THEN
+        source_payment_id := NEW.payment_id;
         IF NEW.refund_id IS NOT NULL THEN
             RAISE EXCEPTION 'Payment receipt cannot reference a refund';
         END IF;
@@ -90,17 +92,17 @@ BEGIN
     ELSE
         SELECT payment_id, amount, currency, refund_channel, external_reference,
                reason, refunded_at, journal_entry_id
-          INTO NEW.payment_id, source_amount, source_currency, source_channel,
+          INTO source_payment_id, source_amount, source_currency, source_channel,
                source_reference, source_reason, source_occurred_at, source_journal_id
           FROM payment_refunds
          WHERE tenant_id = NEW.tenant_id AND id = NEW.refund_id;
         SELECT subscriber_id, payer_name
           INTO source_subscriber_id, source_payer_name
           FROM payments
-         WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_id;
+         WHERE tenant_id = NEW.tenant_id AND id = source_payment_id;
     END IF;
 
-    IF source_subscriber_id IS NULL THEN
+    IF source_subscriber_id IS NULL OR NEW.payment_id <> source_payment_id THEN
         RAISE EXCEPTION 'Receipt source not found in the active tenant';
     END IF;
     IF NEW.subscriber_id <> source_subscriber_id
