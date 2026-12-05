@@ -47,8 +47,8 @@ def get_receipt(
     row = connection.execute(
         """
         SELECT id, receipt_number, source_type, payment_id, refund_id,
-               subscriber_id, amount, currency, channel, source_reference,
-               source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
+               subscriber_id, amount, currency, channel, provider, external_transaction_id,
+               source_reference, source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
                payer_name_snapshot, source_occurred_at, issued_at, issued_by,
                journal_entry_id, created_at
           FROM receipts
@@ -60,8 +60,9 @@ def get_receipt(
         raise LookupError("receipt not found in the active tenant")
     keys = (
         "id", "receipt_number", "source_type", "payment_id", "refund_id",
-        "subscriber_id", "amount", "currency", "channel", "source_reference",
-        "source_reason", "subscriber_name_snapshot", "subscriber_username_snapshot",
+        "subscriber_id", "amount", "currency", "channel", "provider",
+        "external_transaction_id", "source_reference", "source_reason",
+        "subscriber_name_snapshot", "subscriber_username_snapshot",
         "payer_name_snapshot", "source_occurred_at", "issued_at", "issued_by",
         "journal_entry_id", "created_at",
     )
@@ -111,8 +112,9 @@ def issue_payment_receipt(
     )
     payment = connection.execute(
         """
-        SELECT p.subscriber_id, p.amount, p.currency, p.channel, p.reference,
-               p.reason, p.payer_name, p.received_at, p.journal_entry_id,
+        SELECT p.subscriber_id, p.amount, p.currency, p.channel, p.provider,
+               p.external_transaction_id, p.reference, p.reason, p.payer_name,
+               p.received_at, p.journal_entry_id,
                COALESCE(NULLIF(btrim(s.full_name), ''), s.username), s.username
           FROM payments p
           JOIN subscribers s
@@ -140,8 +142,9 @@ def issue_payment_receipt(
         return result
 
     (
-        subscriber_id, amount, currency, channel, reference, reason,
-        payer_name, received_at, journal_id, subscriber_name, subscriber_username,
+        subscriber_id, amount, currency, channel, provider, external_transaction_id,
+        reference, reason, payer_name, received_at, journal_id, subscriber_name,
+        subscriber_username,
     ) = payment
     name_snapshot, username_snapshot, payer_snapshot = _receipt_snapshot(
         subscriber_name=subscriber_name,
@@ -157,18 +160,18 @@ def issue_payment_receipt(
         """
         INSERT INTO receipts (
             id, tenant_id, receipt_number, source_type, payment_id, refund_id,
-            subscriber_id, amount, currency, channel, source_reference,
-            source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
+            subscriber_id, amount, currency, channel, provider, external_transaction_id,
+            source_reference, source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
             payer_name_snapshot, source_occurred_at, issued_at, issued_by,
             journal_entry_id
-        ) VALUES (%s, %s, %s, 'payment', %s, NULL, %s, %s, %s, %s, %s, %s,
+        ) VALUES (%s, %s, %s, 'payment', %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s,
                   %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             receipt_id, tenant_id, receipt_number, payment_id, subscriber_id,
-            amount, currency, channel, reference, reason, name_snapshot,
-            username_snapshot, payer_snapshot, received_at, issued_at,
-            issued_by, journal_id,
+            amount, currency, channel, provider, external_transaction_id, reference,
+            reason, name_snapshot, username_snapshot, payer_snapshot, received_at,
+            issued_at, issued_by, journal_id,
         ),
     )
     result = get_receipt(connection, tenant_id=tenant_id, receipt_id=receipt_id)
@@ -199,7 +202,7 @@ def issue_refund_receipt(
     payment_id = str(refund_source[0])
     payment = connection.execute(
         """
-        SELECT p.subscriber_id, p.payer_name,
+        SELECT p.subscriber_id, p.payer_name, p.provider, p.external_transaction_id,
                COALESCE(NULLIF(btrim(s.full_name), ''), s.username), s.username
           FROM payments p
           JOIN subscribers s
@@ -251,8 +254,8 @@ def issue_refund_receipt(
         name_snapshot, username_snapshot, payer_snapshot = payment_receipt
     else:
         name_snapshot, username_snapshot, payer_snapshot = _receipt_snapshot(
-            subscriber_name=payment[2],
-            subscriber_username=payment[3],
+            subscriber_name=payment[4],
+            subscriber_username=payment[5],
             payer_name=payment[1],
         )
 
@@ -265,18 +268,18 @@ def issue_refund_receipt(
         """
         INSERT INTO receipts (
             id, tenant_id, receipt_number, source_type, payment_id, refund_id,
-            subscriber_id, amount, currency, channel, source_reference,
-            source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
+            subscriber_id, amount, currency, channel, provider, external_transaction_id,
+            source_reference, source_reason, subscriber_name_snapshot, subscriber_username_snapshot,
             payer_name_snapshot, source_occurred_at, issued_at, issued_by,
             journal_entry_id
-        ) VALUES (%s, %s, %s, 'refund', %s, %s, %s, %s, %s, %s, %s, %s,
+        ) VALUES (%s, %s, %s, 'refund', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                   %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             receipt_id, tenant_id, receipt_number, payment_id, refund_id,
-            payment[0], refund[1], refund[2], refund[3], refund[4], refund[5],
-            name_snapshot, username_snapshot, payer_snapshot, refund[6],
-            issued_at, issued_by, refund[7],
+            payment[0], refund[1], refund[2], refund[3], payment[2], payment[3],
+            refund[4], refund[5], name_snapshot, username_snapshot, payer_snapshot,
+            refund[6], issued_at, issued_by, refund[7],
         ),
     )
     result = get_receipt(connection, tenant_id=tenant_id, receipt_id=receipt_id)
