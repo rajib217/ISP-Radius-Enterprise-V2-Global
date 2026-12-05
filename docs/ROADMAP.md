@@ -59,7 +59,8 @@
 - [x] Implement invoice lifecycle, immutable invoice lines and issue snapshots (PR #23, CI run #618).
 - [x] Implement payment intake, verified/idempotent gateway callbacks and manual payment controls (PR #24, CI run #653).
 - [x] Implement concurrent-safe payment allocation, customer-credit balances and partial allocation reversals (PR #26, CI run #702).
-- [ ] Implement controlled refund recording (in review on `feature/refund-recording-v1`); credit/debit notes, receipts and reconciliation remain pending.
+- [x] Implement immutable refund recording against unallocated customer credit (PR #27, CI run #742).
+- [ ] Implement credit notes against outstanding tax-free invoices (in review on `feature/credit-notes-v1`); debit notes, receipts and reconciliation remain pending.
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -108,11 +109,20 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Operator APIs for allocation, reversal, payment credit balance, invoice outstanding and allocation history.
 - [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #702.
 
-### Refund Recording v1 implementation (feature branch, CI pending)
+### Refund Recording v1 (merged PR #27, CI green)
 - [x] Migration 0032 for immutable tenant-scoped refund records and append-only history.
 - [x] Refund service records already-paid refunds only against unallocated customer credit.
 - [x] Compensating refund journal derives original settlement and customer-credit accounts from the payment source journal.
-- [x] PostgreSQL trigger independently checks available credit, currency/channel and source-journal account mapping.
+- [x] PostgreSQL triggers independently check refund limits and prevent refunded credit from being allocated again.
 - [x] Operator API for manual refund recording and paginated refund history, with session/RBAC/CSRF/origin/audit controls.
-- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #742.
 - [ ] Multi-operator approval and external provider refund adapters remain separate release gates.
+
+### Credit Note v1 implementation (feature branch, CI pending)
+- [x] Migration 0033 for immutable tenant-scoped credit notes and tenant/year numbering.
+- [x] Credit-note service posts a compensating journal using the original invoice revenue and receivable accounts.
+- [x] Restrict credit notes to outstanding, issued, tax-free invoices; require explicit allocation reversal before crediting paid value.
+- [x] Invoice outstanding service and payment-allocation service subtract credit notes; database trigger independently blocks over-allocation.
+- [x] Operator API for credit-note issue and paginated history with existing session/RBAC/CSRF/origin/audit controls.
+- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [ ] Debit notes, tax treatment, excess-credit liability and receipts remain separate milestones.

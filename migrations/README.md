@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0032 in filename order.
+- Apply every numbered migration from 0001 through 0033 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -147,3 +147,14 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Refund journal lines must debit the original customer-credit liability account and credit the original settlement asset account, both derived from the immutable payment journal.
 - Refund history is append-only. Every refund posts a balanced compensating journal in the same transaction.
 - This migration does not initiate money movement, implement gateway refund APIs, chargebacks, credit/debit notes, receipts, tax or FX. Apply the deployment's financial dual-control policy before enabling refund write permission.
+
+
+## 0033: Credit Notes v1
+
+- Adds tenant-scoped, immutable credit-note records and tenant/year note-number counters.
+- Credit notes apply only to outstanding value on issued, tax-free invoices. Taxed invoices and credit amounts that exceed the current receivable are rejected.
+- The credit-note journal debits the original service-revenue account and credits the original receivable account, both derived from the immutable source invoice journal.
+- Insert triggers lock the invoice, enforce the remaining receivable after net payment allocations and prior credit notes, and verify the posted balanced source-account journal.
+- A companion payment-allocation trigger prevents later allocations from consuming an amount already credited.
+- Credit-note history is append-only. Releasing an already allocated amount requires an explicit payment-allocation reversal before issuing the credit note.
+- Debit notes, tax adjustments, excess-credit liability treatment, refunds and receipts remain separate workflows.
