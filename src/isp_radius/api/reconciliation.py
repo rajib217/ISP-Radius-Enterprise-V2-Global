@@ -240,7 +240,9 @@ def create_reconciliation_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Statement batch not found") from None
         except psycopg.errors.RaiseException as exc:
-            raise HTTPException(status_code=409, detail="Automatic match failed integrity checks") from exc
+            raise HTTPException(
+                status_code=409, detail="Automatic match failed integrity checks"
+            ) from exc
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(result)
@@ -284,11 +286,17 @@ def create_reconciliation_router(
                     },
                 )
         except LookupError:
-            raise HTTPException(status_code=404, detail="Statement line or source not found") from None
+            raise HTTPException(
+                status_code=404, detail="Statement line or source not found"
+            ) from None
         except psycopg.errors.UniqueViolation:
-            raise HTTPException(status_code=409, detail="Statement line or source is already matched") from None
+            raise HTTPException(
+                status_code=409, detail="Statement line or source is already matched"
+            ) from None
         except psycopg.errors.RaiseException as exc:
-            raise HTTPException(status_code=409, detail="Statement match failed integrity checks") from exc
+            raise HTTPException(
+                status_code=409, detail="Statement match failed integrity checks"
+            ) from exc
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(result, status_code=201)
@@ -325,9 +333,13 @@ def create_reconciliation_router(
                     metadata=result,
                 )
         except LookupError:
-            raise HTTPException(status_code=404, detail="Statement line or active match not found") from None
+            raise HTTPException(
+                status_code=404, detail="Statement line or active match not found"
+            ) from None
         except psycopg.errors.RaiseException as exc:
-            raise HTTPException(status_code=409, detail="Statement match could not be reversed") from exc
+            raise HTTPException(
+                status_code=409, detail="Statement match could not be reversed"
+            ) from exc
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(result)
@@ -362,7 +374,9 @@ def create_reconciliation_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Statement batch not found") from None
         except psycopg.errors.RaiseException as exc:
-            raise HTTPException(status_code=409, detail="Statement batch cannot be reconciled yet") from exc
+            raise HTTPException(
+                status_code=409, detail="Statement batch cannot be reconciled yet"
+            ) from exc
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(batch)
