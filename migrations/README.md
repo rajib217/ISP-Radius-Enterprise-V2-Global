@@ -143,7 +143,7 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 
 - Adds immutable tenant-scoped records for refunds that have already been paid out through the original payment channel.
 - Refund rows reference the original confirmed payment, its source-currency journal, the authenticated operator and a unique external payout reference.
-- Insert triggers lock the payment and independently enforce that refunds do not exceed confirmed payment value minus net invoice allocations and previous refunds.
+- Insert triggers lock the payment and independently enforce that refunds do not exceed confirmed payment value minus net invoice allocations and previous refunds. A companion allocation trigger prevents refunded credit from being allocated again.
 - Refund journal lines must debit the original customer-credit liability account and credit the original settlement asset account, both derived from the immutable payment journal.
 - Refund history is append-only. Every refund posts a balanced compensating journal in the same transaction.
 - This migration does not initiate money movement, implement gateway refund APIs, chargebacks, credit/debit notes, receipts, tax or FX. Apply the deployment's financial dual-control policy before enabling refund write permission.
