@@ -217,6 +217,8 @@ def create_reconciliation_router(
                 )
         except LookupError:
             raise HTTPException(status_code=404, detail="Statement batch not found") from None
+        except psycopg.errors.RaiseException as exc:
+            raise HTTPException(status_code=409, detail="Automatic match failed integrity checks") from exc
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(result)
