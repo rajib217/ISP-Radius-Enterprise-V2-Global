@@ -32,6 +32,16 @@ def _payload(body: bytes) -> dict[str, object]:
     return value
 
 
+def _date_field(payload: dict[str, object], key: str) -> date:
+    raw = payload.get(key)
+    if not isinstance(raw, str):
+        raise ValueError(f"{key} must use YYYY-MM-DD format")
+    parsed = date.fromisoformat(raw)
+    if parsed.isoformat() != raw:
+        raise ValueError(f"{key} must use YYYY-MM-DD format")
+    return parsed
+
+
 def _response(value: object, *, status_code: int = 200) -> JSONResponse:
     def encode(item):
         if isinstance(item, Decimal):
@@ -96,8 +106,8 @@ def create_fiscal_period_router(
         csrf_guard(request, principal, csrf_token)
         payload = _payload(await request.body())
         try:
-            period_start = date.fromisoformat(payload.get("period_start"))
-            period_end = date.fromisoformat(payload.get("period_end"))
+            period_start = _date_field(payload, "period_start")
+            period_end = _date_field(payload, "period_end")
             with connection.transaction():
                 result = close_fiscal_period(
                     connection,
