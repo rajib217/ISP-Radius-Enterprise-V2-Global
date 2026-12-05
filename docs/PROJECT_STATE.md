@@ -54,7 +54,7 @@ Last updated: 2026-12-05
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main currently includes migrations through 0033 (credit notes). Migration 0034 debit notes is under review on `feature/debit-notes-v1`.
+- Main currently includes migrations through 0034 (debit notes). Migration 0035 payment/refund receipts is under review on `feature/payment-receipts-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 is under review on `feature/debit-notes-v1`; receipts and reconciliation runtime work remain pending.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 (PR #29) is merged. Payment/refund receipts v1 is under review on `feature/payment-receipts-v1`; reconciliation runtime work remains pending.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -114,10 +114,16 @@ Last updated: 2026-12-05
 - Invoice outstanding API and payment-allocation service subtract issued credit notes; a PostgreSQL trigger independently blocks allocations beyond the adjusted receivable.
 - Paid/allocated invoices require an explicit allocation reversal before a credit note can be issued. Taxed invoices and excess-credit liability treatment remain out of scope.
 
-## Current feature branch: Debit Note v1
-- Branch: `feature/debit-notes-v1`; implementation is under review.
+## Merged milestone: Debit Note v1 (PR #29)
+- Merged to `main` in PR #29 (`a7992566a2b0ba3073aea4dca85a216ef8fa9ac4`). CI run #791 passed all three required jobs, including 425 tests and Ruff.
 - Migration 0034 adds immutable tenant-scoped debit notes and tenant/year numbering.
 - Debit notes increase receivables on issued tax-free invoices and post a balanced journal using the original invoice receivable and revenue accounts.
-- Invoice outstanding and allocation limits now include debit notes as well as credit notes and net payment allocations.
-- Credit-note limits also account for debit notes, allowing a later credit note to offset a previously issued debit note without exceeding the adjusted receivable.
-- Taxed invoices, tax adjustments, receipts and reconciliation remain separate release milestones.
+- Invoice outstanding and allocation limits include debit notes, credit notes and net payment allocations. Credit-note limits also include previously issued debit notes.
+
+## Current feature branch: Payment and Refund Receipts v1
+- Branch: `feature/payment-receipts-v1`; implementation is under review.
+- Migration 0035 adds immutable tenant-scoped receipt records and tenant/year numbering.
+- One receipt can be issued for each confirmed payment and each recorded refund. Repeated/concurrent issue requests return the same receipt.
+- Receipt snapshots include subscriber/payer details, source amount/currency/channel/reference/reason, source event time and posted journal ID.
+- Receipt rows are append-only and can be reprinted from the stored snapshot. No payment, refund or journal is created or changed by receipt issuance.
+- PDF generation, delivery, tax/fiscal receipt claims and reconciliation remain separate release milestones.
