@@ -2271,7 +2271,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 refund_channel="bank_transfer",
                 external_reference="BANK-REFUND-001",
                 reason="Refund unallocated customer credit",
-                refunded_at=datetime.now(UTC) - timedelta(minutes=1),
+                refunded_at=datetime.now(UTC),
             )
             replay = record_manual_refund(
                 connection,
