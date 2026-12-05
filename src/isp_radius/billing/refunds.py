@@ -113,7 +113,11 @@ def _post_refund_journal(
     for line_number, (account_id, side, memo) in enumerate(
         (
             (customer_credit_account_id, "debit", "Reduce customer credit for refund"),
-            (settlement_account_id, "credit", "Record refund paid from original settlement account"),
+            (
+                settlement_account_id,
+                "credit",
+                "Record refund paid from original settlement account",
+            ),
         ),
         start=1,
     ):
