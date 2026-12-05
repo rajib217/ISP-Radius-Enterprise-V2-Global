@@ -2923,3 +2923,220 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
             )
     finally:
         connection.close()
+
+
+
+def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
+    from concurrent.futures import ThreadPoolExecutor
+    from decimal import Decimal
+    from threading import Barrier
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.payments import record_manual_payment
+    from isp_radius.billing.receipts import (
+        get_payment_receipt,
+        get_receipt,
+        get_refund_receipt,
+        issue_payment_receipt,
+        issue_refund_receipt,
+    )
+    from isp_radius.billing.refunds import record_manual_refund
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    cash_id, credit_id = str(uuid4()), str(uuid4())
+
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Receipt Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"receipt-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"receipt-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("receipt-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'RECEIPT-BASIC', 'Receipt Basic', 100, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'receipt-user', 'Original Customer Name', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-CASH', 'Bank Clearing', 'asset', 'BDT'),
+                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT')
+                """,
+                (cash_id, tenant_id, credit_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES (%s, 'BDT', 'bank_transfer', %s, %s)
+                """,
+                (tenant_id, cash_id, credit_id),
+            )
+            payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="receipt-payment-first-001",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="RECEIPT-BANK-001",
+                reason="Monthly payment received",
+                received_at=datetime.now(UTC) - timedelta(minutes=2),
+            )
+            payment_id = str(payment["id"])
+            refund = record_manual_refund(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                created_by=operator_id,
+                idempotency_key="receipt-refund-first-001",
+                amount=Decimal("25.0000"),
+                refund_channel="bank_transfer",
+                external_reference="RECEIPT-REFUND-001",
+                reason="Customer refund paid",
+                refunded_at=datetime.now(UTC),
+            )
+            refund_id = str(refund["id"])
+
+            payment_receipt = issue_payment_receipt(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                issued_by=operator_id,
+            )
+            assert payment_receipt["created"] is True
+            assert payment_receipt["source_type"] == "payment"
+            assert payment_receipt["amount"] == Decimal("100.0000")
+            assert payment_receipt["subscriber_name_snapshot"] == "Original Customer Name"
+            replay = issue_payment_receipt(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                issued_by=operator_id,
+            )
+            assert replay["created"] is False
+            assert replay["id"] == payment_receipt["id"]
+            assert replay["receipt_number"] == payment_receipt["receipt_number"]
+
+            connection.execute(
+                "UPDATE subscribers SET full_name = 'Changed Customer Name' "
+                "WHERE tenant_id = %s AND id = %s",
+                (tenant_id, subscriber_id),
+            )
+            refund_receipt = issue_refund_receipt(
+                connection,
+                tenant_id=tenant_id,
+                refund_id=refund_id,
+                issued_by=operator_id,
+            )
+            assert refund_receipt["created"] is True
+            assert refund_receipt["source_type"] == "refund"
+            assert refund_receipt["amount"] == Decimal("25.0000")
+            assert refund_receipt["subscriber_name_snapshot"] == "Original Customer Name"
+            refund_replay = issue_refund_receipt(
+                connection,
+                tenant_id=tenant_id,
+                refund_id=refund_id,
+                issued_by=operator_id,
+            )
+            assert refund_replay["created"] is False
+            assert refund_replay["id"] == refund_receipt["id"]
+            assert get_payment_receipt(
+                connection, tenant_id=tenant_id, payment_id=payment_id
+            )["id"] == payment_receipt["id"]
+            assert get_refund_receipt(
+                connection, tenant_id=tenant_id, refund_id=refund_id
+            )["id"] == refund_receipt["id"]
+
+            second_payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="receipt-payment-race-001",
+                amount=Decimal("50.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="RECEIPT-BANK-RACE-001",
+                reason="Payment for receipt race test",
+                received_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            second_payment_id = str(second_payment["id"])
+
+        barrier = Barrier(2)
+
+        def issue_racing_receipt():
+            worker = psycopg.connect(DATABASE_URL)
+            try:
+                barrier.wait(timeout=10)
+                with worker.transaction():
+                    return issue_payment_receipt(
+                        worker,
+                        tenant_id=tenant_id,
+                        payment_id=second_payment_id,
+                        issued_by=operator_id,
+                    )
+            finally:
+                worker.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            race_results = list(executor.map(
+                lambda _: issue_racing_receipt(), range(2)
+            ))
+        assert race_results[0]["id"] == race_results[1]["id"]
+        assert sum(result["created"] for result in race_results) == 1
+
+        with pytest.raises(LookupError, match="not found"):
+            get_receipt(connection, tenant_id=str(uuid4()), receipt_id=str(payment_receipt["id"]))
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE receipts SET amount = 1 WHERE tenant_id = %s AND id = %s",
+                (tenant_id, payment_receipt["id"]),
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "DELETE FROM receipts WHERE tenant_id = %s AND id = %s",
+                (tenant_id, payment_receipt["id"]),
+            )
+    finally:
+        connection.close()

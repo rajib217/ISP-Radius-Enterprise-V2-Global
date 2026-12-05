@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1 and 0033 Credit Note v1. Migration 0034 adds Debit Note v1 on the current review branch. Receipts, tax and reconciliation runtime workflows remain pending.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1 and 0034 Debit Note v1. Migration 0035 adds Payment and Refund Receipts v1 on the current review branch. Tax and reconciliation runtime workflows remain pending.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -148,10 +148,11 @@ All mutation requests require authenticated operator session, tenant derived fro
 4. [x] Implement allocation, customer-credit ledger and partial allocation reversals with concurrency tests (migration 0031, PR #26 merged; CI run #702 green).
 5. [x] Implement immutable refund recording against unallocated customer credit (migration 0032, PR #27 merged; CI run #742 green). External payout initiation remains separate.
 6. [x] Implement credit notes against outstanding, tax-free invoices (migration 0033, PR #28 merged; CI run #767 green).
-7. [in progress] Implement debit notes against issued, tax-free invoices (migration 0034, `feature/debit-notes-v1`; CI pending).
-8. Implement receipt generation and reconciliation reports.
-9. Add operator API contracts and frontend integration only after backend behavior is stable.
-10. Add migration/backup/restore/upgrade tests before production release.
+7. [x] Implement debit notes against issued, tax-free invoices (migration 0034, PR #29 merged; CI run #791 green).
+8. [in progress] Implement immutable payment and refund receipts (migration 0035, `feature/payment-receipts-v1`; CI pending). PDF generation and delivery remain separate.
+9. Implement reconciliation reports and bank-statement intake.
+10. Add operator API contracts and frontend integration only after backend behavior is stable.
+11. Add migration/backup/restore/upgrade tests before production release.
 
 ## 10. Release gate
 
@@ -184,7 +185,7 @@ Payment Intake v1 was merged to `main` in PR #24. CI run #653 passed all three j
 ## Payment Allocation and Reversal v1 release status (2026-12-05)
 Payment allocation and partial reversal runtime work merged to `main` in PR #26. Migration 0031 adds immutable allocation rows and append-only reversal rows. The service locks payment then invoice, verifies tenant/subscriber/currency and computes net available credit/outstanding before posting a journal. Database triggers repeat over-allocation and over-reversal checks.
 
-Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posts the opposite compensating journal. Operator APIs expose allocation, reversal, balance and history. Refunds are implemented separately in PR #27 and credit notes in PR #28; debit notes are in progress. The balance API now includes refund, credit-note and debit-note effects. See `docs/PAYMENT_ALLOCATION_API_V1.md`.
+Allocation posting debits customer-credit liability and credits accounts receivable. Reversal posts the opposite compensating journal. Operator APIs expose allocation, reversal, balance and history. Refunds are implemented separately in PR #27, credit notes in PR #28 and debit notes in PR #29. The balance API includes refund, credit-note and debit-note effects. See `docs/PAYMENT_ALLOCATION_API_V1.md`.
 
 
 ## Refund Recording v1 release status (2026-12-05)
@@ -201,9 +202,16 @@ Credit note journals debit the original service-revenue account and credit the o
 
 If an invoice is already paid or the amount remains allocated, the operator must reverse the relevant payment allocation first. Taxed invoices and credit notes that create customer-credit liabilities remain separate. See `docs/CREDIT_NOTE_API_V1.md`.
 
-## Debit Note v1 implementation status (2026-12-05)
-Debit Note v1 is under review on `feature/debit-notes-v1`. Migration 0034 adds immutable tenant-scoped debit notes and tenant/year numbering. Debit notes apply to issued tax-free invoices and increase the receivable.
+## Debit Note v1 release status (2026-12-05)
+Debit Note v1 merged to `main` in PR #29. Migration 0034 adds immutable tenant-scoped debit notes and tenant/year numbering. Debit notes apply to issued tax-free invoices and increase the receivable.
 
-Debit note journals debit the original accounts-receivable account and credit the original service-revenue account, derived from the immutable invoice issue journal. Invoice outstanding is now calculated as invoice total plus issued debit notes minus net payment allocations and issued credit notes. Payment allocation and credit-note guards use the same adjustment-aware formula.
+Debit note journals debit the original accounts-receivable account and credit the original service-revenue account, derived from the immutable invoice issue journal. Invoice outstanding is calculated as invoice total plus issued debit notes minus net payment allocations and issued credit notes. Payment allocation and credit-note guards use the same adjustment-aware formula.
 
-Debit notes can be issued against an already-paid invoice, creating new outstanding value that can be settled through the payment allocation API. Taxed invoices, tax adjustments, receipts and reconciliation remain separate. See `docs/DEBIT_NOTE_API_V1.md`.
+Debit notes can be issued against an already-paid invoice, creating new outstanding value that can be settled through the payment allocation API. Taxed invoices and tax adjustments remain separate. See `docs/DEBIT_NOTE_API_V1.md`.
+
+## Payment and Refund Receipts v1 implementation status (2026-12-05)
+Payment and Refund Receipts v1 is under review on `feature/payment-receipts-v1`. Migration 0035 adds immutable tenant-scoped receipts and tenant/year numbering. One receipt can be issued for each confirmed payment and each already-recorded refund. Repeated or concurrent issue requests return the same stored receipt.
+
+Receipt snapshots preserve source amount, currency, channel, external reference, reason, subscriber/payer details, source event time and posted journal ID. PostgreSQL verifies the source snapshot, and receipt rows are append-only. Reprinting reads the same record; receipt issuance does not create or change a payment, refund or journal.
+
+PDF generation, email/SMS delivery, tax/fiscal receipt compliance and reconciliation remain separate. See `docs/RECEIPT_API_V1.md`.

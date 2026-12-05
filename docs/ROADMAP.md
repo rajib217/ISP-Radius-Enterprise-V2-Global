@@ -61,7 +61,8 @@
 - [x] Implement concurrent-safe payment allocation, customer-credit balances and partial allocation reversals (PR #26, CI run #702).
 - [x] Implement immutable refund recording against unallocated customer credit (PR #27, CI run #742).
 - [x] Implement credit notes against outstanding tax-free invoices (PR #28, CI run #767).
-- [ ] Implement debit notes against issued tax-free invoices (in review on `feature/debit-notes-v1`); receipts and reconciliation remain pending.
+- [x] Implement debit notes against issued tax-free invoices (PR #29, CI run #791).
+- [ ] Implement immutable payment/refund receipts (in review on `feature/payment-receipts-v1`); reconciliation remains pending.
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -89,7 +90,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Operator draft, issue, detail and paginated list API routes with existing session/RBAC/CSRF protections.
 - [x] PostgreSQL integration and unit CI green; all three required CI jobs passed on run #618.
 - [ ] Configure posting profiles through an authorized accounting setup workflow.
-- [ ] Implement payments, allocation, customer-credit balances, refunds, credit/debit notes and receipts as separate subsequent milestones.
+- [x] Implement payment intake, allocation, customer-credit balances, refunds, credit notes and debit notes as separate subsequent milestones (PRs #24, #26, #27, #28 and #29).
+- [ ] Complete payment/refund receipts and reconciliation (receipt implementation is under review; reconciliation remains pending).
 
 
 ### Payment Intake v1 (merged PR #24, CI green)
@@ -128,11 +130,20 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #767.
 - [ ] Tax treatment and excess-credit liability remain separate milestones.
 
-### Debit Note v1 implementation (feature branch, CI pending)
+### Debit Note v1 (merged PR #29, CI green)
 - [x] Migration 0034 for immutable tenant-scoped debit notes and tenant/year numbering.
 - [x] Debit-note service posts a balanced journal using original invoice receivable and revenue accounts.
-- [x] Invoice outstanding and allocation guards now include debit notes and credit notes.
+- [x] Invoice outstanding and allocation guards include debit notes and credit notes.
 - [x] Credit-note limits include prior debit notes, preventing over-credit against adjusted receivables.
 - [x] Operator API for debit-note issue and paginated history with existing session/RBAC/CSRF/origin/audit controls.
+- [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #791.
+- [ ] Taxed invoices and tax adjustments remain separate milestones.
+
+### Payment and Refund Receipts v1 implementation (feature branch, CI pending)
+- [x] Migration 0035 for immutable tenant-scoped receipts and tenant/year numbering.
+- [x] Payment and refund receipt services with source-row locking and idempotent reissue.
+- [x] Source-event, subscriber/payer, amount, currency, channel, reference, reason and posted-journal snapshots.
+- [x] Database source-verification and append-only triggers.
+- [x] Operator issue/reprint APIs with billing RBAC, CSRF/origin checks and audit events.
 - [ ] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
-- [ ] Taxed invoices, tax adjustments, receipts and reconciliation remain separate milestones.
+- [ ] PDF generation, delivery, tax/fiscal receipt compliance and reconciliation remain separate milestones.
