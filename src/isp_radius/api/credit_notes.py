@@ -64,7 +64,7 @@ def create_credit_note_router(
     router = APIRouter()
     database_injection = Depends(database_dependency)
     billing_write_injection = Depends(require_permission("billing:write"))
-    billing_read_injection = Depends(require_permission("billing:read"))
+    billing_read_injection = Depends(require_permission("invoices:read"))
 
     @router.post("/operator/invoices/{invoice_id}/credit-notes")
     async def create_credit_note(
