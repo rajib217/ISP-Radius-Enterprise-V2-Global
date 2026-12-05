@@ -127,7 +127,10 @@ def create_refund_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Payment not found") from None
         except psycopg.errors.UniqueViolation:
-            raise HTTPException(status_code=409, detail="Refund reference or idempotency key already exists") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Refund reference or idempotency key already exists",
+            ) from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(refund)
