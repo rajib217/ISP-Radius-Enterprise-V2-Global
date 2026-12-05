@@ -230,3 +230,7 @@ Read-only accounting reports are being implemented on `feature/accounting-report
 
 ## Accounting Configuration v1 implementation status (2026-12-05)
 Tenant-scoped chart-of-accounts management and invoice/payment posting-profile configuration are being implemented on `feature/accounting-configuration-v1`. Account identity, type and currency are immutable through the API; posting profiles validate active tenant-owned accounts and required accounting types. Mutations use billing write permission, CSRF/origin checks and audit events. Tax policy, fiscal-period configuration and arbitrary account merges remain separate. See `docs/ACCOUNTING_CONFIGURATION_API_V1.md`.
+
+
+## Balance Sheet Report v1 implementation status (2026-12-05)
+A tenant-local as-of balance sheet report is being implemented on `feature/balance-sheet-report-v1`. It groups asset, liability and equity account balances by currency and adds unclosed accumulated earnings derived from posted/reversed revenue and expense journal history. The report is a management view only; fiscal-period close, retained-earnings automation, FX translation and statutory tax/accounting compliance remain separate. See `docs/BALANCE_SHEET_REPORT_API_V1.md`.
