@@ -1,6 +1,6 @@
 # Accounting Configuration API v1
 
-Status: implementation in progress on `feature/accounting-configuration-v1`.
+Status: merged to `main` in PR #35. CI run #962 passed all required jobs.
 
 ## Purpose
 
