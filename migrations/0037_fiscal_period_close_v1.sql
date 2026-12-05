@@ -83,6 +83,8 @@ BEGIN
     IF NEW.period_end >= (clock_timestamp() AT TIME ZONE tenant_timezone)::date THEN
         RAISE EXCEPTION 'Only completed fiscal periods can be closed';
     END IF;
+    period_start_at := NEW.period_start::timestamp AT TIME ZONE tenant_timezone;
+    period_end_exclusive := (NEW.period_end + 1)::timestamp AT TIME ZONE tenant_timezone;
 
     IF EXISTS (
         SELECT 1
@@ -99,8 +101,8 @@ BEGIN
           FROM journal_entries entry
          WHERE entry.tenant_id = NEW.tenant_id
            AND entry.status = 'draft'
-           AND (entry.effective_at AT TIME ZONE tenant_timezone)::date
-               BETWEEN NEW.period_start AND NEW.period_end
+           AND entry.effective_at >= period_start_at
+           AND entry.effective_at < period_end_exclusive
     ) THEN
         RAISE EXCEPTION 'Draft journal entries must be resolved before closing the fiscal period';
     END IF;
@@ -174,8 +176,9 @@ BEGIN
         ON entry.tenant_id = line.tenant_id
        AND entry.id = line.journal_entry_id
        AND entry.status IN ('posted', 'reversed')
-       AND (entry.effective_at AT TIME ZONE NEW.timezone_snapshot)::date
-           <= NEW.period_end
+       AND entry.effective_at < (
+           (NEW.period_end + 1)::timestamp AT TIME ZONE NEW.timezone_snapshot
+       )
      WHERE account.tenant_id = NEW.tenant_id
      GROUP BY account.id, account.code, account.name,
               account.account_type, account.currency;
@@ -223,8 +226,7 @@ FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_period_balance_mutation();
 CREATE FUNCTION guard_journal_entry_fiscal_period() RETURNS TRIGGER
 LANGUAGE plpgsql AS $journal_fiscal_period_guard$
 DECLARE
-    tenant_timezone VARCHAR(64);
-    entry_local_date DATE;
+
 BEGIN
     -- A posted journal may be marked reversed after its original period closes.
     -- The new reversal journal is independently checked when it is inserted/posted.
@@ -239,16 +241,16 @@ BEGIN
       FROM tenants
      WHERE id = NEW.tenant_id
      FOR KEY SHARE;
-    SELECT timezone INTO tenant_timezone
-      FROM tenants
-     WHERE id = NEW.tenant_id;
-    entry_local_date := (NEW.effective_at AT TIME ZONE tenant_timezone)::date;
-
     IF EXISTS (
         SELECT 1
           FROM fiscal_period_closures closure
          WHERE closure.tenant_id = NEW.tenant_id
-           AND entry_local_date BETWEEN closure.period_start AND closure.period_end
+           AND NEW.effective_at >= (
+               closure.period_start::timestamp AT TIME ZONE closure.timezone_snapshot
+           )
+           AND NEW.effective_at < (
+               (closure.period_end + 1)::timestamp AT TIME ZONE closure.timezone_snapshot
+           )
     ) THEN
         RAISE EXCEPTION 'Journal entries cannot be created or posted in a closed fiscal period';
     END IF;
