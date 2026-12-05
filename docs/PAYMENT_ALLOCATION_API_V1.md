@@ -66,7 +66,7 @@ The payment path ID must match the allocation's payment. Reversal amount cannot 
 - `GET /operator/payments/{payment_id}/allocations`: paginated allocation history, including reversal history.
 - `GET /operator/invoices/{invoice_id}/balance`: issued invoice total, net allocated amount and outstanding amount.
 
-Net allocated amount is the sum of immutable allocations minus the sum of their compensating reversals. The client never submits an outstanding balance or available-credit figure.
+Net allocated amount is the sum of immutable allocations minus the sum of their compensating reversals. Available payment credit is payment amount minus net allocations and recorded refunds. Refunded credit cannot be allocated again. The client never submits an outstanding balance or available-credit figure.
 
 ## Concurrency and tenant isolation
 
