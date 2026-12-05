@@ -135,7 +135,7 @@ def import_statement_csv(
         _uuid(tenant_id), _uuid(account_id), _uuid(imported_by)
     )
     safe_name = PurePosixPath(file_name.replace("\\", "/")).name.strip()
-    if not safe_name or len(safe_name) > 255:
+    if not safe_name or safe_name in {'.', '..'} or len(safe_name) > 255:
         raise ValueError("statement file name must contain 1 to 255 characters")
     lines, currency, period_start, period_end, credit_total, debit_total = _parse_csv(csv_bytes)
     file_digest = hashlib.sha256(csv_bytes).hexdigest()
@@ -498,6 +498,16 @@ def unmatch_statement_line(
         raise LookupError("statement batch not found in the active tenant")
     if batch[0] != "open":
         raise ValueError("reconciled statement batches cannot be changed")
+    line = connection.execute(
+        """
+        SELECT 1 FROM bank_statement_lines
+         WHERE tenant_id = %s AND batch_id = %s AND id = %s
+         FOR UPDATE
+        """,
+        (tenant_id, batch_id, line_id),
+    ).fetchone()
+    if line is None:
+        raise LookupError("statement line not found in the active batch")
     match = connection.execute(
         """
         SELECT id FROM bank_statement_line_matches
@@ -527,6 +537,18 @@ def reconcile_statement_batch(
         _uuid(tenant_id), _uuid(batch_id), _uuid(reconciled_by)
     )
     with connection.transaction():
+        current = connection.execute(
+            """
+            SELECT status FROM bank_statement_batches
+             WHERE tenant_id = %s AND id = %s
+             FOR UPDATE
+            """,
+            (tenant_id, batch_id),
+        ).fetchone()
+        if current is None:
+            raise LookupError("statement batch not found in the active tenant")
+        if current[0] == "reconciled":
+            return get_statement_batch(connection, tenant_id=tenant_id, batch_id=batch_id)
         connection.execute(
             """
             UPDATE bank_statement_batches
@@ -550,7 +572,7 @@ def get_reconciliation_report(
         """
         SELECT COUNT(*) AS line_count,
                COUNT(match.id) FILTER (WHERE match.status = 'matched') AS matched_count,
-               COUNT(*) FILTER (WHERE match.id IS NULL OR match.status <> 'matched') AS unmatched_count,
+               COUNT(*) FILTER (WHERE match.id IS NULL) AS unmatched_count,
                COALESCE(SUM(line.amount) FILTER (WHERE line.direction = 'credit'), 0) AS credit_total,
                COALESCE(SUM(line.amount) FILTER (WHERE line.direction = 'debit'), 0) AS debit_total,
                COALESCE(SUM(line.amount) FILTER (
@@ -560,15 +582,15 @@ def get_reconciliation_report(
                    WHERE line.direction = 'debit' AND match.status = 'matched'
                ), 0) AS matched_debit_total,
                COALESCE(SUM(line.amount) FILTER (
-                   WHERE line.direction = 'credit' AND (match.id IS NULL OR match.status <> 'matched')
+                   WHERE line.direction = 'credit' AND match.id IS NULL
                ), 0) AS unmatched_credit_total,
                COALESCE(SUM(line.amount) FILTER (
-                   WHERE line.direction = 'debit' AND (match.id IS NULL OR match.status <> 'matched')
+                   WHERE line.direction = 'debit' AND match.id IS NULL
                ), 0) AS unmatched_debit_total
           FROM bank_statement_lines line
           LEFT JOIN bank_statement_line_matches match
             ON match.tenant_id = line.tenant_id
-           AND match.statement_line_id = line.id
+           AND match.statement_line_id = line.id AND match.status = 'matched'
          WHERE line.tenant_id = %s AND line.batch_id = %s
         """,
         (tenant_id, batch_id),
