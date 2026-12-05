@@ -64,7 +64,7 @@ The payment path ID must match the allocation's payment. Reversal amount cannot 
 
 - `GET /operator/payments/{payment_id}/credit-balance`: payment amount, net allocated amount and available customer credit.
 - `GET /operator/payments/{payment_id}/allocations`: paginated allocation history, including reversal history.
-- `GET /operator/invoices/{invoice_id}/balance`: issued invoice total, net allocated amount, credited amount and outstanding amount.
+- `GET /operator/invoices/{invoice_id}/balance`: issued invoice total, net allocated amount, credited amount, debited amount and outstanding amount.
 
 Net allocated amount is the sum of immutable allocations minus the sum of their compensating reversals. Invoice outstanding is invoice total plus issued debit notes minus net allocations and issued credit notes. Available payment credit is payment amount minus net allocations and recorded refunds. Refunded credit cannot be allocated again, and a credited invoice balance cannot be allocated again. The client never submits an outstanding balance or available-credit figure.
 
@@ -80,5 +80,5 @@ All queries and foreign keys are tenant-scoped. A payment and invoice belonging 
 - Configure the tenant/currency invoice posting profile with an active accounts-receivable asset account.
 - Payment and invoice must already be confirmed/issued.
 - Refund recording is a separate workflow documented in `docs/REFUND_API_V1.md`; this allocation API does not initiate or record payouts.
-- Credit notes are issued through the separate workflow in `docs/CREDIT_NOTE_API_V1.md`; this allocation API does not issue them. Debit notes, receipts, write-offs, tax adjustments and foreign-exchange handling are not included.
+- Credit and debit notes are issued through their separate workflows in `docs/CREDIT_NOTE_API_V1.md` and `docs/DEBIT_NOTE_API_V1.md`; this allocation API does not issue them. Receipts, write-offs, tax adjustments and foreign-exchange handling are not included.
 - This API does not transfer money. It only moves a previously recorded customer credit balance against an issued receivable.
