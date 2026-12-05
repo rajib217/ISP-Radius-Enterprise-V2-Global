@@ -2315,7 +2315,42 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
             balance = get_payment_credit_balance(
                 connection, tenant_id=tenant_id, payment_id=payment_id
             )
+            assert balance["allocated_amount"] == Decimal("60.0000")
+            assert balance["refunded_amount"] == Decimal("30.0000")
             assert balance["available_credit"] == Decimal("10.0000")
+            second_draft = create_invoice_draft(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-invoice-second-001",
+                due_date=date(2026, 12, 20),
+                lines=(
+                    InvoiceLineInput(
+                        description="Second billing period",
+                        quantity=Decimal("1.0000"),
+                        unit_price=Decimal("60.0000"),
+                        service_plan_id=plan_id,
+                    ),
+                ),
+            )
+            second_invoice = issue_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=str(second_draft["id"]),
+                issue_date=date(2026, 12, 5),
+            )
+            with pytest.raises(ValueError, match="after refunds"):
+                create_payment_allocation(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    invoice_id=str(second_invoice["id"]),
+                    created_by=operator_id,
+                    idempotency_key="refund-allocation-after-refund",
+                    amount=Decimal("11.0000"),
+                    reason="Attempt to reallocate refunded customer credit",
+                )
             history = list_payment_refunds(
                 connection, tenant_id=tenant_id, payment_id=payment_id
             )
