@@ -2481,3 +2481,361 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
             )
     finally:
         connection.close()
+
+
+
+def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations():
+    from concurrent.futures import ThreadPoolExecutor
+    from decimal import Decimal
+    from threading import Barrier
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.allocations import (
+        create_payment_allocation,
+        get_invoice_outstanding_balance,
+        get_payment_credit_balance,
+        reverse_payment_allocation,
+    )
+    from isp_radius.billing.credit_notes import (
+        issue_credit_note,
+        list_invoice_credit_notes,
+    )
+    from isp_radius.billing.invoices import (
+        InvoiceLineInput,
+        create_invoice_draft,
+        issue_invoice,
+    )
+    from isp_radius.billing.payments import record_manual_payment
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    plan_id, subscriber_id = str(uuid4()), str(uuid4())
+    cash_id, credit_id, receivable_id, revenue_id = (
+        str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
+    )
+
+    def create_invoice(
+        *, key: str, amount: Decimal, use_plan: bool = False
+    ) -> str:
+        draft = create_invoice_draft(
+            connection,
+            tenant_id=tenant_id,
+            subscriber_id=subscriber_id,
+            created_by=operator_id,
+            idempotency_key=key,
+            due_date=date(2026, 12, 20),
+            lines=(
+                InvoiceLineInput(
+                    description="Monthly broadband",
+                    quantity=Decimal("1.0000"),
+                    unit_price=amount,
+                    service_plan_id=plan_id if use_plan else None,
+                ),
+            ),
+        )
+        issued = issue_invoice(
+            connection,
+            tenant_id=tenant_id,
+            invoice_id=str(draft["id"]),
+            issue_date=date(2026, 12, 5),
+        )
+        return str(issued["id"])
+
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Credit Note Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"credit-note-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"credit-note-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("credit-note-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, 'CN-BASIC', 'Credit Note Basic', 100, 'BDT',
+                          30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (
+                    id, tenant_id, username, full_name, status, service_plan_id
+                ) VALUES (%s, %s, 'credit-note-user', 'Credit Note Customer', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, plan_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, '1000-CASH', 'Bank Clearing', 'asset', 'BDT'),
+                    (%s, %s, '2100-ADV', 'Customer Advances', 'liability', 'BDT'),
+                    (%s, %s, '1100-AR', 'Accounts Receivable', 'asset', 'BDT'),
+                    (%s, %s, '4000-REV', 'Service Revenue', 'revenue', 'BDT')
+                """,
+                (
+                    cash_id, tenant_id, credit_id, tenant_id,
+                    receivable_id, tenant_id, revenue_id, tenant_id,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES (%s, 'BDT', 'bank_transfer', %s, %s)
+                """,
+                (tenant_id, cash_id, credit_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO invoice_posting_profiles (
+                    tenant_id, currency, receivable_account_id, service_revenue_account_id
+                ) VALUES (%s, 'BDT', %s, %s)
+                """,
+                (tenant_id, receivable_id, revenue_id),
+            )
+            payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-payment-main-001",
+                amount=Decimal("200.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="CN-BANK-MAIN-001",
+                reason="Customer bank transfer for credit note tests",
+                received_at=datetime.now(UTC) - timedelta(minutes=2),
+            )
+            payment_id = str(payment["id"])
+
+            first_invoice_id = create_invoice(
+                key="credit-note-invoice-first-001",
+                amount=Decimal("100.0000"),
+                use_plan=True,
+            )
+            first_allocation = create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=first_invoice_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-allocation-first-001",
+                amount=Decimal("40.0000"),
+                reason="Partial payment allocation",
+            )
+            credit_note = issue_credit_note(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=first_invoice_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-first-001",
+                amount=Decimal("30.0000"),
+                reason="Service interruption adjustment",
+            )
+            replay = issue_credit_note(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=first_invoice_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-first-001",
+                amount=Decimal("30.0000"),
+                reason="Service interruption adjustment",
+            )
+            assert str(replay["id"]) == str(credit_note["id"])
+            with pytest.raises(ValueError, match="different credit note"):
+                issue_credit_note(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=first_invoice_id,
+                    created_by=operator_id,
+                    idempotency_key="credit-note-first-001",
+                    amount=Decimal("29.0000"),
+                    reason="Changed credit note request",
+                )
+            first_balance = get_invoice_outstanding_balance(
+                connection, tenant_id=tenant_id, invoice_id=first_invoice_id
+            )
+            assert first_balance["allocated_amount"] == Decimal("40.0000")
+            assert first_balance["credited_amount"] == Decimal("30.0000")
+            assert first_balance["outstanding_amount"] == Decimal("30.0000")
+            with pytest.raises(ValueError, match="outstanding amount"):
+                issue_credit_note(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=first_invoice_id,
+                    created_by=operator_id,
+                    idempotency_key="credit-note-over-001",
+                    amount=Decimal("31.0000"),
+                    reason="Attempt to over-credit invoice",
+                )
+            with pytest.raises(ValueError, match="after credit notes"):
+                create_payment_allocation(
+                    connection,
+                    tenant_id=tenant_id,
+                    payment_id=payment_id,
+                    invoice_id=first_invoice_id,
+                    created_by=operator_id,
+                    idempotency_key="credit-note-allocation-over-001",
+                    amount=Decimal("31.0000"),
+                    reason="Attempt to allocate beyond adjusted receivable",
+                )
+
+            second_invoice_id = create_invoice(
+                key="credit-note-invoice-second-001",
+                amount=Decimal("50.0000"),
+            )
+            second_allocation = create_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                invoice_id=second_invoice_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-allocation-second-001",
+                amount=Decimal("50.0000"),
+                reason="Settle second invoice",
+            )
+            with pytest.raises(ValueError, match="outstanding amount"):
+                issue_credit_note(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=second_invoice_id,
+                    created_by=operator_id,
+                    idempotency_key="credit-note-paid-invoice-001",
+                    amount=Decimal("1.0000"),
+                    reason="Credit note requires released receivable",
+                )
+            reverse_payment_allocation(
+                connection,
+                tenant_id=tenant_id,
+                allocation_id=str(second_allocation["id"]),
+                created_by=operator_id,
+                idempotency_key="credit-note-allocation-reversal-001",
+                amount=Decimal("20.0000"),
+                reason="Release amount for credit note",
+            )
+            second_note = issue_credit_note(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=second_invoice_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-second-001",
+                amount=Decimal("20.0000"),
+                reason="Partial service cancellation",
+            )
+            second_balance = get_invoice_outstanding_balance(
+                connection, tenant_id=tenant_id, invoice_id=second_invoice_id
+            )
+            assert second_balance["allocated_amount"] == Decimal("30.0000")
+            assert second_balance["credited_amount"] == Decimal("20.0000")
+            assert second_balance["outstanding_amount"] == Decimal("0.0000")
+            credit_history = list_invoice_credit_notes(
+                connection, tenant_id=tenant_id, invoice_id=first_invoice_id
+            )
+            assert credit_history["total"] == 1
+            assert credit_history["items"][0]["amount"] == Decimal("30.0000")
+            payment_balance = get_payment_credit_balance(
+                connection, tenant_id=tenant_id, payment_id=payment_id
+            )
+            assert payment_balance["available_credit"] == Decimal("130.0000")
+
+            race_invoice_id = create_invoice(
+                key="credit-note-invoice-race-001",
+                amount=Decimal("40.0000"),
+            )
+            race_payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="credit-note-payment-race-001",
+                amount=Decimal("40.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="CN-BANK-RACE-001",
+                reason="Payment for concurrent credit note test",
+                received_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            race_payment_id = str(race_payment["id"])
+
+        barrier = Barrier(2)
+
+        def race_credit_note_or_allocation(kind: str):
+            worker = psycopg.connect(DATABASE_URL)
+            try:
+                barrier.wait(timeout=10)
+                with worker.transaction():
+                    if kind == "credit_note":
+                        return issue_credit_note(
+                            worker,
+                            tenant_id=tenant_id,
+                            invoice_id=race_invoice_id,
+                            created_by=operator_id,
+                            idempotency_key="credit-note-race-note-001",
+                            amount=Decimal("40.0000"),
+                            reason="Race credit note against allocation",
+                        )
+                    return create_payment_allocation(
+                        worker,
+                        tenant_id=tenant_id,
+                        payment_id=race_payment_id,
+                        invoice_id=race_invoice_id,
+                        created_by=operator_id,
+                        idempotency_key="credit-note-race-allocation-001",
+                        amount=Decimal("40.0000"),
+                        reason="Race allocation against credit note",
+                    )
+            except ValueError:
+                return None
+            finally:
+                worker.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            race_results = list(executor.map(
+                race_credit_note_or_allocation, ["credit_note", "allocation"]
+            ))
+        assert sum(result is not None for result in race_results) == 1
+
+        race_balance = get_invoice_outstanding_balance(
+            connection, tenant_id=tenant_id, invoice_id=race_invoice_id
+        )
+        assert race_balance["outstanding_amount"] == Decimal("0.0000")
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "UPDATE credit_notes SET amount = 1 WHERE tenant_id = %s AND id = %s",
+                (tenant_id, credit_note["id"]),
+            )
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                "DELETE FROM credit_notes WHERE tenant_id = %s AND id = %s",
+                (tenant_id, credit_note["id"]),
+            )
+        with pytest.raises(LookupError, match="not found"):
+            list_invoice_credit_notes(
+                connection, tenant_id=str(uuid4()), invoice_id=first_invoice_id
+            )
+    finally:
+        connection.close()
