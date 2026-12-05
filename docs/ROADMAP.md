@@ -63,7 +63,8 @@
 - [x] Implement credit notes against outstanding tax-free invoices (PR #28, CI run #767).
 - [x] Implement debit notes against issued tax-free invoices (PR #29, CI run #791).
 - [x] Implement immutable payment/refund receipts (PR #30, CI run #819).
-- [ ] Implement bank statement import, matching and reconciliation (in review on `feature/payment-reconciliation-v1`).
+- [x] Implement bank statement import, matching and reconciliation (PR #31, CI run #47526801823).
+- [ ] Implement read-only trial balance, general ledger and income statement reports.
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -150,11 +151,17 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #819.
 - [ ] PDF generation, delivery and tax/fiscal receipt compliance remain separate milestones.
 
-### Bank Statement Reconciliation v1 implementation (feature branch, CI pending)
+### Bank Statement Reconciliation v1 (merged PR #31, CI green)
 - [x] Migration 0036 for immutable statement batches/lines, current matches and append-only match events.
 - [x] Canonical CSV parser with file-digest idempotency, single-currency and bounded row/file sizes.
 - [x] Exact auto-match for posted payment/refund journals and operator-reviewed manual matching.
 - [x] Append-only match/unmatch history, serialized batch close and immutable reconciled statements.
 - [x] Reconciliation report and operator APIs with billing RBAC, CSRF/origin checks and audit events.
-- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #47526801823.
 - [ ] Bank-specific formats, fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance reconciliation remain separate milestones.
+
+### Accounting Reports v1 (new feature branch)
+- [ ] Implement tenant-scoped trial balance, general ledger account activity and income statement from posted/reversed journal history.
+- [ ] Preserve historical accounting effects when an original posted journal is later reversed; include the linked reversal without double-counting.
+- [ ] Keep each currency separate and use tenant timezone for report date boundaries.
+- [ ] Add read-only billing APIs, pagination, integration tests and API documentation.
