@@ -5,7 +5,7 @@ import csv
 import hashlib
 import io
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from uuid import UUID, uuid4
@@ -360,7 +360,7 @@ def match_statement_line(
         """,
         (
             match_id, tenant_id, line_id, source_type, payment_id, refund_id,
-            method, reason, matched_by, datetime.now(timezone.utc),
+            method, reason, matched_by, datetime.now(UTC),
         ),
     )
     row = connection.execute(
@@ -561,7 +561,7 @@ def unmatch_statement_line(
                unmatched_at = %s, unmatch_reason = %s
          WHERE tenant_id = %s AND id = %s
         """,
-        (unmatched_by, datetime.now(timezone.utc), reason.strip(), tenant_id, match[0]),
+        (unmatched_by, datetime.now(UTC), reason.strip(), tenant_id, match[0]),
     )
     return {"match_id": str(match[0]), "status": "unmatched"}
 
