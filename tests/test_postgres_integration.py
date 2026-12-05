@@ -3243,7 +3243,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 received_at=datetime.now(UTC) - timedelta(minutes=3),
             )
             payment_id = str(payment["id"])
-            refund = record_manual_refund(
+            record_manual_refund(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
@@ -3255,7 +3255,6 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 reason="Refund paid by bank",
                 refunded_at=datetime.now(UTC) - timedelta(minutes=1),
             )
-            refund_id = str(refund["id"])
             second_payment = record_manual_payment(
                 connection,
                 tenant_id=tenant_id,
