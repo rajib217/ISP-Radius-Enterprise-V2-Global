@@ -2371,6 +2371,20 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 received_at=datetime.now(UTC) - timedelta(minutes=1),
             )
             second_payment_id = str(second_payment["id"])
+            third_payment = record_manual_payment(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="refund-payment-allocation-race-001",
+                amount=Decimal("100.0000"),
+                currency="BDT",
+                channel="bank_transfer",
+                reference="REFUND-BANK-ALLOC-RACE-001",
+                reason="Payment for refund versus allocation test",
+                received_at=datetime.now(UTC) - timedelta(minutes=1),
+            )
+            third_payment_id = str(third_payment["id"])
 
         barrier = Barrier(2)
 
@@ -2405,6 +2419,47 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 ],
             ))
         assert sum(result is not None for result in results) == 1
+
+        cross_operation_barrier = Barrier(2)
+
+        def refund_or_allocate(kind: str):
+            worker = psycopg.connect(DATABASE_URL)
+            try:
+                cross_operation_barrier.wait(timeout=10)
+                with worker.transaction():
+                    if kind == "refund":
+                        return record_manual_refund(
+                            worker,
+                            tenant_id=tenant_id,
+                            payment_id=third_payment_id,
+                            created_by=operator_id,
+                            idempotency_key="refund-allocation-race-refund",
+                            amount=Decimal("60.0000"),
+                            refund_channel="bank_transfer",
+                            external_reference="BANK-REFUND-ALLOC-RACE",
+                            reason="Race refund against invoice allocation",
+                            refunded_at=datetime.now(UTC),
+                        )
+                    return create_payment_allocation(
+                        worker,
+                        tenant_id=tenant_id,
+                        payment_id=third_payment_id,
+                        invoice_id=str(second_invoice["id"]),
+                        created_by=operator_id,
+                        idempotency_key="refund-allocation-race-allocation",
+                        amount=Decimal("60.0000"),
+                        reason="Race invoice allocation against refund",
+                    )
+            except ValueError:
+                return None
+            finally:
+                worker.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            cross_results = list(executor.map(
+                refund_or_allocate, ["refund", "allocation"]
+            ))
+        assert sum(result is not None for result in cross_results) == 1
 
         final_history = list_payment_refunds(
             connection, tenant_id=tenant_id, payment_id=second_payment_id
