@@ -3409,3 +3409,192 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 )
     finally:
         connection.close()
+
+
+def test_accounting_reports_preserve_reversed_journal_history_and_currency_totals():
+    from isp_radius.billing.reports import (
+        get_general_ledger,
+        get_income_statement,
+        get_trial_balance,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id = str(uuid4())
+    account_ids = {
+        "cash": str(uuid4()),
+        "receivable": str(uuid4()),
+        "revenue": str(uuid4()),
+        "expense": str(uuid4()),
+    }
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Accounting Reports Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"acct-reports-{tenant_id[:8]}"),
+            )
+            account_rows = [
+                (account_ids["cash"], tenant_id, "1000-CASH", "Cash", "asset", "BDT"),
+                (account_ids["receivable"], tenant_id, "1100-AR", "Receivables", "asset", "BDT"),
+                (account_ids["revenue"], tenant_id, "4000-REV", "Service Revenue", "revenue", "BDT"),
+                (account_ids["expense"], tenant_id, "5000-EXP", "Operating Expense", "expense", "BDT"),
+            ]
+            connection.executemany(
+                """
+                INSERT INTO chart_of_accounts
+                    (id, tenant_id, code, name, account_type, currency)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                account_rows,
+            )
+
+            def insert_journal(reference, effective_at, lines, *, reversal_of=None):
+                journal_id = str(uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO journal_entries (
+                        id, tenant_id, reference, description, effective_at,
+                        status, reversal_of
+                    ) VALUES (%s, %s, %s, %s, %s, 'draft', %s)
+                    """,
+                    (
+                        journal_id, tenant_id, reference, reference,
+                        effective_at, reversal_of,
+                    ),
+                )
+                connection.executemany(
+                    """
+                    INSERT INTO journal_lines (
+                        id, tenant_id, journal_entry_id, account_id,
+                        line_number, side, amount, currency
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, 'BDT')
+                    """,
+                    [
+                        (
+                            str(uuid4()), tenant_id, journal_id, account_ids[account],
+                            index, side, amount,
+                        )
+                        for index, (account, side, amount) in enumerate(lines, start=1)
+                    ],
+                )
+                return journal_id
+
+            def post_journal(reference, effective_at, lines):
+                journal_id = insert_journal(reference, effective_at, lines)
+                connection.execute(
+                    """
+                    UPDATE journal_entries SET status = 'posted'
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (tenant_id, journal_id),
+                )
+                return journal_id
+
+            post_journal(
+                "REPORT-INVOICE-001",
+                datetime(2026, 1, 10, 2, 0, tzinfo=UTC),
+                [("receivable", "debit", 100), ("revenue", "credit", 100)],
+            )
+            post_journal(
+                "REPORT-PAYMENT-001",
+                datetime(2026, 1, 15, 2, 0, tzinfo=UTC),
+                [("cash", "debit", 100), ("receivable", "credit", 100)],
+            )
+            post_journal(
+                "REPORT-EXPENSE-001",
+                datetime(2026, 2, 5, 2, 0, tzinfo=UTC),
+                [("expense", "debit", 20), ("cash", "credit", 20)],
+            )
+            original_id = post_journal(
+                "REPORT-ACCRUAL-001",
+                datetime(2026, 2, 20, 2, 0, tzinfo=UTC),
+                [("cash", "debit", 10), ("revenue", "credit", 10)],
+            )
+            reversal_id = insert_journal(
+                "REPORT-ACCRUAL-REVERSAL-001",
+                datetime(2026, 2, 21, 2, 0, tzinfo=UTC),
+                [("revenue", "debit", 10), ("cash", "credit", 10)],
+                reversal_of=original_id,
+            )
+            connection.execute(
+                """
+                UPDATE journal_entries SET status = 'reversed'
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, original_id),
+            )
+            connection.execute(
+                """
+                UPDATE journal_entries SET status = 'posted'
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, reversal_id),
+            )
+
+            trial = get_trial_balance(
+                connection, tenant_id=tenant_id, as_of=date(2026, 2, 28)
+            )
+            bdt = next(item for item in trial["currency_totals"] if item["currency"] == "BDT")
+            assert bdt["debit_total"] == Decimal("240.0000")
+            assert bdt["credit_total"] == Decimal("240.0000")
+            assert bdt["difference"] == Decimal("0.0000")
+            cash = next(item for item in trial["accounts"] if item["account_id"] == account_ids["cash"])
+            assert cash["normal_balance"] == Decimal("80.0000")
+
+            income = get_income_statement(
+                connection,
+                tenant_id=tenant_id,
+                date_from=date(2026, 1, 1),
+                date_to=date(2026, 2, 28),
+            )
+            income_bdt = next(
+                item for item in income["currency_totals"] if item["currency"] == "BDT"
+            )
+            assert income_bdt == {
+                "currency": "BDT",
+                "revenue": Decimal("100.0000"),
+                "expense": Decimal("20.0000"),
+                "net_income": Decimal("80.0000"),
+            }
+
+            ledger = get_general_ledger(
+                connection,
+                tenant_id=tenant_id,
+                account_id=account_ids["cash"],
+                date_from=date(2026, 1, 1),
+                date_to=date(2026, 2, 28),
+                limit=2,
+                offset=0,
+            )
+            assert ledger["opening_balance"] == Decimal("0.0000")
+            assert ledger["closing_balance"] == Decimal("80.0000")
+            assert ledger["total"] == 4
+            assert [item["running_balance"] for item in ledger["items"]] == [
+                Decimal("100.0000"), Decimal("80.0000")
+            ]
+            next_page = get_general_ledger(
+                connection,
+                tenant_id=tenant_id,
+                account_id=account_ids["cash"],
+                date_from=date(2026, 1, 1),
+                date_to=date(2026, 2, 28),
+                limit=2,
+                offset=2,
+            )
+            assert [item["running_balance"] for item in next_page["items"]] == [
+                Decimal("90.0000"), Decimal("80.0000")
+            ]
+            assert next_page["closing_balance"] == ledger["closing_balance"]
+
+            with pytest.raises(LookupError, match="not found"):
+                get_general_ledger(
+                    connection,
+                    tenant_id=str(uuid4()),
+                    account_id=account_ids["cash"],
+                    date_from=date(2026, 1, 1),
+                    date_to=date(2026, 2, 28),
+                )
+    finally:
+        connection.close()
