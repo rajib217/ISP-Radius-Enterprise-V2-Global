@@ -115,7 +115,7 @@ Implemented operator billing endpoints and planned later workflow endpoints:
 - `POST /operator/payments/manual` and `POST /operator/payment-intents`
 - `POST /operator/payments/{payment_id}/allocations` and `POST /operator/payments/{payment_id}/allocations/{allocation_id}/reverse`
 - `POST /operator/payments/{payment_id}/refunds/manual` and `GET /operator/payments/{payment_id}/refunds` (refund recording under review)
-- `POST /operator/credit-notes` (planned)
+- `POST /operator/invoices/{invoice_id}/credit-notes` and `GET /operator/invoices/{invoice_id}/credit-notes` (credit note implementation under review)
 - `GET /operator/receipts/{receipt_id}` (planned)
 - `GET /operator/ledger/journals` and `GET /operator/ledger/journals/{journal_id}` (planned)
 
