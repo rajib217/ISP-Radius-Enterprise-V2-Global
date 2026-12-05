@@ -25,7 +25,9 @@ def _payload(body: bytes) -> dict[str, object]:
     try:
         value = json.loads(body)
     except (UnicodeDecodeError, json.JSONDecodeError):
-        raise HTTPException(status_code=400, detail="Invalid accounting configuration request") from None
+        raise HTTPException(
+            status_code=400, detail="Invalid accounting configuration request"
+        ) from None
     if not isinstance(value, dict):
         raise HTTPException(status_code=400, detail="Request body must be an object")
     return value
@@ -121,7 +123,9 @@ def create_accounting_configuration_router(
         payload = _payload(await request.body())
         allowed = {"code", "name", "account_type", "currency"}
         if set(payload) != allowed:
-            raise HTTPException(status_code=400, detail="Expected code, name, account_type and currency")
+            raise HTTPException(
+                status_code=400, detail="Expected code, name, account_type and currency"
+            )
         try:
             with connection.transaction():
                 account = create_chart_account(
@@ -146,7 +150,10 @@ def create_accounting_configuration_router(
                     },
                 )
         except psycopg.IntegrityError:
-            raise HTTPException(status_code=409, detail="Account code already exists or violates an accounting constraint") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Account code already exists or violates an accounting constraint",
+            ) from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         return _response(account, status_code=201)
@@ -216,7 +223,10 @@ def create_accounting_configuration_router(
             "service_revenue_account_id",
             "tax_payable_account_id",
         }
-        if not {"receivable_account_id", "service_revenue_account_id"} <= set(payload) or set(payload) - allowed:
+        if (
+            not {"receivable_account_id", "service_revenue_account_id"} <= set(payload)
+            or set(payload) - allowed
+        ):
             raise HTTPException(status_code=400, detail="Invalid invoice posting profile fields")
         try:
             with connection.transaction():
@@ -240,7 +250,10 @@ def create_accounting_configuration_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Posting account not found") from None
         except psycopg.IntegrityError:
-            raise HTTPException(status_code=409, detail="Invoice posting profile violates an accounting constraint") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Invoice posting profile violates an accounting constraint",
+            ) from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(profile)
@@ -259,7 +272,10 @@ def create_accounting_configuration_router(
         payload = _payload(await request.body())
         allowed = {"settlement_account_id", "customer_credit_account_id"}
         if set(payload) != allowed:
-            raise HTTPException(status_code=400, detail="Expected settlement_account_id and customer_credit_account_id")
+            raise HTTPException(
+                status_code=400,
+                detail="Expected settlement_account_id and customer_credit_account_id",
+            )
         try:
             with connection.transaction():
                 profile = configure_payment_posting_profile(
@@ -282,7 +298,10 @@ def create_accounting_configuration_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Posting account not found") from None
         except psycopg.IntegrityError:
-            raise HTTPException(status_code=409, detail="Payment posting profile violates an accounting constraint") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Payment posting profile violates an accounting constraint",
+            ) from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(profile)
