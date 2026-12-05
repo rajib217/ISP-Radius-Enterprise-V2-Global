@@ -49,7 +49,7 @@ Refundable credit is calculated as:
 
 Net invoice allocations equal immutable allocations minus their compensating allocation reversals. A refund cannot consume credit still allocated to an invoice. If an invoice allocation must be undone, reverse that allocation first and then record a refund.
 
-The payment row is locked before the balance is calculated. PostgreSQL repeats the available-credit check in a trigger, serializing refunds against both other refunds and concurrent allocation/reversal activity.
+The payment row is locked before the balance is calculated. PostgreSQL repeats the available-credit check in a trigger, serializing refunds against both other refunds and concurrent allocation/reversal activity. A companion allocation trigger subtracts recorded refunds before allowing any later invoice allocation, so refunded credit cannot be reused.
 
 ## Read refund history
 
