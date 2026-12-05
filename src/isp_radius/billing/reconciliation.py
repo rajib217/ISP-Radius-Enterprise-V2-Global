@@ -274,12 +274,12 @@ def list_statement_lines(
         """
         SELECT line.id, line.line_number, line.transaction_date, line.direction,
                line.amount, line.currency, line.reference, line.external_transaction_id,
-               line.description, match.id, match.source_type, match.payment_id,
-               match.refund_id, match.match_method, match.match_reason, match.status
+               line.description, active_match.id, active_match.source_type, active_match.payment_id,
+               active_match.refund_id, active_match.match_method, active_match.match_reason, active_match.status
           FROM bank_statement_lines line
-          LEFT JOIN bank_statement_line_matches match
-            ON match.tenant_id = line.tenant_id
-           AND match.statement_line_id = line.id AND match.status = 'matched'
+          LEFT JOIN bank_statement_line_matches active_match
+            ON active_match.tenant_id = line.tenant_id
+           AND active_match.statement_line_id = line.id AND active_match.status = 'matched'
          WHERE line.tenant_id = %s AND line.batch_id = %s
          ORDER BY line.line_number
          LIMIT %s OFFSET %s
@@ -401,8 +401,8 @@ def auto_match_statement_batch(
          WHERE line.tenant_id = %s AND line.batch_id = %s
            AND NOT EXISTS (
                SELECT 1 FROM bank_statement_line_matches match
-                WHERE match.tenant_id = line.tenant_id
-                  AND match.statement_line_id = line.id AND match.status = 'matched'
+                WHERE active_match.tenant_id = line.tenant_id
+                  AND active_match.statement_line_id = line.id AND active_match.status = 'matched'
            )
          ORDER BY line.line_number
         """,
@@ -613,26 +613,26 @@ def get_reconciliation_report(
     summary = connection.execute(
         """
         SELECT COUNT(*) AS line_count,
-               COUNT(match.id) FILTER (WHERE match.status = 'matched') AS matched_count,
-               COUNT(*) FILTER (WHERE match.id IS NULL) AS unmatched_count,
+               COUNT(active_match.id) FILTER (WHERE active_match.status = 'matched') AS matched_count,
+               COUNT(*) FILTER (WHERE active_match.id IS NULL) AS unmatched_count,
                COALESCE(SUM(line.amount) FILTER (WHERE line.direction = 'credit'), 0) AS credit_total,
                COALESCE(SUM(line.amount) FILTER (WHERE line.direction = 'debit'), 0) AS debit_total,
                COALESCE(SUM(line.amount) FILTER (
-                   WHERE line.direction = 'credit' AND match.status = 'matched'
+                   WHERE line.direction = 'credit' AND active_match.status = 'matched'
                ), 0) AS matched_credit_total,
                COALESCE(SUM(line.amount) FILTER (
-                   WHERE line.direction = 'debit' AND match.status = 'matched'
+                   WHERE line.direction = 'debit' AND active_match.status = 'matched'
                ), 0) AS matched_debit_total,
                COALESCE(SUM(line.amount) FILTER (
-                   WHERE line.direction = 'credit' AND match.id IS NULL
+                   WHERE line.direction = 'credit' AND active_match.id IS NULL
                ), 0) AS unmatched_credit_total,
                COALESCE(SUM(line.amount) FILTER (
-                   WHERE line.direction = 'debit' AND match.id IS NULL
+                   WHERE line.direction = 'debit' AND active_match.id IS NULL
                ), 0) AS unmatched_debit_total
           FROM bank_statement_lines line
           LEFT JOIN bank_statement_line_matches match
-            ON match.tenant_id = line.tenant_id
-           AND match.statement_line_id = line.id AND match.status = 'matched'
+            ON active_match.tenant_id = line.tenant_id
+           AND active_match.statement_line_id = line.id AND active_match.status = 'matched'
          WHERE line.tenant_id = %s AND line.batch_id = %s
         """,
         (tenant_id, batch_id),
