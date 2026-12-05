@@ -51,3 +51,13 @@ def test_statement_csv_parser_rejects_header_order_or_encoding_errors():
         _parse_csv(b"amount,currency\n1.00,BDT\n")
     with pytest.raises(ValueError, match="UTF-8"):
         _parse_csv(HEADER.encode() + b"\xff")
+
+
+def test_statement_csv_parser_rejects_duplicate_external_transaction_ids():
+    raw = (
+        HEADER
+        + "2026-12-05,credit,1.0000,BDT,REF-1,EXT-DUP,First\n"
+        + "2026-12-05,credit,2.0000,BDT,REF-2,EXT-DUP,Duplicate\n"
+    ).encode()
+    with pytest.raises(ValueError, match="duplicates an external transaction ID"):
+        _parse_csv(raw)
