@@ -434,8 +434,8 @@ def auto_match_statement_batch(
                  WHERE payment.tenant_id = %s AND payment.amount = %s
                    AND payment.currency = %s
                    AND (
-                       (%s IS NOT NULL AND payment.external_transaction_id = %s)
-                       OR (%s IS NOT NULL AND payment.reference = %s)
+                       payment.external_transaction_id = %s
+                       OR payment.reference = %s
                    )
                    AND NOT EXISTS (
                        SELECT 1 FROM bank_statement_line_matches active_match
@@ -446,8 +446,7 @@ def auto_match_statement_batch(
                    )
                 """,
                 (
-                    batch[1], tenant_id, amount, currency,
-                    external_id, external_id, reference, reference,
+                    batch[1], tenant_id, amount, currency, external_id, reference,
                 ),
             ).fetchall()
             source_type = "payment"
@@ -470,8 +469,8 @@ def auto_match_statement_batch(
                  WHERE refund.tenant_id = %s AND refund.amount = %s
                    AND refund.currency = %s
                    AND (
-                       (%s IS NOT NULL AND refund.external_reference = %s)
-                       OR (%s IS NOT NULL AND refund.external_reference = %s)
+                       refund.external_reference = %s
+                       OR refund.external_reference = %s
                    )
                    AND NOT EXISTS (
                        SELECT 1 FROM bank_statement_line_matches active_match
@@ -482,8 +481,7 @@ def auto_match_statement_batch(
                    )
                 """,
                 (
-                    batch[1], tenant_id, amount, currency,
-                    reference, reference, external_id, external_id,
+                    batch[1], tenant_id, amount, currency, reference, external_id,
                 ),
             ).fetchall()
             source_type = "refund"
