@@ -90,7 +90,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Operator draft, issue, detail and paginated list API routes with existing session/RBAC/CSRF protections.
 - [x] PostgreSQL integration and unit CI green; all three required CI jobs passed on run #618.
 - [ ] Configure posting profiles through an authorized accounting setup workflow.
-- [ ] Implement payments, allocation, customer-credit balances, refunds, credit/debit notes and receipts as separate subsequent milestones.
+- [x] Implement payment intake, allocation, customer-credit balances, refunds, credit notes and debit notes as separate subsequent milestones (PRs #24, #26, #27, #28 and #29).
+- [ ] Complete payment/refund receipts and reconciliation (receipt implementation is under review; reconciliation remains pending).
 
 
 ### Payment Intake v1 (merged PR #24, CI green)
