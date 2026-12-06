@@ -4321,3 +4321,252 @@ def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
                 )
     finally:
         connection.close()
+
+
+def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_date():
+    from decimal import Decimal
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.accounting_configuration import (
+        configure_cash_flow_account_profile,
+    )
+    from isp_radius.billing.reports import get_cash_flow_statement
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    accounts = {}
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Cash Flow Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"cash-flow-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id,
+                    f"cash-flow-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("cash-flow-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+
+            definitions = {
+                "BDT": (
+                    ("cash", "1000-CASH", "Cash", "asset"),
+                    ("bank", "1010-BANK", "Bank", "asset"),
+                    ("revenue", "4000-REVENUE", "Service Revenue", "revenue"),
+                    ("expense", "5000-EXPENSE", "Operating Expense", "expense"),
+                    ("equipment", "1500-EQUIPMENT", "Equipment", "asset"),
+                    ("loan", "2500-LOAN", "Loan Payable", "liability"),
+                    ("suspense", "1990-SUSPENSE", "Unclassified Suspense", "asset"),
+                    ("equity", "3000-EQUITY", "Opening Equity", "equity"),
+                ),
+                "USD": (
+                    ("cash", "1000-CASH", "Cash", "asset"),
+                    ("revenue", "4000-REVENUE", "Service Revenue", "revenue"),
+                    ("equity", "3000-EQUITY", "Opening Equity", "equity"),
+                ),
+            }
+            for currency, definitions_for_currency in definitions.items():
+                for key, code, name, account_type in definitions_for_currency:
+                    account_id = str(uuid4())
+                    accounts[(currency, key)] = account_id
+                    connection.execute(
+                        """
+                        INSERT INTO chart_of_accounts (
+                            id, tenant_id, code, name, account_type, currency
+                        ) VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            account_id, tenant_id, f"{currency}-{code}",
+                            f"{currency} {name}", account_type, currency,
+                        ),
+                    )
+
+            tenant_today = connection.execute(
+                "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date"
+            ).fetchone()[0]
+            date_to = tenant_today.replace(day=1) - timedelta(days=1)
+            date_from = date_to.replace(day=1)
+            before_period = date_from - timedelta(days=2)
+            operating_day = date_from + timedelta(days=10)
+            reclassified_day = date_from + timedelta(days=25)
+            before_time = datetime(
+                before_period.year, before_period.month, before_period.day, 12, tzinfo=UTC
+            )
+            operating_time = datetime(
+                operating_day.year, operating_day.month, operating_day.day, 12, tzinfo=UTC
+            )
+            reclassified_time = datetime(
+                reclassified_day.year, reclassified_day.month, reclassified_day.day, 12,
+                tzinfo=UTC,
+            )
+
+            def post_journal(reference, effective_at, currency, lines):
+                journal_id = str(uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO journal_entries (
+                        id, tenant_id, reference, description, effective_at
+                    ) VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        journal_id, tenant_id, reference,
+                        f"Cash-flow integration {reference}", effective_at,
+                    ),
+                )
+                for line_number, (account_key, side, amount) in enumerate(lines, start=1):
+                    connection.execute(
+                        """
+                        INSERT INTO journal_lines (
+                            id, tenant_id, journal_entry_id, account_id,
+                            line_number, side, amount, currency
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            str(uuid4()), tenant_id, journal_id,
+                            accounts[(currency, account_key)], line_number,
+                            side, amount, currency,
+                        ),
+                    )
+                connection.execute(
+                    "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, journal_id),
+                )
+
+            post_journal(
+                "CF-OPEN-BDT", before_time, "BDT",
+                [("cash", "debit", 100), ("equity", "credit", 100)],
+            )
+            post_journal(
+                "CF-OPEN-USD", before_time, "USD",
+                [("cash", "debit", 200), ("equity", "credit", 200)],
+            )
+            post_journal(
+                "CF-BDT-OPERATING-INFLOW", operating_time, "BDT",
+                [("cash", "debit", 50), ("revenue", "credit", 50)],
+            )
+            post_journal(
+                "CF-BDT-OPERATING-OUTFLOW", operating_time, "BDT",
+                [("expense", "debit", 20), ("cash", "credit", 20)],
+            )
+            post_journal(
+                "CF-BDT-INVESTING-OUTFLOW", operating_time, "BDT",
+                [("equipment", "debit", 30), ("cash", "credit", 30)],
+            )
+            post_journal(
+                "CF-BDT-FINANCING-INFLOW", operating_time, "BDT",
+                [("cash", "debit", 40), ("loan", "credit", 40)],
+            )
+            post_journal(
+                "CF-BDT-UNCLASSIFIED-INFLOW", operating_time, "BDT",
+                [("cash", "debit", 5), ("suspense", "credit", 5)],
+            )
+            post_journal(
+                "CF-BDT-INTERNAL-TRANSFER", operating_time, "BDT",
+                [("bank", "debit", 10), ("cash", "credit", 10)],
+            )
+            post_journal(
+                "CF-BDT-POST-RECLASSIFICATION", reclassified_time, "BDT",
+                [("equipment", "debit", 10), ("cash", "credit", 10)],
+            )
+            post_journal(
+                "CF-USD-OPERATING-INFLOW", operating_time, "USD",
+                [("cash", "debit", 25), ("revenue", "credit", 25)],
+            )
+
+            for currency, key in (
+                ("BDT", "cash"), ("BDT", "bank"), ("USD", "cash")
+            ):
+                configure_cash_flow_account_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    account_id=accounts[(currency, key)],
+                    classification="cash_equivalent",
+                    effective_from=date_from,
+                    reason="Identify bank or cash account for direct-method reporting",
+                    configured_by=operator_id,
+                )
+            for currency, key, classification in (
+                ("BDT", "revenue", "operating"),
+                ("BDT", "expense", "operating"),
+                ("BDT", "equipment", "investing"),
+                ("BDT", "loan", "financing"),
+                ("USD", "revenue", "operating"),
+            ):
+                configure_cash_flow_account_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    account_id=accounts[(currency, key)],
+                    classification=classification,
+                    effective_from=date_from,
+                    reason=f"Classify {key} cash-flow activity",
+                    configured_by=operator_id,
+                )
+            configure_cash_flow_account_profile(
+                connection,
+                tenant_id=tenant_id,
+                account_id=accounts[("BDT", "equipment")],
+                classification="operating",
+                effective_from=date_from + timedelta(days=20),
+                reason="Reclassify later equipment-related cash movement prospectively",
+                configured_by=operator_id,
+            )
+
+            with pytest.raises(ValueError, match="cash-equivalent designation is permanent"):
+                configure_cash_flow_account_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    account_id=accounts[("BDT", "cash")],
+                    classification="operating",
+                    effective_from=date_from + timedelta(days=20),
+                    reason="Cash designation must remain permanent",
+                    configured_by=operator_id,
+                )
+
+            report = get_cash_flow_statement(
+                connection,
+                tenant_id=tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+            assert report["method"] == "direct"
+            assert report["is_reconciled"] is True
+            assert report["classification_complete"] is False
+            totals = {item["currency"]: item for item in report["currency_totals"]}
+            assert totals["BDT"] == {
+                "currency": "BDT",
+                "opening_cash": Decimal("100.0000"),
+                "operating_cash_flow": Decimal("20.0000"),
+                "investing_cash_flow": Decimal("-30.0000"),
+                "financing_cash_flow": Decimal("40.0000"),
+                "unclassified_cash_flow": Decimal("5.0000"),
+                "net_change_in_cash": Decimal("35.0000"),
+                "closing_cash": Decimal("135.0000"),
+                "ledger_closing_cash": Decimal("135.0000"),
+                "reconciliation_difference": Decimal("0.0000"),
+                "is_reconciled": True,
+                "classification_complete": False,
+            }
+            assert totals["USD"]["opening_cash"] == Decimal("200.0000")
+            assert totals["USD"]["operating_cash_flow"] == Decimal("25.0000")
+            assert totals["USD"]["net_change_in_cash"] == Decimal("25.0000")
+            assert totals["USD"]["closing_cash"] == Decimal("225.0000")
+            assert totals["USD"]["ledger_closing_cash"] == Decimal("225.0000")
+            assert totals["USD"]["is_reconciled"] is True
+            assert totals["USD"]["classification_complete"] is True
+    finally:
+        connection.close()
