@@ -1,6 +1,6 @@
 # Fiscal Period Close and Trial Balance API v1
 
-Status: Fiscal Period Close v1 merged to `main` in PR #37. Fiscal Period Closing Entries v1 is under review on `feature/fiscal-period-closing-entries-v1`.
+Status: Fiscal Period Close v1 merged in PR #37. Optional Fiscal Period Closing Entries v1 merged in PR #39; CI run #997 passed all required jobs.
 
 ## Period semantics
 

@@ -211,4 +211,4 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Records the posted closing journal and net income per currency in append-only fiscal-period closing history.
 - Closing journals are effective inside the closed period and are included in its immutable trial-balance snapshot.
 - Income-statement reports exclude closing journals and linked reversals so historical operating results remain visible.
-- Periods closed without the explicit income-statement closing option remain unchanged; closing cannot be added retroactively to an already closed period.
+- Periods closed without the explicit income-statement closing option remain unchanged; closing cannot be added retroactively to an already closed period. PR #39 merged this capability to `main`.
