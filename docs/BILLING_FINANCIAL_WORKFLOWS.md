@@ -237,3 +237,9 @@ Read-only trial balance, general ledger and income statement reports are merged 
 
 ## Fiscal Period Closing Entries v1 (merged PR #39, CI run #997 green)
 Migration 0038 adds per-currency retained-earnings profiles and append-only closing-entry records. When explicitly requested during period close, posted revenue and expense balances are zeroed into the configured equity account before the immutable trial-balance snapshot is captured. Income-statement reports exclude closing journals and their linked reversals, while general ledger and trial balance retain them for audit. The option is disabled by default, and a closed period cannot be retroactively converted. See `docs/FISCAL_PERIOD_API_V1.md`.
+
+
+## Cash Flow Statement v1 implementation status (under review)
+Migration 0039 adds effective-dated tenant-scoped account classifications: cash equivalent, operating, investing and financing. Cash-equivalent designation is restricted to asset accounts and cannot be changed after assignment. Non-cash classifications can be updated prospectively; prior effective intervals remain in history with operator attribution and a reason.
+
+The direct-method cash-flow report is read-only and separates currencies. It includes posted/reversed journal activity, excludes transfers between configured cash-equivalent accounts, and reconciles opening cash plus net movement to the ledger closing balance. Unclassified movements remain visible and can make classification incomplete without breaking the cash reconciliation. No FX conversion is performed. See `docs/CASH_FLOW_STATEMENT_API_V1.md`.

@@ -198,8 +198,9 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, API contract, migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed. Test suite: 469 passed, 1 warning.
 
 
-### Cash Flow Statement v1 (planned)
-- [ ] Define tenant-scoped cash and cash-equivalent account identification and operating/investing/financing classifications.
-- [ ] Specify a currency-separated direct-method report with opening balance, activity totals and closing-balance reconciliation.
-- [ ] Preserve posted/reversed journal history and exclude internal cash transfers from net cash flow.
-- [ ] Add read-only operator API, PostgreSQL integration tests and API documentation.
+### Cash Flow Statement v1 (implementation branch)
+- [x] Add tenant-scoped, effective-dated cash-equivalent and operating/investing/financing account classifications.
+- [x] Implement a currency-separated direct-method report with opening balance, activity totals and ledger closing-balance reconciliation.
+- [x] Preserve posted/reversed journal history, exclude internal cash transfers and expose unclassified cash movement.
+- [x] Add read-only operator report API, account-profile APIs, PostgreSQL integration coverage and API documentation.
+- [ ] Complete migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI; merge only after all required jobs pass.

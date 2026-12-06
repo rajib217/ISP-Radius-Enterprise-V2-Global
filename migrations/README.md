@@ -201,7 +201,7 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - A linked reversal may reverse an original closed-period journal only when the new reversal journal is posted in an open period.
 - Snapshot records account code/name/type, currency, cumulative debit/credit totals and debit/credit balances as of period end. Totals are validated per currency.
 - Closures and snapshots are append-only; no reopen operation is provided.
-- Income statement and balance-sheet reporting are implemented separately. Cash-flow, AR aging, tax/VAT and FX remain separate. Optional retained-earnings closing entries are introduced in migration 0038.
+- Income statement, balance-sheet and optional retained-earnings closing entries are implemented in migrations 0037-0038. Cash-flow reporting is introduced in migration 0039; AR aging, tax/VAT and FX remain separate.
 
 
 ## 0038: Fiscal Period Closing Entries v1
@@ -216,9 +216,9 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 
 ## 0039: Cash Flow Statement v1
 
-- Adds effective-dated tenant-scoped cash-flow account classifications: cash equivalent, operating, investing and financing.
-- Cash-equivalent designation is permanent for an account; it must be an asset account and must be effective at the start of the requested report range.
-- Non-cash account classifications can change prospectively. The previous interval is closed and retained as history; profile rows cannot be deleted.
-- Account profiles are tenant-bound, actor-attributed and reasoned. Referenced accounts cannot be deactivated.
-- The direct-method cash-flow report is read-only, currency-separated, includes posted/reversed journal history, and reconciles opening cash plus net movement to ledger closing cash.
-- Unclassified cash movements are returned explicitly; the report distinguishes a balanced cash reconciliation from complete activity classification.
+- Adds effective-dated tenant-scoped account classifications for cash-equivalent, operating, investing and financing activity.
+- Cash-equivalent designation is restricted to active asset accounts and is permanent. Non-cash activity classifications can be changed prospectively with prior intervals retained.
+- Profile history is tenant-bound, actor-attributed, reasoned and protected against deletion or overlapping effective dates.
+- Adds a direct-method cash-flow report that separates currencies, includes posted/reversed journals, excludes internal transfers between configured cash accounts and reconciles opening cash plus net movement to ledger closing cash.
+- Unclassified movements are returned as both signed net flow and gross movement, so offsetting unclassified activity does not incorrectly appear fully classified.
+- Cash-equivalent accounts must be classified on or before the report start date; cash-equivalent accounts cannot be deactivated after profile history exists.

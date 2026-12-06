@@ -1,6 +1,6 @@
 # Accounting Reports API v1
 
-Status: merged to `main` in PR #34. CI run #939 passed all required jobs.
+Base accounting reports merged to `main` in PR #34. Cash Flow Statement v1 is under review on `feature/cash-flow-statement-v1`.
 
 ## Scope
 
@@ -9,6 +9,7 @@ This read-only reporting layer exposes three reports over the tenant's posted do
 - Trial balance as of a tenant-local calendar date.
 - General ledger activity for one chart-of-accounts account over an inclusive date range.
 - Income statement by revenue and expense account over an inclusive date range.
+- Direct-method cash-flow statement by activity classification, currency and inclusive date range.
 
 These reports do not create, update, reverse or otherwise mutate financial records. The journal remains the accounting source of truth. Fiscal-period closing journals and their linked reversals are excluded from income-statement totals so original operating results remain visible; the general ledger still includes them for auditability. The separate as-of balance sheet endpoint is documented in `docs/BALANCE_SHEET_REPORT_API_V1.md` (PR #36).
 
@@ -27,6 +28,12 @@ Returns all tenant chart-of-accounts entries, including accounts with zero activ
 `GET /operator/reports/accounting/income-statement?date_from=2026-01-01&date_to=2026-12-31`
 
 Returns revenue and expense account activity for the inclusive date range and net income by currency.
+
+### Cash flow statement
+
+`GET /operator/reports/accounting/cash-flow-statement?date_from=2026-12-01&date_to=2026-12-31`
+
+Returns opening and closing cash, operating/investing/financing net cash flows, unclassified movement and reconciliation by currency. Account classification setup and effective-date behavior are documented in `docs/CASH_FLOW_STATEMENT_API_V1.md`.
 
 ### General ledger
 
@@ -50,9 +57,12 @@ Pagination bounds are `limit=1..500` and `offset=0..1000000`.
 
 - Automatic retained-earnings closing entries and roll-forward.
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
-- Cash-flow statement, budgets, forecasts, revenue recognition schedules and deferred revenue.
+- Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
 - Export to PDF, XLSX, CSV and scheduled delivery.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These are separate milestones and must not be inferred from the three reports in this v1 scope.
+
+
+Cash Flow Statement v1 adds effective-dated cash-flow account classifications and a read-only direct-method report. It does not alter journals or perform FX conversion. See `docs/CASH_FLOW_STATEMENT_API_V1.md` (implementation branch).
