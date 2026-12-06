@@ -201,4 +201,14 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - A linked reversal may reverse an original closed-period journal only when the new reversal journal is posted in an open period.
 - Snapshot records account code/name/type, currency, cumulative debit/credit totals and debit/credit balances as of period end. Totals are validated per currency.
 - Closures and snapshots are append-only; no reopen operation is provided.
-- Income statement, balance sheet, cash-flow, AR aging, tax/VAT, FX and closing-entry workflows remain separate.
+- Income statement and balance-sheet reporting are implemented separately. Cash-flow, AR aging, tax/VAT and FX remain separate. Optional retained-earnings closing entries are introduced in migration 0038.
+
+
+## 0038: Fiscal Period Closing Entries v1
+
+- Adds tenant/currency retained-earnings account profiles, validated as active equity accounts in the matching currency.
+- Optionally closes cumulative posted/reversed revenue and expense balances through period end into the configured retained-earnings account before the immutable period-end trial-balance snapshot is captured.
+- Records the posted closing journal and net income per currency in append-only fiscal-period closing history.
+- Closing journals are effective inside the closed period and are included in its immutable trial-balance snapshot.
+- Income-statement reports exclude closing journals and linked reversals so historical operating results remain visible.
+- Periods closed without the explicit income-statement closing option remain unchanged; closing cannot be added retroactively to an already closed period.

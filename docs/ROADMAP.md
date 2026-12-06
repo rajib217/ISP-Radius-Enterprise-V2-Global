@@ -180,7 +180,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Block journal creation/posting in closed periods while permitting linked reversals posted in an open period.
 - [x] Live and immutable snapshot trial-balance services and authenticated operator APIs.
 - [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed all required jobs.
-- [ ] Period reopen, automatic closing entries, retained-earnings roll-forward, cash flow, tax/VAT, FX and statutory reporting remain separate milestones.
+- [ ] Period reopen, cash flow, tax/VAT, FX and statutory reporting remain separate milestones. Optional closing entries and retained-earnings roll-forward are being implemented in the section below.
 
 ### Balance Sheet Report v1 (merged PR #36, CI run #972 green)
 - [x] Implement tenant-scoped balance sheet as of a tenant-local date.
@@ -188,3 +188,11 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Include cumulative unclosed earnings derived from posted/reversed revenue and expense journals.
 - [x] Assert the balance sheet equation by currency and preserve reversal history.
 - [x] Add the read-only operator API, PostgreSQL integration tests and API documentation; all three required CI jobs passed.
+
+
+### Fiscal Period Closing Entries v1 (implementation branch)
+- [x] Add tenant/currency retained-earnings account profiles with tenant, equity-type, currency and active-account validation.
+- [x] Generate balanced per-currency closing journals before immutable period snapshots are captured.
+- [x] Preserve income-statement results by excluding closing journals and linked reversals while retaining full general-ledger audit history.
+- [x] Keep closing opt-in and reject retroactive changes to periods closed without the option.
+- [ ] Complete PostgreSQL integration coverage, API contract validation, migration validation and CI; merge only after all required jobs pass.

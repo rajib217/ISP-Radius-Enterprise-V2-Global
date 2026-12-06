@@ -154,6 +154,15 @@ def get_income_statement(
            AND entry.status IN ('posted', 'reversed')
            AND entry.effective_at >= (%s::date::timestamp AT TIME ZONE %s)
            AND entry.effective_at < ((%s::date + 1)::timestamp AT TIME ZONE %s)
+           AND NOT EXISTS (
+               SELECT 1
+                 FROM fiscal_period_closing_entries closing
+                WHERE closing.tenant_id = entry.tenant_id
+                  AND (
+                      closing.journal_entry_id = entry.id
+                      OR closing.journal_entry_id = entry.reversal_of
+                  )
+           )
          WHERE account.tenant_id = %s
            AND account.account_type IN ('revenue', 'expense')
          GROUP BY account.id, account.code, account.name, account.account_type,

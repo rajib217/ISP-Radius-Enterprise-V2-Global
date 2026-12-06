@@ -38,3 +38,7 @@ The report does not post a closing journal, change accounts, or mutate any finan
 ## Limitations
 
 This is an operational management report, not a claim of statutory balance-sheet or tax compliance. It does not implement statutory classifications, deferred tax, FX translation, consolidation, automatic closing journals, retained-earnings roll-forward or jurisdiction-specific accounting presentation. Fiscal-period close controls are implemented separately; see `docs/FISCAL_PERIOD_API_V1.md`.
+
+
+## Fiscal-period closing entries
+When a period is closed with `close_income_statement=true`, the configured retained-earnings account receives the net operating result for each currency. The closing journal is included in the immutable period-end trial-balance snapshot. The balance sheet then reports zero unclosed accumulated earnings for that closed period while showing the amount in equity. If the close option is not enabled, the existing cumulative unclosed-earnings calculation remains in effect. See `docs/FISCAL_PERIOD_API_V1.md`.

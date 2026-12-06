@@ -54,7 +54,7 @@ Last updated: 2026-12-07
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37).
+- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals; it is under review on `feature/fiscal-period-closing-entries-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -160,3 +160,12 @@ Last updated: 2026-12-07
 - Period close uses the tenant IANA timezone, requires completed non-overlapping ranges, blocks draft journals and open overlapping bank statement batches, and permanently blocks new journals in a closed period.
 - Tenant row locks serialize close against journal and statement-batch writes. Linked reversals remain possible only in an open period.
 - Snapshot and live trial-balance reports preserve account snapshots and validate each currency independently. No reopen, automatic closing journal, retained-earnings roll-forward, cash-flow, tax/VAT, FX or statutory reporting is included.
+
+
+## Current feature branch: Fiscal Period Closing Entries v1
+- Branch: `feature/fiscal-period-closing-entries-v1`.
+- Adds an explicit opt-in during period close to zero revenue/expense balances into configured retained-earnings equity accounts, independently per currency.
+- Closing journals are posted before the immutable closure snapshot is captured, so the snapshot includes the close entry. The close record preserves the linked journal and net income per currency.
+- Income-statement reports exclude closing journals and linked reversals; general ledger and trial balance preserve them for audit.
+- The default close behavior remains unchanged. A period closed without the opt-in cannot be retroactively modified.
+- Validation and CI are pending.
