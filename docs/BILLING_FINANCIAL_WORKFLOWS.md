@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1, 0035 Payment/Refund Receipts v1, 0036 Bank Statement Reconciliation v1 and 0037 Fiscal Period Close v1. Accounting reports, balance sheet reporting and fiscal-period close are merged. Tax, FX, statutory compliance and full bank opening/closing-balance reconciliation remain pending.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1, 0035 Payment/Refund Receipts v1, 0036 Bank Statement Reconciliation v1 and 0037 Fiscal Period Close v1 and 0038 Fiscal Period Closing Entries v1 (under review). Accounting reports and balance sheet reporting are merged; closing-entry support is under review. Tax, FX, statutory compliance and full bank opening/closing-balance reconciliation remain pending.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -233,3 +233,7 @@ Fiscal Period Close and Trial Balance v1 merged to `main` in PR #37. Migration 0
 
 ## Accounting reporting and period-close implementation status (2026-12-07)
 Read-only trial balance, general ledger and income statement reports are merged in PR #34. The tenant-scoped as-of balance sheet is merged in PR #36 and reports assets, liabilities and equity by currency, including unclosed accumulated earnings derived from posted/reversed revenue and expense history. Fiscal Period Close v1 is merged in PR #37 with immutable closure records, period-end trial-balance snapshots, tenant-local completed-period validation and database-enforced journal/statement-batch close controls. These reports are management controls, not jurisdiction-specific statutory statements. Automatic closing journals, retained-earnings roll-forward, cash flow, tax/VAT and FX remain separate milestones.
+
+
+## Fiscal Period Closing Entries v1 (under review)
+Migration 0038 adds per-currency retained-earnings profiles and append-only closing-entry records. When explicitly requested during period close, posted revenue and expense balances are zeroed into the configured equity account before the immutable trial-balance snapshot is captured. Income-statement reports exclude closing journals and their linked reversals, while general ledger and trial balance retain them for audit. The option is disabled by default, and a closed period cannot be retroactively converted. See `docs/FISCAL_PERIOD_API_V1.md`.

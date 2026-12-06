@@ -10,7 +10,7 @@ This read-only reporting layer exposes three reports over the tenant's posted do
 - General ledger activity for one chart-of-accounts account over an inclusive date range.
 - Income statement by revenue and expense account over an inclusive date range.
 
-These reports do not create, update, reverse or otherwise mutate financial records. The journal remains the accounting source of truth. The separate as-of balance sheet endpoint is documented in `docs/BALANCE_SHEET_REPORT_API_V1.md` (PR #36).
+These reports do not create, update, reverse or otherwise mutate financial records. The journal remains the accounting source of truth. Fiscal-period closing journals and their linked reversals are excluded from income-statement totals so original operating results remain visible; the general ledger still includes them for auditability. The separate as-of balance sheet endpoint is documented in `docs/BALANCE_SHEET_REPORT_API_V1.md` (PR #36).
 
 ## Endpoints
 
