@@ -664,7 +664,10 @@ def get_cash_flow_statement(
                SUM(cash_delta) AS net_change_in_cash,
                SUM(operating_delta) AS operating_delta,
                SUM(investing_delta) AS investing_delta,
-               SUM(financing_delta) AS financing_delta
+               SUM(financing_delta) AS financing_delta,
+               SUM(ABS(
+                   cash_delta + operating_delta + investing_delta + financing_delta
+               )) AS unclassified_cash_movement
           FROM per_entry
          WHERE cash_delta <> 0
          GROUP BY currency
@@ -680,6 +683,7 @@ def get_cash_flow_statement(
                 row[3] or _ZERO,
                 row[4] or _ZERO,
             ),
+            "unclassified_cash_movement": row[5] or _ZERO,
         }
         for row in activity_rows
     }
@@ -692,6 +696,7 @@ def get_cash_flow_statement(
         net_change = flows.get("net_change_in_cash", _ZERO)
         reconciliation_difference = opening_cash + net_change - closing_cash
         unclassified = flows.get("unclassified_cash_flow", _ZERO)
+        unclassified_movement = flows.get("unclassified_cash_movement", _ZERO)
         currency_totals.append(
             {
                 "currency": currency,
@@ -700,12 +705,13 @@ def get_cash_flow_statement(
                 "investing_cash_flow": flows.get("investing_cash_flow", _ZERO),
                 "financing_cash_flow": flows.get("financing_cash_flow", _ZERO),
                 "unclassified_cash_flow": unclassified,
+                "unclassified_cash_movement": unclassified_movement,
                 "net_change_in_cash": net_change,
                 "closing_cash": opening_cash + net_change,
                 "ledger_closing_cash": closing_cash,
                 "reconciliation_difference": reconciliation_difference,
                 "is_reconciled": reconciliation_difference == _ZERO,
-                "classification_complete": unclassified == _ZERO,
+                "classification_complete": unclassified_movement == _ZERO,
             }
         )
     return {

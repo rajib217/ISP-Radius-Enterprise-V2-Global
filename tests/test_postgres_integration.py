@@ -4476,6 +4476,10 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
                 [("cash", "debit", 5), ("suspense", "credit", 5)],
             )
             post_journal(
+                "CF-BDT-UNCLASSIFIED-OUTFLOW", operating_time, "BDT",
+                [("suspense", "debit", 5), ("cash", "credit", 5)],
+            )
+            post_journal(
                 "CF-BDT-INTERNAL-TRANSFER", operating_time, "BDT",
                 [("bank", "debit", 10), ("cash", "credit", 10)],
             )
@@ -4553,10 +4557,11 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
                 "operating_cash_flow": Decimal("20.0000"),
                 "investing_cash_flow": Decimal("-30.0000"),
                 "financing_cash_flow": Decimal("40.0000"),
-                "unclassified_cash_flow": Decimal("5.0000"),
-                "net_change_in_cash": Decimal("35.0000"),
-                "closing_cash": Decimal("135.0000"),
-                "ledger_closing_cash": Decimal("135.0000"),
+                "unclassified_cash_flow": Decimal("0.0000"),
+                "unclassified_cash_movement": Decimal("10.0000"),
+                "net_change_in_cash": Decimal("30.0000"),
+                "closing_cash": Decimal("130.0000"),
+                "ledger_closing_cash": Decimal("130.0000"),
                 "reconciliation_difference": Decimal("0.0000"),
                 "is_reconciled": True,
                 "classification_complete": False,
@@ -4567,6 +4572,7 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
             assert totals["USD"]["closing_cash"] == Decimal("225.0000")
             assert totals["USD"]["ledger_closing_cash"] == Decimal("225.0000")
             assert totals["USD"]["is_reconciled"] is True
+            assert totals["USD"]["unclassified_cash_movement"] == Decimal("0.0000")
             assert totals["USD"]["classification_complete"] is True
     finally:
         connection.close()
