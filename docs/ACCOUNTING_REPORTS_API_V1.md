@@ -62,7 +62,7 @@ Pagination bounds are `limit=1..500` and `offset=0..1000000`.
 - Export to PDF, XLSX, CSV and scheduled delivery.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
-These are separate milestones and must not be inferred from the three reports in this v1 scope.
+These exclusions are separate milestones and must not be inferred from the four read-only reports in this API scope.
 
 
 Cash Flow Statement v1 adds effective-dated cash-flow account classifications and a read-only direct-method report. It does not alter journals or perform FX conversion. See `docs/CASH_FLOW_STATEMENT_API_V1.md` (implementation branch).
