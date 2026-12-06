@@ -188,3 +188,11 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Include cumulative unclosed earnings derived from posted/reversed revenue and expense journals.
 - [x] Assert the balance sheet equation by currency and preserve reversal history.
 - [x] Add the read-only operator API, PostgreSQL integration tests and API documentation; all three required CI jobs passed.
+
+
+### Fiscal Period Closing Entries v1 (implementation branch)
+- [x] Add tenant/currency retained-earnings account profiles with tenant, equity-type, currency and active-account validation.
+- [x] Generate balanced per-currency closing journals before immutable period snapshots are captured.
+- [x] Preserve income-statement results by excluding closing journals and linked reversals while retaining full general-ledger audit history.
+- [x] Keep closing opt-in and reject retroactive changes to periods closed without the option.
+- [ ] Add PostgreSQL integration coverage, API tests, migration validation and CI; merge only after all required jobs pass.
