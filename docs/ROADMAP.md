@@ -190,9 +190,16 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add the read-only operator API, PostgreSQL integration tests and API documentation; all three required CI jobs passed.
 
 
-### Fiscal Period Closing Entries v1 (implementation branch)
+### Fiscal Period Closing Entries v1 (merged PR #39, CI run #997 green)
 - [x] Add tenant/currency retained-earnings account profiles with tenant, equity-type, currency and active-account validation.
 - [x] Generate balanced per-currency closing journals before immutable period snapshots are captured.
 - [x] Preserve income-statement results by excluding closing journals and linked reversals while retaining full general-ledger audit history.
 - [x] Keep closing opt-in and reject retroactive changes to periods closed without the option.
-- [ ] Complete PostgreSQL integration coverage, API contract validation, migration validation and CI; merge only after all required jobs pass.
+- [x] PostgreSQL integration, API contract, migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed. Test suite: 469 passed, 1 warning.
+
+
+### Cash Flow Statement v1 (planned)
+- [ ] Define tenant-scoped cash and cash-equivalent account identification and operating/investing/financing classifications.
+- [ ] Specify a currency-separated direct-method report with opening balance, activity totals and closing-balance reconciliation.
+- [ ] Preserve posted/reversed journal history and exclude internal cash transfers from net cash flow.
+- [ ] Add read-only operator API, PostgreSQL integration tests and API documentation.
