@@ -64,7 +64,7 @@
 - [x] Implement debit notes against issued tax-free invoices (PR #29, CI run #791).
 - [x] Implement immutable payment/refund receipts (PR #30, CI run #819).
 - [x] Implement bank statement import, matching and reconciliation (PR #31, CI run #47526801823).
-- [ ] Implement read-only trial balance, general ledger and income statement reports.
+- [x] Implement read-only trial balance, general ledger and income statement reports (PR #34; CI run #939).
 - [ ] HA/failover profiles, observability, backup/restore and upgrade/rollback.
 - [ ] Customer/staff portals, integrations and reporting.
 - [ ] Licensing, tenant packaging, white-label/OEM and on-prem deployment profiles.
@@ -173,18 +173,18 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Enforce immutable account identity/type/currency, account type/currency compatibility, audit events and tenant isolation.
 - [x] Add operator APIs, PostgreSQL integration tests and configuration API documentation; 463 tests passed and Ruff passed on CI run #962.
 
-### Fiscal Period Close and Trial Balance v1 (review branch)
+### Fiscal Period Close and Trial Balance v1 (merged PR #37, CI run #977 green)
 - [x] Migration 0037 for immutable tenant-scoped fiscal closures and per-currency trial-balance snapshots.
 - [x] Completed tenant-local date ranges, non-overlap, draft-journal and open-statement-batch close guards.
 - [x] Database tenant-row locking to serialize period close against journal and statement-batch writes.
 - [x] Block journal creation/posting in closed periods while permitting linked reversals posted in an open period.
 - [x] Live and immutable snapshot trial-balance services and authenticated operator APIs.
-- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
-- [ ] Period reopen, closing entries, income statement, balance sheet, cash flow, tax/VAT, FX and statutory reporting remain separate milestones.
+- [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed all required jobs.
+- [ ] Period reopen, automatic closing entries, retained-earnings roll-forward, cash flow, tax/VAT, FX and statutory reporting remain separate milestones.
 
-### Balance Sheet Report v1 (new feature branch)
-- [ ] Implement tenant-scoped balance sheet as of a tenant-local date.
-- [ ] Present assets, liabilities and equity by account and currency.
-- [ ] Include cumulative unclosed earnings derived from posted/reversed revenue and expense journals.
-- [ ] Assert balance sheet equation by currency and preserve reversal history.
-- [ ] Add read-only operator API, PostgreSQL integration tests and API documentation.
+### Balance Sheet Report v1 (merged PR #36, CI run #972 green)
+- [x] Implement tenant-scoped balance sheet as of a tenant-local date.
+- [x] Present assets, liabilities and equity by account and currency.
+- [x] Include cumulative unclosed earnings derived from posted/reversed revenue and expense journals.
+- [x] Assert the balance sheet equation by currency and preserve reversal history.
+- [x] Add the read-only operator API, PostgreSQL integration tests and API documentation; all three required CI jobs passed.

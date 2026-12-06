@@ -1,6 +1,6 @@
 # Balance Sheet Report API v1
 
-Status: implementation in progress on `feature/balance-sheet-report-v1`.
+Status: merged to `main` in PR #36. CI run #972 passed all three required jobs.
 
 ## Endpoint
 
@@ -19,7 +19,7 @@ The response contains:
 
 ## Accumulated earnings
 
-This platform does not yet implement fiscal-period close or retained-earnings roll-forward. Until that milestone exists, the report derives `unclosed_accumulated_earnings` from cumulative posted/reversed journal balances:
+Fiscal Period Close v1 is implemented in PR #37, but automatic closing journals and retained-earnings roll-forward are not. The report therefore derives `unclosed_accumulated_earnings` from cumulative posted/reversed journal balances:
 
 `revenue credit-normal balance - expense debit-normal balance`
 
@@ -37,4 +37,4 @@ The report does not post a closing journal, change accounts, or mutate any finan
 
 ## Limitations
 
-This is an operational management report, not a claim of statutory balance-sheet or tax compliance. It does not implement fiscal period locks, statutory classifications, deferred tax, FX translation, consolidation, or jurisdiction-specific accounting presentation. Period close and retained-earnings automation remain separate milestones.
+This is an operational management report, not a claim of statutory balance-sheet or tax compliance. It does not implement statutory classifications, deferred tax, FX translation, consolidation, automatic closing journals, retained-earnings roll-forward or jurisdiction-specific accounting presentation. Fiscal-period close controls are implemented separately; see `docs/FISCAL_PERIOD_API_V1.md`.

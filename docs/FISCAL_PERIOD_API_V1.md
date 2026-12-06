@@ -1,6 +1,6 @@
 # Fiscal Period Close and Trial Balance API v1
 
-Status: implementation under review on `feature/fiscal-period-close-v1`.
+Status: merged to `main` in PR #37. CI run #977 passed all three required jobs.
 
 ## Period semantics
 
@@ -48,7 +48,7 @@ Mutations require billing write permission, origin validation, CSRF and audit lo
 
 - No reopening, backdated adjustment or automatic closing journal.
 - No revenue/expense closing into retained earnings.
-- No income statement, balance sheet, cash-flow, AR aging or tax/VAT report in this milestone.
+- No cash-flow, AR aging or tax/VAT report in this milestone. Income statement and balance sheet reports are available separately; see `docs/ACCOUNTING_REPORTS_API_V1.md` and `docs/BALANCE_SHEET_REPORT_API_V1.md`.
 - No FX translation or cross-currency aggregation.
 - No jurisdiction-specific fiscal/tax compliance claim.
 

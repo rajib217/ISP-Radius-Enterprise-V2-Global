@@ -1,6 +1,6 @@
 # Billing and Financial Workflow Design v1
 
-Last reviewed: 2026-12-05
+Last reviewed: 2026-12-07
 
 ## 1. Purpose and scope
 
@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1 and 0035 Payment/Refund Receipts v1. Migration 0036 adds Bank Statement Reconciliation v1 on the current review branch. Tax and full balance reconciliation remain pending.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1, 0035 Payment/Refund Receipts v1, 0036 Bank Statement Reconciliation v1 and 0037 Fiscal Period Close v1. Accounting reports, balance sheet reporting and fiscal-period close are merged. Tax, FX, statutory compliance and full bank opening/closing-balance reconciliation remain pending.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -150,7 +150,7 @@ All mutation requests require authenticated operator session, tenant derived fro
 6. [x] Implement credit notes against outstanding, tax-free invoices (migration 0033, PR #28 merged; CI run #767 green).
 7. [x] Implement debit notes against issued, tax-free invoices (migration 0034, PR #29 merged; CI run #791 green).
 8. [x] Implement immutable payment and refund receipts (migration 0035, PR #30 merged; CI run #819 green). PDF generation and delivery remain separate.
-9. [in progress] Implement canonical bank-statement import, exact matching, match history and batch close (migration 0036, `feature/payment-reconciliation-v1`; CI pending).
+9. [x] Implement canonical bank-statement import, exact matching, match history and batch close (migration 0036, PR #31 merged).
 10. Add operator API contracts and frontend integration only after backend behavior is stable.
 11. Add migration/backup/restore/upgrade tests before production release.
 
@@ -216,29 +216,20 @@ Receipt snapshots preserve source amount, currency, channel, gateway provider/ex
 
 PDF generation, email/SMS delivery and tax/fiscal receipt compliance remain separate. See `docs/RECEIPT_API_V1.md`.
 
-## Bank Statement Reconciliation v1 implementation status (2026-12-05)
-Bank Statement Reconciliation v1 is under review on `feature/payment-reconciliation-v1`. Migration 0036 adds immutable tenant-scoped statement batches/lines, active payment/refund matches and append-only match/unmatch events.
+## Bank Statement Reconciliation v1 implementation status (2026-12-07)
+Bank Statement Reconciliation v1 merged to `main` in PR #31. Migration 0036 adds immutable tenant-scoped statement batches/lines, exact payment/refund matching and append-only match history. The canonical CSV importer is bounded and idempotent; closed batches are immutable. Bank-specific formats, fees, suspense entries, partial matching, FX and full opening/closing balance validation remain separate milestones.
 
-The initial importer accepts a canonical UTF-8, single-currency CSV with bounded file/row counts and an idempotent file digest. Automatic matching requires exact reference or external transaction ID, amount, currency, direction, posted source journal and settlement account. Manual matching may override reference discrepancies only with an operator reason; amount, currency, direction and settlement account remain exact.
+## Accounting Reports v1 implementation status (2026-12-07)
+Accounting Reports v1 merged to `main` in PR #34. It provides read-only tenant-scoped trial balance, general ledger account activity and income statement reports over posted/reversed journal history. Reports use tenant-local date boundaries, preserve linked reversal effects and keep currencies separate. See `docs/ACCOUNTING_REPORTS_API_V1.md`.
 
-A batch can close only when its stored totals/date range match the imported lines and every line has an active match. Closed batches and imported lines are immutable. Bank-specific formats, bank fees, suspense entries, partial matching, FX, direct bank APIs and opening/closing balance validation remain separate. See `docs/RECONCILIATION_API_V1.md`.
+## Accounting Configuration v1 implementation status (2026-12-07)
+Accounting Configuration v1 merged to `main` in PR #35. Tenant-scoped chart-of-accounts and invoice/payment posting-profile APIs validate account ownership, type, currency and active state. Account identity/type/currency remain immutable through the API; changes are audited and protected by billing RBAC, CSRF and origin controls. See `docs/ACCOUNTING_CONFIGURATION_API_V1.md`.
 
+## Balance Sheet Report v1 implementation status (2026-12-07)
+Balance Sheet Report v1 merged to `main` in PR #36. The read-only tenant-local as-of report groups assets, liabilities and equity by currency and derives unclosed accumulated earnings from cumulative posted/reversed revenue and expense balances. It preserves reversal history and performs no FX conversion. Fiscal-period close is implemented separately; automatic closing journals and retained-earnings roll-forward remain future work. See `docs/BALANCE_SHEET_REPORT_API_V1.md`.
 
-## Accounting Reports v1 implementation status (2026-12-05)
-Read-only accounting reports are being implemented on `feature/accounting-reports-v1`. The first scope is a tenant-local trial balance, general ledger account activity and income statement over posted/reversed journal history. Reports keep currencies separate and do not mutate the ledger. Balance sheet presentation, tax/fiscal reporting, cash flow, FX, export and period close remain separate milestones. See `docs/ACCOUNTING_REPORTS_API_V1.md`.
+## Fiscal Period Close and Trial Balance v1 implementation status (2026-12-07)
+Fiscal Period Close and Trial Balance v1 merged to `main` in PR #37. Migration 0037 adds immutable tenant-scoped period closures and per-account/currency snapshots. Only completed non-overlapping tenant-local periods can close; draft journals and open overlapping statement batches block close. Database locks serialize close against journal and statement writes, and new journals cannot enter closed periods. Linked reversals remain allowed only in an open period. No reopen or automatic closing journal is included. See `docs/FISCAL_PERIOD_API_V1.md`.
 
-
-## Accounting Configuration v1 implementation status (2026-12-05)
-Tenant-scoped chart-of-accounts management and invoice/payment posting-profile configuration are being implemented on `feature/accounting-configuration-v1`. Account identity, type and currency are immutable through the API; posting profiles validate active tenant-owned accounts and required accounting types. Mutations use billing write permission, CSRF/origin checks and audit events. Tax policy, fiscal-period configuration and arbitrary account merges remain separate. See `docs/ACCOUNTING_CONFIGURATION_API_V1.md`.
-
-
-## Balance Sheet Report v1 implementation status (2026-12-05)
-A tenant-local as-of balance sheet report is being implemented on `feature/balance-sheet-report-v1`. It groups asset, liability and equity account balances by currency and adds unclosed accumulated earnings derived from posted/reversed revenue and expense journal history. The report is a management view only; fiscal-period close, retained-earnings automation, FX translation and statutory tax/accounting compliance remain separate. See `docs/BALANCE_SHEET_REPORT_API_V1.md`.
-
-
-## Fiscal Period Close and Trial Balance v1 implementation status (2026-12-05)
-Fiscal Period Close and Trial Balance v1 is under review on `feature/fiscal-period-close-v1`. Migration 0037 adds immutable tenant-scoped period closures and per-account/currency trial-balance snapshots.
-
-Period boundaries are inclusive tenant-local dates. Only completed non-overlapping ranges can close. Draft journals and open overlapping bank statement batches block close. Tenant row locks serialize close against journal and statement-batch writes; the database rejects journal creation/posting in a closed range. A linked reversal remains possible only when its new reversal journal is posted in an open period.
-
-Snapshots preserve account code/name/type, cumulative debit/credit totals and debit/credit balances as of period end. Live and closed trial balances are checked independently per currency. No period reopen, closing entries, income statement, balance sheet, cash flow, tax/VAT or FX reporting is included in v1. See `docs/FISCAL_PERIOD_API_V1.md`.
+## Accounting reporting and period-close implementation status (2026-12-07)
+Read-only trial balance, general ledger and income statement reports are merged in PR #34. The tenant-scoped as-of balance sheet is merged in PR #36 and reports assets, liabilities and equity by currency, including unclosed accumulated earnings derived from posted/reversed revenue and expense history. Fiscal Period Close v1 is merged in PR #37 with immutable closure records, period-end trial-balance snapshots, tenant-local completed-period validation and database-enforced journal/statement-batch close controls. These reports are management controls, not jurisdiction-specific statutory statements. Automatic closing journals, retained-earnings roll-forward, cash flow, tax/VAT and FX remain separate milestones.
