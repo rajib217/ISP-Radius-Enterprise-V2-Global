@@ -4199,14 +4199,38 @@ def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
                 accounts[("USD", "expense")], accounts[("USD", "asset")], 10,
             )
 
-            for currency in ("BDT", "USD"):
-                configure_fiscal_period_closing_profile(
+            configure_fiscal_period_closing_profile(
+                connection,
+                tenant_id=tenant_id,
+                currency="BDT",
+                retained_earnings_account_id=accounts[("BDT", "equity")],
+                updated_by=operator_id,
+            )
+            with pytest.raises(ValueError, match="configure an active retained-earnings equity account for USD"):
+                close_fiscal_period(
                     connection,
                     tenant_id=tenant_id,
-                    currency=currency,
-                    retained_earnings_account_id=accounts[(currency, "equity")],
-                    updated_by=operator_id,
+                    closed_by=operator_id,
+                    period_start=period_start,
+                    period_end=period_end,
+                    reason="Missing USD retained-earnings profile must abort the close",
+                    close_income_statement=True,
                 )
+            assert connection.execute(
+                """
+                SELECT COUNT(*) FROM journal_entries
+                 WHERE tenant_id = %s AND reference LIKE 'FISCAL-CLOSE-%%'
+                """,
+                (tenant_id,),
+            ).fetchone()[0] == 0
+
+            configure_fiscal_period_closing_profile(
+                connection,
+                tenant_id=tenant_id,
+                currency="USD",
+                retained_earnings_account_id=accounts[("USD", "equity")],
+                updated_by=operator_id,
+            )
 
             closure = close_fiscal_period(
                 connection,

@@ -78,6 +78,12 @@ def configure_fiscal_period_closing_profile(
         or not currency.isascii()
     ):
         raise ValueError("currency must be a three-letter uppercase code")
+    tenant = connection.execute(
+        "SELECT id FROM tenants WHERE id = %s FOR UPDATE",
+        (tenant_id,),
+    ).fetchone()
+    if tenant is None:
+        raise LookupError("tenant not found")
     account = connection.execute(
         """
         SELECT id, code, name, account_type, currency, is_active
@@ -213,6 +219,19 @@ def close_fiscal_period(
             result["created"] = False
             return result
 
+        overlap = connection.execute(
+            """
+            SELECT 1 FROM fiscal_period_closures
+             WHERE tenant_id = %s
+               AND period_start <= %s
+               AND period_end >= %s
+             LIMIT 1
+            """,
+            (tenant_id, period_end, period_start),
+        ).fetchone()
+        if overlap is not None:
+            raise ValueError("Fiscal-period closures cannot overlap")
+
         closure_id = str(uuid4())
         pending_entries: list[dict[str, object]] = []
         if close_income_statement:
@@ -246,7 +265,7 @@ def close_fiscal_period(
                     <> COALESCE(SUM(line.amount) FILTER (
                            WHERE line.side = 'credit'
                        ), 0)
-                 ORDER BY account.currency, account.code, account.id
+                 ORDER BY account.currency, account.id
                 """,
                 (period_end, tenant_timezone, tenant_id),
             ).fetchall()

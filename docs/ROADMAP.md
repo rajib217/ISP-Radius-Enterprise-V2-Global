@@ -180,7 +180,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Block journal creation/posting in closed periods while permitting linked reversals posted in an open period.
 - [x] Live and immutable snapshot trial-balance services and authenticated operator APIs.
 - [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed all required jobs.
-- [ ] Period reopen, automatic closing entries, retained-earnings roll-forward, cash flow, tax/VAT, FX and statutory reporting remain separate milestones.
+- [ ] Period reopen, cash flow, tax/VAT, FX and statutory reporting remain separate milestones. Optional closing entries and retained-earnings roll-forward are being implemented in the section below.
 
 ### Balance Sheet Report v1 (merged PR #36, CI run #972 green)
 - [x] Implement tenant-scoped balance sheet as of a tenant-local date.
