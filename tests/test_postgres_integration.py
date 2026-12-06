@@ -4080,6 +4080,8 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
 
 
 def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
+    from decimal import Decimal
+
     from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.reports import get_balance_sheet, get_income_statement
     from isp_radius.finance.periods import (
