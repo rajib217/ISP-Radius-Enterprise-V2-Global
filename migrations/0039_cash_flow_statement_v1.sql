@@ -85,7 +85,8 @@ FOR EACH ROW EXECUTE FUNCTION guard_cash_flow_account_profile_insert();
 CREATE FUNCTION guard_cash_flow_account_profile_update() RETURNS TRIGGER
 LANGUAGE plpgsql AS $cash_flow_profile_update$
 BEGIN
-    IF OLD.effective_to IS NOT NULL
+    IF OLD.classification = 'cash_equivalent'
+       OR OLD.effective_to IS NOT NULL
        OR NEW.effective_to IS NULL
        OR NEW.effective_to <= OLD.effective_from
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from uuid import UUID, uuid4
 
 import psycopg
@@ -248,7 +249,7 @@ def create_accounting_configuration_router(
             raise HTTPException(status_code=404, detail="Account not found") from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
-        except psycopg.IntegrityError:
+        except (psycopg.IntegrityError, psycopg.errors.RaiseException):
             raise HTTPException(
                 status_code=409,
                 detail="Cash-flow account profile conflicts with existing effective dates",

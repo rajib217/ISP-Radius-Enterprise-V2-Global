@@ -546,46 +546,6 @@ def get_cash_flow_statement(
     ]
     currencies = sorted({row[3] for row in cash_accounts})
 
-    def cash_balance(as_of_boundary: str) -> dict[str, Decimal]:
-        rows = connection.execute(
-            f"""
-            WITH cash_accounts AS (
-                SELECT account.id, account.currency
-                  FROM cash_flow_account_profiles profile
-                  JOIN chart_of_accounts account
-                    ON account.tenant_id = profile.tenant_id
-                   AND account.id = profile.account_id
-                 WHERE profile.tenant_id = %s
-                   AND profile.classification = 'cash_equivalent'
-                   AND profile.effective_from <= %s
-                   AND (profile.effective_to IS NULL OR profile.effective_to > %s)
-            )
-            SELECT cash_accounts.currency,
-                   COALESCE(SUM(
-                       CASE WHEN entry.id IS NOT NULL THEN
-                           CASE WHEN line.side = 'debit'
-                                THEN line.amount ELSE -line.amount END
-                       ELSE 0 END
-                   ), 0) AS cash_balance
-              FROM cash_accounts
-              LEFT JOIN journal_lines line
-                ON line.tenant_id = %s
-               AND line.account_id = cash_accounts.id
-              LEFT JOIN journal_entries entry
-                ON entry.tenant_id = line.tenant_id
-               AND entry.id = line.journal_entry_id
-               AND entry.status IN ('posted', 'reversed')
-               AND entry.effective_at < {as_of_boundary}
-             GROUP BY cash_accounts.currency
-            """,
-            (
-                tenant_id, date_from, date_from, tenant_id,
-                date_from if as_of_boundary == "((%s::date)::timestamp AT TIME ZONE %s)" else date_to,
-                timezone,
-            ),
-        ).fetchall()
-        return {row[0]: row[1] or _ZERO for row in rows}
-
     opening_rows = connection.execute(
         """
         WITH cash_accounts AS (
@@ -702,11 +662,9 @@ def get_cash_flow_statement(
         )
         SELECT currency,
                SUM(cash_delta) AS net_change_in_cash,
-               SUM(-operating_delta) AS operating_cash_flow,
-               SUM(-investing_delta) AS investing_cash_flow,
-               SUM(-financing_delta) AS financing_cash_flow,
-               SUM(cash_delta + operating_delta + investing_delta + financing_delta)
-                   AS unclassified_cash_flow
+               SUM(operating_delta) AS operating_delta,
+               SUM(investing_delta) AS investing_delta,
+               SUM(financing_delta) AS financing_delta
           FROM per_entry
          WHERE cash_delta <> 0
          GROUP BY currency
@@ -716,10 +674,12 @@ def get_cash_flow_statement(
     activity = {
         row[0]: {
             "net_change_in_cash": row[1] or _ZERO,
-            "operating_cash_flow": row[2] or _ZERO,
-            "investing_cash_flow": row[3] or _ZERO,
-            "financing_cash_flow": row[4] or _ZERO,
-            "unclassified_cash_flow": row[5] or _ZERO,
+            **_cash_flow_activity(
+                row[1] or _ZERO,
+                row[2] or _ZERO,
+                row[3] or _ZERO,
+                row[4] or _ZERO,
+            ),
         }
         for row in activity_rows
     }
