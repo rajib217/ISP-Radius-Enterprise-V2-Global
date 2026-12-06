@@ -234,3 +234,11 @@ Tenant-scoped chart-of-accounts management and invoice/payment posting-profile c
 
 ## Balance Sheet Report v1 implementation status (2026-12-05)
 A tenant-local as-of balance sheet report is being implemented on `feature/balance-sheet-report-v1`. It groups asset, liability and equity account balances by currency and adds unclosed accumulated earnings derived from posted/reversed revenue and expense journal history. The report is a management view only; fiscal-period close, retained-earnings automation, FX translation and statutory tax/accounting compliance remain separate. See `docs/BALANCE_SHEET_REPORT_API_V1.md`.
+
+
+## Fiscal Period Close and Trial Balance v1 implementation status (2026-12-05)
+Fiscal Period Close and Trial Balance v1 is under review on `feature/fiscal-period-close-v1`. Migration 0037 adds immutable tenant-scoped period closures and per-account/currency trial-balance snapshots.
+
+Period boundaries are inclusive tenant-local dates. Only completed non-overlapping ranges can close. Draft journals and open overlapping bank statement batches block close. Tenant row locks serialize close against journal and statement-batch writes; the database rejects journal creation/posting in a closed range. A linked reversal remains possible only when its new reversal journal is posted in an open period.
+
+Snapshots preserve account code/name/type, cumulative debit/credit totals and debit/credit balances as of period end. Live and closed trial balances are checked independently per currency. No period reopen, closing entries, income statement, balance sheet, cash flow, tax/VAT or FX reporting is included in v1. See `docs/FISCAL_PERIOD_API_V1.md`.

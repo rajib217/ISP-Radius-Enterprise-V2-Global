@@ -190,3 +190,15 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Batch close verifies imported line count, totals, date range and that every line is actively matched. Closed batches and imported statement lines are immutable.
 - Raw statement files are not stored. File digests provide tenant/account scoped idempotent import.
 - Bank-specific formats, direct bank APIs, fees, suspense entries, partial matching, FX and balance-sheet reconciliation remain separate.
+
+
+## 0037: Fiscal Period Close v1
+
+- Adds immutable tenant-scoped fiscal-period closures and period-end trial-balance snapshots.
+- Period dates use the tenant's IANA timezone, are inclusive, must be completed, and cannot overlap.
+- Close is blocked by draft journals and overlapping open bank-statement batches.
+- Tenant row locks serialize period close against journal create/post and statement-batch import/close. Journals and statement batches cannot be added or moved into a closed period.
+- A linked reversal may reverse an original closed-period journal only when the new reversal journal is posted in an open period.
+- Snapshot records account code/name/type, currency, cumulative debit/credit totals and debit/credit balances as of period end. Totals are validated per currency.
+- Closures and snapshots are append-only; no reopen operation is provided.
+- Income statement, balance sheet, cash-flow, AR aging, tax/VAT, FX and closing-entry workflows remain separate.

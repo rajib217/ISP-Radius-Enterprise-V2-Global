@@ -173,6 +173,15 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Enforce immutable account identity/type/currency, account type/currency compatibility, audit events and tenant isolation.
 - [x] Add operator APIs, PostgreSQL integration tests and configuration API documentation; 463 tests passed and Ruff passed on CI run #962.
 
+### Fiscal Period Close and Trial Balance v1 (review branch)
+- [x] Migration 0037 for immutable tenant-scoped fiscal closures and per-currency trial-balance snapshots.
+- [x] Completed tenant-local date ranges, non-overlap, draft-journal and open-statement-batch close guards.
+- [x] Database tenant-row locking to serialize period close against journal and statement-batch writes.
+- [x] Block journal creation/posting in closed periods while permitting linked reversals posted in an open period.
+- [x] Live and immutable snapshot trial-balance services and authenticated operator APIs.
+- [ ] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI green; merge only after all required jobs pass.
+- [ ] Period reopen, closing entries, income statement, balance sheet, cash flow, tax/VAT, FX and statutory reporting remain separate milestones.
+
 ### Balance Sheet Report v1 (new feature branch)
 - [ ] Implement tenant-scoped balance sheet as of a tenant-local date.
 - [ ] Present assets, liabilities and equity by account and currency.
