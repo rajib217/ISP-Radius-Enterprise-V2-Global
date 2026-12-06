@@ -191,7 +191,9 @@ def create_fiscal_period_router(
                     metadata=profile,
                 )
         except LookupError:
-            raise HTTPException(status_code=404, detail="Retained-earnings account not found") from None
+            raise HTTPException(
+                status_code=404, detail="Retained-earnings account not found"
+            ) from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(profile)

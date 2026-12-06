@@ -204,7 +204,8 @@ def close_fiscal_period(
         if existing is not None:
             if existing[1] is not close_income_statement:
                 raise ValueError(
-                    "fiscal period was already closed with a different income-statement closing setting"
+                    "fiscal period was already closed with a different "
+                    "income-statement closing setting"
                 )
             result = get_fiscal_period_closure(
                 connection, tenant_id=tenant_id, closure_id=str(existing[0])
@@ -273,7 +274,8 @@ def close_fiscal_period(
                 ).fetchone()
                 if profile is None:
                     raise ValueError(
-                        f"configure an active retained-earnings equity account for {currency} before closing income and expenses"
+                        f"configure an active retained-earnings equity account for {currency} "
+                        "before closing income and expenses"
                     )
                 retained_account_id = str(profile[0])
                 lines, net_income = _closing_journal_lines(
@@ -300,7 +302,10 @@ def close_fiscal_period(
                     """,
                     (
                         journal_id, tenant_id, reference,
-                        f"Fiscal-period revenue and expense close {period_start} to {period_end} ({currency})",
+                        (
+                            f"Fiscal-period revenue and expense close "
+                            f"{period_start} to {period_end} ({currency})"
+                        ),
                         effective_at,
                     ),
                 )

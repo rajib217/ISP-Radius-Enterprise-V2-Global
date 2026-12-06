@@ -4180,10 +4180,22 @@ def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
                     (tenant_id, journal_id),
                 )
 
-            post_journal("CLOSE-BDT-REVENUE", "BDT", accounts[("BDT", "asset")], accounts[("BDT", "revenue")], 100)
-            post_journal("CLOSE-BDT-EXPENSE", "BDT", accounts[("BDT", "expense")], accounts[("BDT", "asset")], 30)
-            post_journal("CLOSE-USD-REVENUE", "USD", accounts[("USD", "asset")], accounts[("USD", "revenue")], 50)
-            post_journal("CLOSE-USD-EXPENSE", "USD", accounts[("USD", "expense")], accounts[("USD", "asset")], 10)
+            post_journal(
+                "CLOSE-BDT-REVENUE", "BDT",
+                accounts[("BDT", "asset")], accounts[("BDT", "revenue")], 100,
+            )
+            post_journal(
+                "CLOSE-BDT-EXPENSE", "BDT",
+                accounts[("BDT", "expense")], accounts[("BDT", "asset")], 30,
+            )
+            post_journal(
+                "CLOSE-USD-REVENUE", "USD",
+                accounts[("USD", "asset")], accounts[("USD", "revenue")], 50,
+            )
+            post_journal(
+                "CLOSE-USD-EXPENSE", "USD",
+                accounts[("USD", "expense")], accounts[("USD", "asset")], 10,
+            )
 
             for currency in ("BDT", "USD"):
                 configure_fiscal_period_closing_profile(
@@ -4216,9 +4228,18 @@ def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
             )
             assert snapshot["balanced"] is True
             for currency, net_income in (("BDT", Decimal("70.0000")), ("USD", Decimal("40.0000"))):
-                revenue = next(item for item in snapshot["items"] if str(item["account_id"]) == accounts[(currency, "revenue")])
-                expense = next(item for item in snapshot["items"] if str(item["account_id"]) == accounts[(currency, "expense")])
-                retained = next(item for item in snapshot["items"] if str(item["account_id"]) == accounts[(currency, "equity")])
+                revenue = next(
+                    item for item in snapshot["items"]
+                    if str(item["account_id"]) == accounts[(currency, "revenue")]
+                )
+                expense = next(
+                    item for item in snapshot["items"]
+                    if str(item["account_id"]) == accounts[(currency, "expense")]
+                )
+                retained = next(
+                    item for item in snapshot["items"]
+                    if str(item["account_id"]) == accounts[(currency, "equity")]
+                )
                 assert revenue["debit_balance"] == Decimal("0.0000")
                 assert revenue["credit_balance"] == Decimal("0.0000")
                 assert expense["debit_balance"] == Decimal("0.0000")
