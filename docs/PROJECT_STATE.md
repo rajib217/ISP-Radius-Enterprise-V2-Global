@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-05
+Last updated: 2026-12-07
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -54,7 +54,7 @@ Last updated: 2026-12-05
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main currently includes migrations through 0036 (bank statement reconciliation). Migration 0037 fiscal-period close is under review on `feature/fiscal-period-close-v1-rebased`.
+- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37).
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-05
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21 merged). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27) and Credit Note v1 (PR #28) are merged. Debit Note v1 (PR #29) is merged. Payment/refund receipts v1 (PR #30) is merged. Bank statement reconciliation v1 (PR #31) is merged. Fiscal-period close and trial-balance snapshots are under review on `feature/fiscal-period-close-v1-rebased`.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27), Credit Note v1 (PR #28), Debit Note v1 (PR #29), receipts v1 (PR #30), bank reconciliation v1 (PR #31), accounting reports v1 (PR #34), accounting configuration v1 (PR #35), balance sheet report v1 (PR #36) and fiscal-period close v1 (PR #37) are merged.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -147,15 +147,16 @@ Last updated: 2026-12-05
 - Invoice and payment posting profiles validate account type, currency, active state and tenant ownership; mutations are audited and protected by CSRF/origin controls.
 - Account code, type, currency and identity cannot be changed through the API; accounts referenced by posting profiles cannot be deactivated.
 
-## Current feature branch: Balance Sheet Report v1
-- Branch: `feature/balance-sheet-report-v1`; runtime work is starting.
-- Scope: tenant-local as-of balance sheet with asset, liability and equity account balances plus unclosed accumulated earnings derived from revenue/expense journal balances.
-- Reports must preserve posted/reversed journal history and keep currencies separate. This is a management report, not a jurisdiction-specific statutory statement.
+## Merged milestone: Balance Sheet Report v1 (PR #36)
+- Merged to `main` in PR #36. CI run #972 passed PostgreSQL integration tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation.
+- Read-only tenant-scoped as-of balance sheet groups asset, liability and equity accounts by currency.
+- Unclosed accumulated earnings are derived from cumulative posted/reversed revenue and expense balances and included in total equity.
+- The report preserves the historical effects of original journals and linked reversals, uses tenant-local date boundaries and Decimal/NUMERIC arithmetic, and never aggregates currencies or performs FX conversion.
+- The report is a management view. It does not post closing entries or claim statutory/tax compliance.
 
-## Review branch: Fiscal Period Close and Trial Balance v1
-- Branch: `feature/fiscal-period-close-v1-rebased`; rebased onto current `main` after PRs #34, #35 and #36 were merged.
-- Migration 0037 adds immutable tenant-scoped fiscal-period closures and period-end trial-balance snapshots by account and currency.
-- Period close uses the tenant IANA timezone, requires a completed non-overlapping date range, blocks draft journals and open overlapping bank statement batches, and permanently blocks new journals in the closed period.
-- Tenant row locks serialize period close against journal and statement-batch writes. A linked reversal remains possible only when the reversal journal is posted in an open period.
-- Trial-balance snapshots preserve account code/name/type, cumulative debits/credits and debit/credit balances. Live and closed snapshots are checked per currency.
-- No reopen, closing journal, income statement, balance sheet, tax/VAT, FX or cash-flow workflow is included in v1.
+## Merged milestone: Fiscal Period Close and Trial Balance v1 (PR #37)
+- Merged to `main` in PR #37. CI run #977 passed PostgreSQL integration tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation.
+- Migration 0037 adds immutable tenant-scoped period closures and per-account/currency period-end trial-balance snapshots.
+- Period close uses the tenant IANA timezone, requires completed non-overlapping ranges, blocks draft journals and open overlapping bank statement batches, and permanently blocks new journals in a closed period.
+- Tenant row locks serialize close against journal and statement-batch writes. Linked reversals remain possible only in an open period.
+- Snapshot and live trial-balance reports preserve account snapshots and validate each currency independently. No reopen, automatic closing journal, retained-earnings roll-forward, cash-flow, tax/VAT, FX or statutory reporting is included.

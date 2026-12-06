@@ -10,7 +10,7 @@ This read-only reporting layer exposes three reports over the tenant's posted do
 - General ledger activity for one chart-of-accounts account over an inclusive date range.
 - Income statement by revenue and expense account over an inclusive date range.
 
-These reports do not create, update, reverse or otherwise mutate financial records. The journal remains the accounting source of truth.
+These reports do not create, update, reverse or otherwise mutate financial records. The journal remains the accounting source of truth. The separate as-of balance sheet endpoint is documented in `docs/BALANCE_SHEET_REPORT_API_V1.md` (PR #36).
 
 ## Endpoints
 
@@ -48,11 +48,11 @@ Pagination bounds are `limit=1..500` and `offset=0..1000000`.
 
 ## Deliberate exclusions
 
-- Balance sheet presentation and retained-earnings roll-forward.
+- Automatic retained-earnings closing entries and roll-forward.
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Cash-flow statement, budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
 - Export to PDF, XLSX, CSV and scheduled delivery.
-- Period close, lock dates and post-close adjustment controls.
+- Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These are separate milestones and must not be inferred from the three reports in this v1 scope.

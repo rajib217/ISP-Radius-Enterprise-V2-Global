@@ -1,6 +1,6 @@
 # Billing and Financial Workflow Design v1
 
-Last reviewed: 2026-12-05
+Last reviewed: 2026-12-07
 
 ## 1. Purpose and scope
 
@@ -17,7 +17,7 @@ The current baseline migration `0001_core.sql` already creates:
 - A deferred constraint trigger that rejects a posted journal with fewer than two lines, more than one currency or unequal debit and credit totals.
 - A trigger preventing journal-line insert/update/delete when the parent journal is posted or reversed.
 
-The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1 and 0035 Payment/Refund Receipts v1. Migration 0036 adds Bank Statement Reconciliation v1 on the current review branch. Tax and full balance reconciliation remain pending.
+The usage metering migration records tenant-scoped usage deltas linked to accounting events. The current schema includes migrations 0028 ledger integrity hardening, 0029 Invoice Engine v1, 0030 Payment Intake v1, 0031 Payment Allocation/Reversal v1, 0032 Refund Recording v1, 0033 Credit Note v1, 0034 Debit Note v1, 0035 Payment/Refund Receipts v1, 0036 Bank Statement Reconciliation v1 and 0037 Fiscal Period Close v1. Accounting reports, balance sheet reporting and fiscal-period close are merged. Tax, FX, statutory compliance and full bank opening/closing-balance reconciliation remain pending.
 
 This is a baseline capability inventory, not a complete audit of every source file or runtime path.
 
@@ -150,7 +150,7 @@ All mutation requests require authenticated operator session, tenant derived fro
 6. [x] Implement credit notes against outstanding, tax-free invoices (migration 0033, PR #28 merged; CI run #767 green).
 7. [x] Implement debit notes against issued, tax-free invoices (migration 0034, PR #29 merged; CI run #791 green).
 8. [x] Implement immutable payment and refund receipts (migration 0035, PR #30 merged; CI run #819 green). PDF generation and delivery remain separate.
-9. [in progress] Implement canonical bank-statement import, exact matching, match history and batch close (migration 0036, `feature/payment-reconciliation-v1`; CI pending).
+9. [x] Implement canonical bank-statement import, exact matching, match history and batch close (migration 0036, PR #31 merged).
 10. Add operator API contracts and frontend integration only after backend behavior is stable.
 11. Add migration/backup/restore/upgrade tests before production release.
 
@@ -242,3 +242,7 @@ Fiscal Period Close and Trial Balance v1 is under review on `feature/fiscal-peri
 Period boundaries are inclusive tenant-local dates. Only completed non-overlapping ranges can close. Draft journals and open overlapping bank statement batches block close. Tenant row locks serialize close against journal and statement-batch writes; the database rejects journal creation/posting in a closed range. A linked reversal remains possible only when its new reversal journal is posted in an open period.
 
 Snapshots preserve account code/name/type, cumulative debit/credit totals and debit/credit balances as of period end. Live and closed trial balances are checked independently per currency. No period reopen, closing entries, income statement, balance sheet, cash flow, tax/VAT or FX reporting is included in v1. See `docs/FISCAL_PERIOD_API_V1.md`.
+
+
+## Accounting reporting and period-close implementation status (2026-12-07)
+Read-only trial balance, general ledger and income statement reports are merged in PR #34. The tenant-scoped as-of balance sheet is merged in PR #36 and reports assets, liabilities and equity by currency, including unclosed accumulated earnings derived from posted/reversed revenue and expense history. Fiscal Period Close v1 is merged in PR #37 with immutable closure records, period-end trial-balance snapshots, tenant-local completed-period validation and database-enforced journal/statement-batch close controls. These reports are management controls, not jurisdiction-specific statutory statements. Automatic closing journals, retained-earnings roll-forward, cash flow, tax/VAT and FX remain separate milestones.
