@@ -212,3 +212,13 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Closing journals are effective inside the closed period and are included in its immutable trial-balance snapshot.
 - Income-statement reports exclude closing journals and linked reversals so historical operating results remain visible.
 - Periods closed without the explicit income-statement closing option remain unchanged; closing cannot be added retroactively to an already closed period. PR #39 merged this capability to `main`.
+
+
+## 0039: Cash Flow Statement v1
+
+- Adds effective-dated tenant-scoped cash-flow account classifications: cash equivalent, operating, investing and financing.
+- Cash-equivalent designation is permanent for an account; it must be an asset account and must be effective at the start of the requested report range.
+- Non-cash account classifications can change prospectively. The previous interval is closed and retained as history; profile rows cannot be deleted.
+- Account profiles are tenant-bound, actor-attributed and reasoned. Referenced accounts cannot be deactivated.
+- The direct-method cash-flow report is read-only, currency-separated, includes posted/reversed journal history, and reconciles opening cash plus net movement to ledger closing cash.
+- Unclassified cash movements are returned explicitly; the report distinguishes a balanced cash reconciliation from complete activity classification.

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from isp_radius.billing.reports import (
     get_balance_sheet,
+    get_cash_flow_statement,
     get_general_ledger,
     get_income_statement,
     get_trial_balance,
@@ -93,6 +94,27 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except LookupError:
             raise HTTPException(status_code=404, detail="Tenant not found") from None
         except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/reports/accounting/cash-flow-statement")
+    def cash_flow_statement(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            return _response(
+                get_cash_flow_statement(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
     @router.get("/operator/reports/accounting/accounts/{account_id}/ledger")
