@@ -177,9 +177,16 @@ def update_chart_account(
                 SELECT 1 FROM payment_posting_profiles
                  WHERE tenant_id = %s
                    AND %s IN (settlement_account_id, customer_credit_account_id)
+            ) OR EXISTS (
+                SELECT 1 FROM fiscal_period_closing_profiles
+                 WHERE tenant_id = %s AND retained_earnings_account_id = %s
+            ) OR EXISTS (
+                SELECT 1 FROM fiscal_period_closing_entries
+                 WHERE tenant_id = %s AND retained_earnings_account_id = %s
             )
             """,
-            (tenant_id, account_id, tenant_id, account_id),
+            (tenant_id, account_id, tenant_id, account_id,
+             tenant_id, account_id, tenant_id, account_id),
         ).fetchone()[0]
         if referenced:
             raise ValueError("account is referenced by a posting profile and cannot be deactivated")
