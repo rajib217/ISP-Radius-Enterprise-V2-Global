@@ -42,9 +42,9 @@ Configure one active equity account per tenant/currency:
 - `GET /operator/finance/fiscal-periods/closing-profiles`
 - `PUT /operator/finance/fiscal-periods/closing-profiles/{currency}` with `{"retained_earnings_account_id":"<uuid>"}`
 
-The close request defaults `close_income_statement` to `false`, preserving the original v1 behavior. When explicitly true, the service creates one balanced closing journal per currency with non-zero revenue/expense balances before inserting the immutable closure. Revenue and expense balances are zeroed into the configured retained-earnings equity account, and the close snapshot captures the posted closing journal. The closing-entry record is immutable. A period already closed without this option cannot be retroactively changed.
+The close request defaults `close_income_statement` to `false`, preserving the original v1 behavior. When explicitly true, the service closes the cumulative posted/reversed revenue and expense balances through the inclusive period end. It creates one balanced closing journal per currency with non-zero P&L balances before inserting the immutable closure. Revenue and expense balances are zeroed into the configured retained-earnings equity account, and the close snapshot captures the posted closing journal. The closing-entry record is immutable. A period already closed without this option cannot be retroactively changed.
 
-Income-statement reports exclude closing journals and any linked reversal, preserving historical operating results. The general ledger and trial balance continue to show the closing journal for auditability. Currencies are closed independently; no FX conversion is performed.
+Income-statement reports exclude closing journals and any linked reversal, preserving historical operating results. The general ledger and trial balance continue to show the closing journal for auditability. Currencies are closed independently; no FX conversion is performed. Closure detail responses include `income_statement_closed` and a `closing_entries` array with currency, journal ID, retained-earnings account ID and signed net income.
 
 ## Trial balance
 

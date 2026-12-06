@@ -207,7 +207,7 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 ## 0038: Fiscal Period Closing Entries v1
 
 - Adds tenant/currency retained-earnings account profiles, validated as active equity accounts in the matching currency.
-- Optionally closes revenue and expense balances into the configured retained-earnings account before the immutable period-end trial-balance snapshot is captured.
+- Optionally closes cumulative posted/reversed revenue and expense balances through period end into the configured retained-earnings account before the immutable period-end trial-balance snapshot is captured.
 - Records the posted closing journal and net income per currency in append-only fiscal-period closing history.
 - Closing journals are effective inside the closed period and are included in its immutable trial-balance snapshot.
 - Income-statement reports exclude closing journals and linked reversals so historical operating results remain visible.

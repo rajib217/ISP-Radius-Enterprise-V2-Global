@@ -195,4 +195,4 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Generate balanced per-currency closing journals before immutable period snapshots are captured.
 - [x] Preserve income-statement results by excluding closing journals and linked reversals while retaining full general-ledger audit history.
 - [x] Keep closing opt-in and reject retroactive changes to periods closed without the option.
-- [ ] Add PostgreSQL integration coverage, API tests, migration validation and CI; merge only after all required jobs pass.
+- [ ] Complete PostgreSQL integration coverage, API contract validation, migration validation and CI; merge only after all required jobs pass.
