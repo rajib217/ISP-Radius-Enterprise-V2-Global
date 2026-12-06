@@ -4400,8 +4400,8 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
             tenant_today = connection.execute(
                 "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date"
             ).fetchone()[0]
-            date_to = tenant_today.replace(day=1) - timedelta(days=1)
-            date_from = date_to.replace(day=1)
+            date_from = tenant_today
+            date_to = date_from + timedelta(days=40)
             before_period = date_from - timedelta(days=2)
             operating_day = date_from + timedelta(days=10)
             reclassified_day = date_from + timedelta(days=25)

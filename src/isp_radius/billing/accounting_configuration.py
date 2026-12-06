@@ -446,7 +446,7 @@ def configure_cash_flow_account_profile(
 
     with connection.transaction():
         tenant = connection.execute(
-            "SELECT id FROM tenants WHERE id = %s FOR UPDATE",
+            "SELECT timezone FROM tenants WHERE id = %s FOR UPDATE",
             (tenant_id,),
         ).fetchone()
         if tenant is None:
@@ -492,6 +492,14 @@ def configure_cash_flow_account_profile(
             if effective_from <= current_from:
                 raise ValueError(
                     "new cash-flow classification must start after the current profile"
+                )
+            tenant_today = connection.execute(
+                "SELECT (clock_timestamp() AT TIME ZONE %s)::date",
+                (tenant[0],),
+            ).fetchone()[0]
+            if effective_from < tenant_today:
+                raise ValueError(
+                    "cash-flow reclassification must be effective today or later"
                 )
             connection.execute(
                 """
