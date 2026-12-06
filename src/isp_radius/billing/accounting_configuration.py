@@ -479,12 +479,18 @@ def configure_cash_flow_account_profile(
             current_classification, current_from = current
             if current_classification == "cash_equivalent" or classification == "cash_equivalent":
                 raise ValueError(
-                    "cash-equivalent designation is permanent; configure a new asset account to change it"
+                    "cash-equivalent designation is permanent; configure a new asset "
+                    "account to change it"
                 )
             if classification == current_classification:
-                raise ValueError("new cash-flow classification must differ from the current classification")
+                raise ValueError(
+                    "new cash-flow classification must differ from the current "
+                    "classification"
+                )
             if effective_from <= current_from:
-                raise ValueError("new cash-flow classification must start after the current profile")
+                raise ValueError(
+                    "new cash-flow classification must start after the current profile"
+                )
             connection.execute(
                 """
                 UPDATE cash_flow_account_profiles

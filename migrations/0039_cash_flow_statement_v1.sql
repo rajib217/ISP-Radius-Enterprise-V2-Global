@@ -125,7 +125,8 @@ BEGIN
          WHERE profile.tenant_id = OLD.tenant_id
            AND profile.account_id = OLD.id
     ) THEN
-        RAISE EXCEPTION 'Account is referenced by cash-flow profile history and cannot be deactivated';
+        RAISE EXCEPTION 'Account is referenced by cash-flow profile history '
+            'and cannot be deactivated';
     END IF;
     RETURN NEW;
 END;
