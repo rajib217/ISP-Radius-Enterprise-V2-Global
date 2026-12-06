@@ -4206,7 +4206,10 @@ def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
                 retained_earnings_account_id=accounts[("BDT", "equity")],
                 updated_by=operator_id,
             )
-            with pytest.raises(ValueError, match="configure an active retained-earnings equity account for USD"):
+            with pytest.raises(
+                ValueError,
+                match="configure an active retained-earnings equity account for USD",
+            ):
                 close_fiscal_period(
                     connection,
                     tenant_id=tenant_id,
