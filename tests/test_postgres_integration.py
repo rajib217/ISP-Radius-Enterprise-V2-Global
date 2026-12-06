@@ -4329,6 +4329,7 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
     from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.accounting_configuration import (
         configure_cash_flow_account_profile,
+        list_cash_flow_account_profiles,
     )
     from isp_radius.billing.reports import get_cash_flow_statement
 
@@ -4504,6 +4505,19 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
                     reason="Identify bank or cash account for direct-method reporting",
                     configured_by=operator_id,
                 )
+            with pytest.raises(
+                ValueError, match="cash-equivalent accounts must have account_type asset"
+            ):
+                configure_cash_flow_account_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    account_id=accounts[("BDT", "revenue")],
+                    classification="cash_equivalent",
+                    effective_from=date_from,
+                    reason="Revenue account cannot be a cash-equivalent account",
+                    configured_by=operator_id,
+                )
+
             for currency, key, classification in (
                 ("BDT", "revenue", "operating"),
                 ("BDT", "expense", "operating"),
@@ -4529,6 +4543,16 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
                 reason="Reclassify later equipment-related cash movement prospectively",
                 configured_by=operator_id,
             )
+            profile_history = list_cash_flow_account_profiles(
+                connection, tenant_id=tenant_id
+            )["items"]
+            equipment_history = [
+                item for item in profile_history
+                if str(item["account_id"]) == accounts[("BDT", "equipment")]
+            ]
+            assert len(equipment_history) == 2
+            assert equipment_history[0]["effective_to"] == date_from + timedelta(days=20)
+            assert equipment_history[1]["effective_from"] == date_from + timedelta(days=20)
 
             with pytest.raises(ValueError, match="cash-equivalent designation is permanent"):
                 configure_cash_flow_account_profile(
