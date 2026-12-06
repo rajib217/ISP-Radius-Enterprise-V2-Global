@@ -75,6 +75,7 @@ def configure_fiscal_period_closing_profile(
         or len(currency) != 3
         or not currency.isalpha()
         or currency.upper() != currency
+        or not currency.isascii()
     ):
         raise ValueError("currency must be a three-letter uppercase code")
     account = connection.execute(

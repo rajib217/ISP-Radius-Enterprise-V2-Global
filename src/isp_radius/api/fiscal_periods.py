@@ -81,7 +81,7 @@ def _audit(
         (
             str(uuid4()), principal.tenant_id, principal.user_id, action,
             target_type, target_id, request.headers.get("X-Request-ID", "")[:128] or None,
-            json.dumps(metadata),
+            json.dumps(metadata, default=str),
         ),
     )
 

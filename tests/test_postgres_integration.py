@@ -4077,3 +4077,197 @@ def test_fiscal_period_close_snapshots_trial_balance_and_blocks_late_journals():
                 )
     finally:
         connection.close()
+
+
+def test_fiscal_period_closing_entries_zero_pnl_and_roll_forward_per_currency():
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.reports import get_balance_sheet, get_income_statement
+    from isp_radius.finance.periods import (
+        close_fiscal_period,
+        configure_fiscal_period_closing_profile,
+        get_fiscal_period_trial_balance,
+    )
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    accounts = {}
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'Closing Entries Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"closing-entries-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id,
+                    f"closing-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("closing-entries-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            for currency in ("BDT", "USD"):
+                for code, name, account_type in (
+                    ("1000-CASH", "Cash", "asset"),
+                    ("4000-REVENUE", "Service Revenue", "revenue"),
+                    ("5000-EXPENSE", "Operating Expense", "expense"),
+                    ("3000-RETAINED", "Retained Earnings", "equity"),
+                ):
+                    account_id = str(uuid4())
+                    accounts[(currency, account_type)] = account_id
+                    connection.execute(
+                        """
+                        INSERT INTO chart_of_accounts (
+                            id, tenant_id, code, name, account_type, currency
+                        ) VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            account_id, tenant_id, f"{currency}-{code}",
+                            f"{currency} {name}", account_type, currency,
+                        ),
+                    )
+            tenant_today = connection.execute(
+                "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date"
+            ).fetchone()[0]
+            period_end = tenant_today.replace(day=1) - timedelta(days=1)
+            period_start = period_end.replace(day=1)
+            entry_date = period_start + timedelta(days=10)
+            entry_time = datetime(
+                entry_date.year, entry_date.month, entry_date.day, 12, tzinfo=UTC
+            )
+
+            def post_journal(reference, currency, debit_account, credit_account, amount):
+                journal_id = str(uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO journal_entries (
+                        id, tenant_id, reference, description, effective_at
+                    ) VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (
+                        journal_id, tenant_id, reference,
+                        f"Integration posting {reference}", entry_time,
+                    ),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO journal_lines (
+                        id, tenant_id, journal_entry_id, account_id,
+                        line_number, side, amount, currency
+                    ) VALUES
+                        (%s, %s, %s, %s, 1, 'debit', %s, %s),
+                        (%s, %s, %s, %s, 2, 'credit', %s, %s)
+                    """,
+                    (
+                        str(uuid4()), tenant_id, journal_id, debit_account, amount, currency,
+                        str(uuid4()), tenant_id, journal_id, credit_account, amount, currency,
+                    ),
+                )
+                connection.execute(
+                    "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                    (tenant_id, journal_id),
+                )
+
+            post_journal("CLOSE-BDT-REVENUE", "BDT", accounts[("BDT", "asset")], accounts[("BDT", "revenue")], 100)
+            post_journal("CLOSE-BDT-EXPENSE", "BDT", accounts[("BDT", "expense")], accounts[("BDT", "asset")], 30)
+            post_journal("CLOSE-USD-REVENUE", "USD", accounts[("USD", "asset")], accounts[("USD", "revenue")], 50)
+            post_journal("CLOSE-USD-EXPENSE", "USD", accounts[("USD", "expense")], accounts[("USD", "asset")], 10)
+
+            for currency in ("BDT", "USD"):
+                configure_fiscal_period_closing_profile(
+                    connection,
+                    tenant_id=tenant_id,
+                    currency=currency,
+                    retained_earnings_account_id=accounts[(currency, "equity")],
+                    updated_by=operator_id,
+                )
+
+            closure = close_fiscal_period(
+                connection,
+                tenant_id=tenant_id,
+                closed_by=operator_id,
+                period_start=period_start,
+                period_end=period_end,
+                reason="Reviewed period and transfer operating result into retained earnings",
+                close_income_statement=True,
+            )
+            assert closure["created"] is True
+            assert closure["income_statement_closed"] is True
+            assert len(closure["closing_entries"]) == 2
+            assert {
+                item["currency"]: item["net_income"]
+                for item in closure["closing_entries"]
+            } == {"BDT": Decimal("70.0000"), "USD": Decimal("40.0000")}
+
+            snapshot = get_fiscal_period_trial_balance(
+                connection, tenant_id=tenant_id, closure_id=str(closure["id"])
+            )
+            assert snapshot["balanced"] is True
+            for currency, net_income in (("BDT", Decimal("70.0000")), ("USD", Decimal("40.0000"))):
+                revenue = next(item for item in snapshot["items"] if str(item["account_id"]) == accounts[(currency, "revenue")])
+                expense = next(item for item in snapshot["items"] if str(item["account_id"]) == accounts[(currency, "expense")])
+                retained = next(item for item in snapshot["items"] if str(item["account_id"]) == accounts[(currency, "equity")])
+                assert revenue["debit_balance"] == Decimal("0.0000")
+                assert revenue["credit_balance"] == Decimal("0.0000")
+                assert expense["debit_balance"] == Decimal("0.0000")
+                assert expense["credit_balance"] == Decimal("0.0000")
+                assert retained["credit_balance"] == net_income
+
+            income_statement = get_income_statement(
+                connection, tenant_id=tenant_id, date_from=period_start, date_to=period_end
+            )
+            assert {
+                item["currency"]: item["net_income"]
+                for item in income_statement["currency_totals"]
+            } == {"BDT": Decimal("70.0000"), "USD": Decimal("40.0000")}
+
+            balance_sheet = get_balance_sheet(connection, tenant_id=tenant_id, as_of=period_end)
+            assert balance_sheet["is_balanced"] is True
+            assert {
+                item["currency"]: item["unclosed_accumulated_earnings"]
+                for item in balance_sheet["currency_totals"]
+            } == {"BDT": Decimal("0.0000"), "USD": Decimal("0.0000")}
+            assert {
+                item["currency"]: item["total_equity"]
+                for item in balance_sheet["currency_totals"]
+            } == {"BDT": Decimal("70.0000"), "USD": Decimal("40.0000")}
+
+            duplicate = close_fiscal_period(
+                connection,
+                tenant_id=tenant_id,
+                closed_by=operator_id,
+                period_start=period_start,
+                period_end=period_end,
+                reason="Repeated idempotent close request",
+                close_income_statement=True,
+            )
+            assert duplicate["created"] is False
+            assert [
+                item["journal_entry_id"] for item in duplicate["closing_entries"]
+            ] == [
+                item["journal_entry_id"] for item in closure["closing_entries"]
+            ]
+            with pytest.raises(ValueError, match="different income-statement closing setting"):
+                close_fiscal_period(
+                    connection,
+                    tenant_id=tenant_id,
+                    closed_by=operator_id,
+                    period_start=period_start,
+                    period_end=period_end,
+                    reason="Conflicting duplicate close request",
+                    close_income_statement=False,
+                )
+    finally:
+        connection.close()
