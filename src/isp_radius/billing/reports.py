@@ -516,6 +516,22 @@ def get_cash_flow_statement(
     tenant_id = _tenant_uuid(tenant_id)
     _date_range(date_from, date_to)
     timezone = _tenant_timezone(connection, tenant_id)
+    future_cash_accounts = connection.execute(
+        """
+        SELECT COUNT(*)
+          FROM cash_flow_account_profiles
+         WHERE tenant_id = %s
+           AND classification = 'cash_equivalent'
+           AND effective_from > %s
+           AND effective_from <= %s
+        """,
+        (tenant_id, date_from, date_to),
+    ).fetchone()[0]
+    if future_cash_accounts:
+        raise ValueError(
+            "cash-equivalent accounts must be effective on or before date_from "
+            "for the full report range"
+        )
     cash_accounts = connection.execute(
         """
         SELECT account.id, account.code, account.name, account.currency

@@ -27,6 +27,10 @@ CREATE UNIQUE INDEX cash_flow_account_profiles_current_idx
 CREATE INDEX cash_flow_account_profiles_classification_idx
     ON cash_flow_account_profiles (tenant_id, classification, effective_from);
 
+CREATE INDEX IF NOT EXISTS journal_entries_tenant_effective_at_idx
+    ON journal_entries (tenant_id, effective_at)
+    WHERE status IN ('posted', 'reversed');
+
 CREATE FUNCTION guard_cash_flow_account_profile_insert() RETURNS TRIGGER
 LANGUAGE plpgsql AS $cash_flow_profile_insert$
 DECLARE
@@ -44,6 +48,9 @@ BEGIN
     END IF;
     IF NEW.classification = 'cash_equivalent' AND account_type <> 'asset' THEN
         RAISE EXCEPTION 'Cash-equivalent accounts must have account_type asset';
+    END IF;
+    IF NEW.classification = 'cash_equivalent' AND NEW.effective_to IS NOT NULL THEN
+        RAISE EXCEPTION 'Cash-equivalent classification must remain active for account history';
     END IF;
     IF EXISTS (
         SELECT 1

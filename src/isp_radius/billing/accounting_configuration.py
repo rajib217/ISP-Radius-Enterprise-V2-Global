@@ -194,7 +194,9 @@ def update_chart_account(
              tenant_id, account_id),
         ).fetchone()[0]
         if referenced:
-            raise ValueError("account is referenced by a posting profile and cannot be deactivated")
+            raise ValueError(
+                "account is referenced by an accounting or cash-flow profile and cannot be deactivated"
+            )
     row = connection.execute(
         """
         UPDATE chart_of_accounts
