@@ -2832,6 +2832,12 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
             assert get_invoice_outstanding_balance(
                 connection, tenant_id=tenant_id, invoice_id=second_invoice_id
             )["outstanding_amount"] == Decimal("0.0000")
+            historical_aging = get_ar_aging_report(
+                connection,
+                tenant_id=tenant_id,
+                as_of=date(2026, 12, 6),
+            )
+            assert historical_aging["total"] == 0
             aging = get_ar_aging_report(
                 connection,
                 tenant_id=tenant_id,
