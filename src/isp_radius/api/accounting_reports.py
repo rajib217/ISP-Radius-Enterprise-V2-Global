@@ -59,7 +59,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
-    @router.get("/operator/reports/accounts-receivable/aging")
+    @router.get("/operator/reports/accounting/accounts-receivable-aging")
     def accounts_receivable_aging(
         as_of: date,
         connection: psycopg.Connection = database_injection,
