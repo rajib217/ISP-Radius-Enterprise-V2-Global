@@ -54,7 +54,7 @@ Last updated: 2026-12-07
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals (PR #39). Migration 0039 adds effective-dated cash-flow account profiles and direct-method reporting; it is under review on `feature/cash-flow-statement-v1`.
+- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals (PR #39). Migration 0039 adds effective-dated cash-flow account profiles and direct-method reporting (PR #41).
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +64,7 @@ Last updated: 2026-12-07
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27), Credit Note v1 (PR #28), Debit Note v1 (PR #29), receipts v1 (PR #30), bank reconciliation v1 (PR #31), accounting reports v1 (PR #34), accounting configuration v1 (PR #35), balance sheet report v1 (PR #36) and fiscal-period close v1 (PR #37) are merged.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27), Credit Note v1 (PR #28), Debit Note v1 (PR #29), receipts v1 (PR #30), bank reconciliation v1 (PR #31), accounting reports v1 (PR #34), accounting configuration v1 (PR #35), balance sheet report v1 (PR #36) and fiscal-period close v1 (PR #37), optional fiscal-period closing entries v1 (PR #39) and cash-flow statement v1 (PR #41) are merged.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -178,3 +178,12 @@ Last updated: 2026-12-07
 - The direct-method report is currency-separated, includes posted/reversed journal history, excludes internal cash transfers and reconciles opening cash plus net movement to ledger closing cash.
 - Unclassified cash movement is returned explicitly. A report can reconcile while still indicating incomplete activity classification.
 - PostgreSQL integration coverage and CI are pending.
+
+
+## Merged milestone: Cash Flow Statement v1 (PR #41)
+- Merged to `main` on 2026-12-07 as commit `841195e930a9b4419cfad305a5357cd805daefb3`.
+- Migration 0039 adds tenant-scoped, effective-dated cash-flow account profiles for cash equivalents, operating, investing and financing activities.
+- Cash-equivalent designation is restricted to asset accounts and permanent. Non-cash classifications can be changed prospectively while preserving prior effective intervals, operator attribution and reason.
+- The read-only direct-method report uses tenant-local inclusive dates, preserves posted/reversed journal history, separates currencies, excludes internal transfers between cash-equivalent accounts and reconciles opening cash to ledger closing cash.
+- Signed and gross unclassified movement are exposed so offsetting unclassified flows cannot incorrectly appear fully classified. CI validation passed: 471 tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation.
+- No FX conversion, indirect-method statement, tax/VAT reporting or statutory-compliance claim is included.

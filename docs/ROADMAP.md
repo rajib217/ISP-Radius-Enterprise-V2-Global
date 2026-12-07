@@ -180,7 +180,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Block journal creation/posting in closed periods while permitting linked reversals posted in an open period.
 - [x] Live and immutable snapshot trial-balance services and authenticated operator APIs.
 - [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed all required jobs.
-- [ ] Period reopen, tax/VAT, FX and statutory reporting remain separate milestones. Optional closing entries and retained-earnings roll-forward are implemented in the section below; cash-flow reporting is tracked separately.
+- [ ] Period reopen, tax/VAT, FX and statutory reporting remain separate milestones. Optional closing entries and retained-earnings roll-forward are implemented in the section below; cash-flow reporting is implemented in PR #41.
 
 ### Balance Sheet Report v1 (merged PR #36, CI run #972 green)
 - [x] Implement tenant-scoped balance sheet as of a tenant-local date.
@@ -198,9 +198,9 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, API contract, migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed. Test suite: 469 passed, 1 warning.
 
 
-### Cash Flow Statement v1 (implementation branch)
+### Cash Flow Statement v1 (merged PR #41, CI green)
 - [x] Add tenant-scoped, effective-dated cash-equivalent and operating/investing/financing account classifications.
 - [x] Implement a currency-separated direct-method report with opening balance, activity totals and ledger closing-balance reconciliation.
 - [x] Preserve posted/reversed journal history, exclude internal cash transfers and expose unclassified cash movement.
 - [x] Add read-only operator report API, account-profile APIs, PostgreSQL integration coverage and API documentation.
-- [ ] Complete migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI; merge only after all required jobs pass.
+- [x] Migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed; 471 tests passed and PR #41 merged.
