@@ -1810,7 +1810,6 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
         issue_invoice,
     )
     from isp_radius.billing.payments import record_manual_payment
-    from isp_radius.billing.reports import get_ar_aging_report
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
@@ -2491,6 +2490,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
     from threading import Barrier
 
     from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.reports import get_ar_aging_report
     from isp_radius.billing.allocations import (
         create_payment_allocation,
         get_invoice_outstanding_balance,
