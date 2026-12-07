@@ -484,3 +484,261 @@ def get_balance_sheet(
         "earnings_basis": "cumulative_unclosed_revenue_less_expenses",
         "is_balanced": all(item["is_balanced"] for item in currency_totals),
     }
+
+
+
+def _cash_flow_activity(
+    cash_delta: Decimal,
+    operating_delta: Decimal,
+    investing_delta: Decimal,
+    financing_delta: Decimal,
+) -> dict[str, Decimal]:
+    operating = -operating_delta
+    investing = -investing_delta
+    financing = -financing_delta
+    unclassified = cash_delta - operating - investing - financing
+    return {
+        "operating_cash_flow": operating,
+        "investing_cash_flow": investing,
+        "financing_cash_flow": financing,
+        "unclassified_cash_flow": unclassified,
+    }
+
+
+def get_cash_flow_statement(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    date_from: date,
+    date_to: date,
+) -> dict[str, object]:
+    """Return a currency-separated direct-method cash-flow statement."""
+    tenant_id = _tenant_uuid(tenant_id)
+    _date_range(date_from, date_to)
+    timezone = _tenant_timezone(connection, tenant_id)
+    future_cash_accounts = connection.execute(
+        """
+        SELECT COUNT(*)
+          FROM cash_flow_account_profiles
+         WHERE tenant_id = %s
+           AND classification = 'cash_equivalent'
+           AND effective_from > %s
+           AND effective_from <= %s
+        """,
+        (tenant_id, date_from, date_to),
+    ).fetchone()[0]
+    if future_cash_accounts:
+        raise ValueError(
+            "cash-equivalent accounts must be effective on or before date_from "
+            "for the full report range"
+        )
+    cash_accounts = connection.execute(
+        """
+        SELECT account.id, account.code, account.name, account.currency
+          FROM cash_flow_account_profiles profile
+          JOIN chart_of_accounts account
+            ON account.tenant_id = profile.tenant_id
+           AND account.id = profile.account_id
+         WHERE profile.tenant_id = %s
+           AND profile.classification = 'cash_equivalent'
+           AND profile.effective_from <= %s
+           AND (profile.effective_to IS NULL OR profile.effective_to > %s)
+         ORDER BY account.currency, account.code, account.id
+        """,
+        (tenant_id, date_from, date_from),
+    ).fetchall()
+    if not cash_accounts:
+        raise ValueError(
+            "configure at least one cash-equivalent account effective on date_from"
+        )
+    cash_account_items = [
+        {
+            "account_id": row[0],
+            "code": row[1],
+            "name": row[2],
+            "currency": row[3],
+        }
+        for row in cash_accounts
+    ]
+    currencies = sorted({row[3] for row in cash_accounts})
+
+    opening_rows = connection.execute(
+        """
+        WITH cash_accounts AS (
+            SELECT account.id, account.currency
+              FROM cash_flow_account_profiles profile
+              JOIN chart_of_accounts account
+                ON account.tenant_id = profile.tenant_id
+               AND account.id = profile.account_id
+             WHERE profile.tenant_id = %s
+               AND profile.classification = 'cash_equivalent'
+               AND profile.effective_from <= %s
+               AND (profile.effective_to IS NULL OR profile.effective_to > %s)
+        )
+        SELECT cash_accounts.currency,
+               COALESCE(SUM(
+                   CASE WHEN entry.id IS NOT NULL THEN
+                       CASE WHEN line.side = 'debit'
+                            THEN line.amount ELSE -line.amount END
+                   ELSE 0 END
+               ), 0)
+          FROM cash_accounts
+          LEFT JOIN journal_lines line
+            ON line.tenant_id = %s AND line.account_id = cash_accounts.id
+          LEFT JOIN journal_entries entry
+            ON entry.tenant_id = line.tenant_id
+           AND entry.id = line.journal_entry_id
+           AND entry.status IN ('posted', 'reversed')
+           AND entry.effective_at < ((%s::date)::timestamp AT TIME ZONE %s)
+         GROUP BY cash_accounts.currency
+        """,
+        (tenant_id, date_from, date_from, tenant_id, date_from, timezone),
+    ).fetchall()
+    opening = {row[0]: row[1] or _ZERO for row in opening_rows}
+
+    closing_rows = connection.execute(
+        """
+        WITH cash_accounts AS (
+            SELECT account.id, account.currency
+              FROM cash_flow_account_profiles profile
+              JOIN chart_of_accounts account
+                ON account.tenant_id = profile.tenant_id
+               AND account.id = profile.account_id
+             WHERE profile.tenant_id = %s
+               AND profile.classification = 'cash_equivalent'
+               AND profile.effective_from <= %s
+               AND (profile.effective_to IS NULL OR profile.effective_to > %s)
+        )
+        SELECT cash_accounts.currency,
+               COALESCE(SUM(
+                   CASE WHEN entry.id IS NOT NULL THEN
+                       CASE WHEN line.side = 'debit'
+                            THEN line.amount ELSE -line.amount END
+                   ELSE 0 END
+               ), 0)
+          FROM cash_accounts
+          LEFT JOIN journal_lines line
+            ON line.tenant_id = %s AND line.account_id = cash_accounts.id
+          LEFT JOIN journal_entries entry
+            ON entry.tenant_id = line.tenant_id
+           AND entry.id = line.journal_entry_id
+           AND entry.status IN ('posted', 'reversed')
+           AND entry.effective_at < ((%s::date + 1)::timestamp AT TIME ZONE %s)
+         GROUP BY cash_accounts.currency
+        """,
+        (tenant_id, date_from, date_from, tenant_id, date_to, timezone),
+    ).fetchall()
+    ledger_closing = {row[0]: row[1] or _ZERO for row in closing_rows}
+
+    activity_rows = connection.execute(
+        """
+        WITH per_entry AS (
+            SELECT entry.id, line.currency,
+                   COALESCE(SUM(
+                       CASE WHEN profile.classification = 'cash_equivalent'
+                            THEN CASE WHEN line.side = 'debit'
+                                      THEN line.amount ELSE -line.amount END
+                            ELSE 0 END
+                   ), 0) AS cash_delta,
+                   COALESCE(SUM(
+                       CASE WHEN profile.classification = 'operating'
+                            THEN CASE WHEN line.side = 'debit'
+                                      THEN line.amount ELSE -line.amount END
+                            ELSE 0 END
+                   ), 0) AS operating_delta,
+                   COALESCE(SUM(
+                       CASE WHEN profile.classification = 'investing'
+                            THEN CASE WHEN line.side = 'debit'
+                                      THEN line.amount ELSE -line.amount END
+                            ELSE 0 END
+                   ), 0) AS investing_delta,
+                   COALESCE(SUM(
+                       CASE WHEN profile.classification = 'financing'
+                            THEN CASE WHEN line.side = 'debit'
+                                      THEN line.amount ELSE -line.amount END
+                            ELSE 0 END
+                   ), 0) AS financing_delta
+              FROM journal_entries entry
+              JOIN journal_lines line
+                ON line.tenant_id = entry.tenant_id
+               AND line.journal_entry_id = entry.id
+              LEFT JOIN cash_flow_account_profiles profile
+                ON profile.tenant_id = line.tenant_id
+               AND profile.account_id = line.account_id
+               AND (entry.effective_at AT TIME ZONE %s)::date >= profile.effective_from
+               AND (
+                   profile.effective_to IS NULL
+                   OR (entry.effective_at AT TIME ZONE %s)::date < profile.effective_to
+               )
+             WHERE entry.tenant_id = %s
+               AND entry.status IN ('posted', 'reversed')
+               AND entry.effective_at >= ((%s::date)::timestamp AT TIME ZONE %s)
+               AND entry.effective_at < ((%s::date + 1)::timestamp AT TIME ZONE %s)
+             GROUP BY entry.id, line.currency
+        )
+        SELECT currency,
+               SUM(cash_delta) AS net_change_in_cash,
+               SUM(operating_delta) AS operating_delta,
+               SUM(investing_delta) AS investing_delta,
+               SUM(financing_delta) AS financing_delta,
+               SUM(ABS(
+                   cash_delta + operating_delta + investing_delta + financing_delta
+               )) AS unclassified_cash_movement
+          FROM per_entry
+         WHERE cash_delta <> 0
+         GROUP BY currency
+        """,
+        (timezone, timezone, tenant_id, date_from, timezone, date_to, timezone),
+    ).fetchall()
+    activity = {
+        row[0]: {
+            "net_change_in_cash": row[1] or _ZERO,
+            **_cash_flow_activity(
+                row[1] or _ZERO,
+                row[2] or _ZERO,
+                row[3] or _ZERO,
+                row[4] or _ZERO,
+            ),
+            "unclassified_cash_movement": row[5] or _ZERO,
+        }
+        for row in activity_rows
+    }
+
+    currency_totals = []
+    for currency in currencies:
+        opening_cash = opening.get(currency, _ZERO)
+        closing_cash = ledger_closing.get(currency, _ZERO)
+        flows = activity.get(currency, {})
+        net_change = flows.get("net_change_in_cash", _ZERO)
+        reconciliation_difference = opening_cash + net_change - closing_cash
+        unclassified = flows.get("unclassified_cash_flow", _ZERO)
+        unclassified_movement = flows.get("unclassified_cash_movement", _ZERO)
+        currency_totals.append(
+            {
+                "currency": currency,
+                "opening_cash": opening_cash,
+                "operating_cash_flow": flows.get("operating_cash_flow", _ZERO),
+                "investing_cash_flow": flows.get("investing_cash_flow", _ZERO),
+                "financing_cash_flow": flows.get("financing_cash_flow", _ZERO),
+                "unclassified_cash_flow": unclassified,
+                "unclassified_cash_movement": unclassified_movement,
+                "net_change_in_cash": net_change,
+                "closing_cash": opening_cash + net_change,
+                "ledger_closing_cash": closing_cash,
+                "reconciliation_difference": reconciliation_difference,
+                "is_reconciled": reconciliation_difference == _ZERO,
+                "classification_complete": unclassified_movement == _ZERO,
+            }
+        )
+    return {
+        "method": "direct",
+        "date_from": date_from,
+        "date_to": date_to,
+        "timezone": timezone,
+        "cash_accounts": cash_account_items,
+        "currency_totals": currency_totals,
+        "is_reconciled": all(item["is_reconciled"] for item in currency_totals),
+        "classification_complete": all(
+            item["classification_complete"] for item in currency_totals
+        ),
+    }

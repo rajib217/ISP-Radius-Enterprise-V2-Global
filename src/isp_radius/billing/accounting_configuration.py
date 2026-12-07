@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from uuid import UUID, uuid4
 
 import psycopg
@@ -183,13 +184,19 @@ def update_chart_account(
             ) OR EXISTS (
                 SELECT 1 FROM fiscal_period_closing_entries
                  WHERE tenant_id = %s AND retained_earnings_account_id = %s
+            ) OR EXISTS (
+                SELECT 1 FROM cash_flow_account_profiles
+                 WHERE tenant_id = %s AND account_id = %s
             )
             """,
             (tenant_id, account_id, tenant_id, account_id,
-             tenant_id, account_id, tenant_id, account_id),
+             tenant_id, account_id, tenant_id, account_id,
+             tenant_id, account_id),
         ).fetchone()[0]
         if referenced:
-            raise ValueError("account is referenced by a posting profile and cannot be deactivated")
+            raise ValueError(
+                "account is referenced by a posting profile or cash-flow profile and cannot be deactivated"
+            )
     row = connection.execute(
         """
         UPDATE chart_of_accounts
@@ -409,4 +416,167 @@ def configure_payment_posting_profile(
         "channel": row[2],
         "settlement_account_id": row[3],
         "customer_credit_account_id": row[4],
+    }
+
+
+
+_CASH_FLOW_CLASSIFICATIONS = {"cash_equivalent", "operating", "investing", "financing"}
+
+
+def configure_cash_flow_account_profile(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    account_id: str,
+    classification: str,
+    effective_from: date,
+    reason: str,
+    configured_by: str,
+) -> dict[str, object]:
+    tenant_id = _tenant_uuid(tenant_id)
+    account_id = _uuid(account_id, "account_id")
+    configured_by = _uuid(configured_by, "configured_by")
+    if classification not in _CASH_FLOW_CLASSIFICATIONS:
+        raise ValueError("unsupported cash-flow classification")
+    if not isinstance(effective_from, date):
+        raise TypeError("effective_from must be a calendar date")
+    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 500:
+        raise ValueError("cash-flow profile reason must contain 3 to 500 characters")
+    reason = reason.strip()
+
+    with connection.transaction():
+        tenant = connection.execute(
+            "SELECT timezone FROM tenants WHERE id = %s FOR UPDATE",
+            (tenant_id,),
+        ).fetchone()
+        if tenant is None:
+            raise LookupError("tenant not found")
+        account = connection.execute(
+            """
+            SELECT id, code, name, account_type, currency, is_active
+              FROM chart_of_accounts
+             WHERE tenant_id = %s AND id = %s
+             FOR UPDATE
+            """,
+            (tenant_id, account_id),
+        ).fetchone()
+        if account is None:
+            raise LookupError("account not found in the active tenant")
+        if not account[5]:
+            raise ValueError("cash-flow profile account must be active")
+        if classification == "cash_equivalent" and account[3] != "asset":
+            raise ValueError("cash-equivalent accounts must have account_type asset")
+
+        current = connection.execute(
+            """
+            SELECT classification, effective_from
+              FROM cash_flow_account_profiles
+             WHERE tenant_id = %s AND account_id = %s
+               AND effective_to IS NULL
+             FOR UPDATE
+            """,
+            (tenant_id, account_id),
+        ).fetchone()
+        if current is not None:
+            current_classification, current_from = current
+            if current_classification == "cash_equivalent" or classification == "cash_equivalent":
+                raise ValueError(
+                    "cash-equivalent designation is permanent; configure a new asset "
+                    "account to change it"
+                )
+            if classification == current_classification:
+                raise ValueError(
+                    "new cash-flow classification must differ from the current "
+                    "classification"
+                )
+            if effective_from <= current_from:
+                raise ValueError(
+                    "new cash-flow classification must start after the current profile"
+                )
+            tenant_today = connection.execute(
+                "SELECT (clock_timestamp() AT TIME ZONE %s)::date",
+                (tenant[0],),
+            ).fetchone()[0]
+            if effective_from < tenant_today:
+                raise ValueError(
+                    "cash-flow reclassification must be effective today or later"
+                )
+            connection.execute(
+                """
+                UPDATE cash_flow_account_profiles
+                   SET effective_to = %s
+                 WHERE tenant_id = %s AND account_id = %s
+                   AND effective_to IS NULL
+                """,
+                (effective_from, tenant_id, account_id),
+            )
+
+        row = connection.execute(
+            """
+            INSERT INTO cash_flow_account_profiles (
+                tenant_id, account_id, classification, effective_from,
+                configured_by, reason
+            ) VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING tenant_id, account_id, classification,
+                      effective_from, effective_to, configured_by, reason, created_at
+            """,
+            (tenant_id, account_id, classification, effective_from, configured_by, reason),
+        ).fetchone()
+    return {
+        "tenant_id": row[0],
+        "account_id": row[1],
+        "classification": row[2],
+        "effective_from": row[3],
+        "effective_to": row[4],
+        "configured_by": row[5],
+        "reason": row[6],
+        "created_at": row[7],
+        "account": {
+            "code": account[1],
+            "name": account[2],
+            "account_type": account[3],
+            "currency": account[4],
+        },
+    }
+
+
+def list_cash_flow_account_profiles(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+) -> dict[str, list[dict[str, object]]]:
+    tenant_id = _tenant_uuid(tenant_id)
+    rows = connection.execute(
+        """
+        SELECT profile.account_id, account.code, account.name,
+               account.account_type, account.currency,
+               profile.classification, profile.effective_from,
+               profile.effective_to, profile.configured_by,
+               profile.reason, profile.created_at
+          FROM cash_flow_account_profiles profile
+          JOIN chart_of_accounts account
+            ON account.tenant_id = profile.tenant_id
+           AND account.id = profile.account_id
+         WHERE profile.tenant_id = %s
+         ORDER BY account.currency, account.code, profile.effective_from
+        """,
+        (tenant_id,),
+    ).fetchall()
+    return {
+        "items": [
+            {
+                "account_id": row[0],
+                "account_code": row[1],
+                "account_name": row[2],
+                "account_type": row[3],
+                "currency": row[4],
+                "classification": row[5],
+                "effective_from": row[6],
+                "effective_to": row[7],
+                "configured_by": row[8],
+                "reason": row[9],
+                "created_at": row[10],
+            }
+            for row in rows
+        ]
     }

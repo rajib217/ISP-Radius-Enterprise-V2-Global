@@ -54,7 +54,7 @@ Last updated: 2026-12-07
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals (PR #39).
+- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals (PR #39). Migration 0039 adds effective-dated cash-flow account profiles and direct-method reporting; it is under review on `feature/cash-flow-statement-v1`.
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -169,3 +169,12 @@ Last updated: 2026-12-07
 - Income-statement reports exclude closing journals and their linked reversals to preserve historical operating results. General ledger and trial balance retain them for audit.
 - If any currency has P&L balances but lacks a configured retained-earnings profile, the entire close transaction rolls back without partial journals.
 - CI run #997 passed 469 tests (1 warning), Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation.
+
+
+## Current feature branch: Cash Flow Statement v1
+- Branch: `feature/cash-flow-statement-v1`.
+- Migration 0039 adds tenant-scoped, effective-dated cash-flow account classifications for cash equivalents, operating, investing and financing activity.
+- Cash-equivalent designation is restricted to asset accounts and is permanent. Non-cash account classifications can change prospectively with retained profile history and reason/audit attribution.
+- The direct-method report is currency-separated, includes posted/reversed journal history, excludes internal cash transfers and reconciles opening cash plus net movement to ledger closing cash.
+- Unclassified cash movement is returned explicitly. A report can reconcile while still indicating incomplete activity classification.
+- PostgreSQL integration coverage and CI are pending.
