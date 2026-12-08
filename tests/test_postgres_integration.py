@@ -10,7 +10,6 @@ from uuid import uuid4
 
 import pytest
 
-from isp_radius.billing.reports import get_ar_aging_report
 
 psycopg = pytest.importorskip("psycopg")
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -1812,9 +1811,6 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
         issue_invoice,
     )
     from isp_radius.billing.payments import record_manual_payment
-    from isp_radius.billing.reports import get_ar_aging_report
-    from isp_radius.billing.reports import get_ar_aging_report
-    from isp_radius.billing.reports import get_ar_aging_report
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
@@ -2515,6 +2511,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
         issue_invoice,
     )
     from isp_radius.billing.payments import record_manual_payment
+    from isp_radius.billing.reports import get_ar_aging_report
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
