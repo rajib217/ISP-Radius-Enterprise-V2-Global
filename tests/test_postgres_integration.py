@@ -10,6 +10,8 @@ from uuid import uuid4
 
 import pytest
 
+from isp_radius.billing.reports import get_ar_aging_report
+
 psycopg = pytest.importorskip("psycopg")
 DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
