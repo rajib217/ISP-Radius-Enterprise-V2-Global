@@ -1811,6 +1811,7 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
     )
     from isp_radius.billing.payments import record_manual_payment
     from isp_radius.billing.reports import get_ar_aging_report
+    from isp_radius.billing.reports import get_ar_aging_report
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
