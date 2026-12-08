@@ -2845,7 +2845,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                 limit=10,
             )
             assert aging["total"] == 1
-            assert aging["items"][0]["invoice_id"] == first_invoice_id
+            assert str(aging["items"][0]["invoice_id"]) == first_invoice_id
             assert aging["items"][0]["outstanding_amount"] == Decimal("30.0000")
             assert aging["items"][0]["days_overdue"] == 11
             assert aging["items"][0]["aging_bucket"] == "days_1_30"
