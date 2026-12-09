@@ -10,7 +10,6 @@ from uuid import uuid4
 
 import pytest
 
-from isp_radius.billing.reports import get_ar_aging_report
 
 
 psycopg = pytest.importorskip("psycopg")
@@ -2488,6 +2487,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
 
 
 def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations():
+    from isp_radius.billing.reports import get_ar_aging_report
     from concurrent.futures import ThreadPoolExecutor
     from decimal import Decimal
     from threading import Barrier
