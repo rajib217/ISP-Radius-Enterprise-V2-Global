@@ -207,12 +207,12 @@ Last updated: 2026-12-10
 - API contract: `docs/LEDGER_JOURNAL_API_V1.md`.
 
 
-## Current feature branch: Receipt PDF v1
-- Branch: `feature/receipt-pdf-v1`.
-- Adds deterministic A4 PDF rendering from the immutable payment/refund receipt snapshot; the renderer performs no database access and changes no financial records.
-- Adds authenticated tenant-scoped `GET /operator/receipts/{receipt_id}/pdf` using the existing `billing:read` permission and operator session.
+## Merged milestone: Receipt PDF v1 (PR #47)
+- Merged to `main` on 2026-12-10 as commit `8b259a2b0117f86625f273bfe248241b2cccab32`.
+- Adds deterministic A4 PDF rendering from immutable payment/refund receipt snapshots. The renderer performs no database access and does not mutate financial records.
+- Adds authenticated tenant-scoped `GET /operator/receipts/{receipt_id}/pdf` using the existing `billing:read` permission and operator session; cross-tenant receipt IDs return 404.
 - PDF responses use `application/pdf`, a receipt-number filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
-- Customer/provider snapshot text is escaped before PDF rendering. The document explicitly disclaims tax-invoice and jurisdiction-specific fiscal-receipt status.
-- ReportLab is added as a runtime dependency. Renderer and API tests cover payment/refund documents, response headers and cross-tenant 404 behavior.
+- Snapshot text is escaped before rendering. The document is explicitly a receipt record reproduction, not a tax invoice or jurisdiction-specific fiscal receipt.
+- ReportLab is a runtime dependency. Renderer/API tests cover payment/refund documents, response headers and tenant isolation.
+- All three required CI checks passed on exact PR head `b0ca37014217e6b63145fcf554a8bb11f33a74a4` (CI run [48613984404](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48613984404)).
 - Email/SMS delivery, tenant branding, thermal printer layouts and fiscal/tax compliance remain separate milestones.
-- CI validation and review are pending; this branch is not merged.
