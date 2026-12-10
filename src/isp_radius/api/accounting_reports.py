@@ -14,6 +14,8 @@ from isp_radius.billing.reports import (
     get_balance_sheet,
     get_cash_flow_statement,
     get_general_ledger,
+    get_journal_entries,
+    get_journal_entry,
     get_income_statement,
     get_trial_balance,
 )
@@ -139,6 +141,54 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except LookupError:
             raise HTTPException(status_code=404, detail="Tenant not found") from None
         except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/ledger/journals")
+    def journal_entries(
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        status: str | None = Query(default=None),
+        currency: str | None = Query(default=None, min_length=3, max_length=3),
+        reference: str | None = Query(default=None, min_length=1, max_length=96),
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                get_journal_entries(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                    status=status,
+                    currency=currency,
+                    reference=reference,
+                    limit=limit,
+                    offset=offset,
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/ledger/journals/{journal_id}")
+    def journal_entry_detail(
+        journal_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            return _response(
+                get_journal_entry(
+                    connection, tenant_id=principal.tenant_id, journal_id=journal_id
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Journal not found") from None
+        except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
     @router.get("/operator/reports/accounting/accounts/{account_id}/ledger")
