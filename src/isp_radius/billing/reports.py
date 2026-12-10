@@ -742,3 +742,170 @@ def get_cash_flow_statement(
             item["classification_complete"] for item in currency_totals
         ),
     }
+
+
+
+def _ar_aging_bucket(as_of: date, due_date: date) -> tuple[int, str]:
+    """Return overdue days and the corresponding receivable aging bucket."""
+    days_overdue = max((as_of - due_date).days, 0)
+    if days_overdue == 0:
+        return days_overdue, "current"
+    if days_overdue <= 30:
+        return days_overdue, "days_1_30"
+    if days_overdue <= 60:
+        return days_overdue, "days_31_60"
+    if days_overdue <= 90:
+        return days_overdue, "days_61_90"
+    return days_overdue, "days_91_plus"
+
+
+def get_ar_aging_report(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    as_of: date,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, object]:
+    """Return issued-invoice receivables outstanding as of a tenant-local date."""
+    tenant_id = _tenant_uuid(tenant_id)
+    if not isinstance(as_of, date):
+        raise TypeError("as_of must be a calendar date")
+    _pagination(limit, offset)
+    timezone = _tenant_timezone(connection, tenant_id)
+
+    balances = """
+        WITH bounds AS (
+            SELECT %s::date AS as_of,
+                   ((%s::date + 1)::timestamp AT TIME ZONE %s) AS cutoff
+        ),
+        invoice_balances AS (
+            SELECT invoice.id, invoice.subscriber_id, invoice.invoice_number,
+                   invoice.customer_name_snapshot, invoice.customer_username_snapshot,
+                   invoice.issue_date, invoice.due_date, invoice.currency,
+                   invoice.total AS invoice_total,
+                   COALESCE(debits.amount, 0) AS debited_amount,
+                   COALESCE(allocations.amount, 0) AS allocated_amount,
+                   COALESCE(reversals.amount, 0) AS reversed_allocation_amount,
+                   COALESCE(credits.amount, 0) AS credited_amount,
+                   invoice.total
+                       + COALESCE(debits.amount, 0)
+                       - COALESCE(allocations.amount, 0)
+                       + COALESCE(reversals.amount, 0)
+                       - COALESCE(credits.amount, 0) AS outstanding_amount,
+                   bounds.as_of
+              FROM invoices invoice
+              CROSS JOIN bounds
+              LEFT JOIN LATERAL (
+                  SELECT SUM(note.amount) AS amount
+                    FROM debit_notes note
+                   WHERE note.tenant_id = invoice.tenant_id
+                     AND note.invoice_id = invoice.id
+                     AND note.issued_at < bounds.cutoff
+              ) debits ON TRUE
+              LEFT JOIN LATERAL (
+                  SELECT SUM(allocation.amount) AS amount
+                    FROM payment_allocations allocation
+                   WHERE allocation.tenant_id = invoice.tenant_id
+                     AND allocation.invoice_id = invoice.id
+                     AND allocation.created_at < bounds.cutoff
+              ) allocations ON TRUE
+              LEFT JOIN LATERAL (
+                  SELECT SUM(reversal.amount) AS amount
+                    FROM payment_allocation_reversals reversal
+                    JOIN payment_allocations allocation
+                      ON allocation.tenant_id = reversal.tenant_id
+                     AND allocation.id = reversal.allocation_id
+                   WHERE allocation.tenant_id = invoice.tenant_id
+                     AND allocation.invoice_id = invoice.id
+                     AND allocation.created_at < bounds.cutoff
+                     AND reversal.created_at < bounds.cutoff
+              ) reversals ON TRUE
+              LEFT JOIN LATERAL (
+                  SELECT SUM(note.amount) AS amount
+                    FROM credit_notes note
+                   WHERE note.tenant_id = invoice.tenant_id
+                     AND note.invoice_id = invoice.id
+                     AND note.issued_at < bounds.cutoff
+              ) credits ON TRUE
+             WHERE invoice.tenant_id = %s
+               AND invoice.status = 'issued'
+               AND invoice.issued_at < bounds.cutoff
+        )
+    """
+    summary_rows = connection.execute(
+        balances
+        + """
+        SELECT currency,
+               COUNT(*) AS invoice_count,
+               SUM(outstanding_amount) AS total_outstanding,
+               SUM(outstanding_amount) FILTER (WHERE due_date >= as_of) AS current,
+               SUM(outstanding_amount) FILTER (
+                   WHERE due_date < as_of AND as_of - due_date BETWEEN 1 AND 30
+               ) AS days_1_30,
+               SUM(outstanding_amount) FILTER (
+                   WHERE as_of - due_date BETWEEN 31 AND 60
+               ) AS days_31_60,
+               SUM(outstanding_amount) FILTER (
+                   WHERE as_of - due_date BETWEEN 61 AND 90
+               ) AS days_61_90,
+               SUM(outstanding_amount) FILTER (
+                   WHERE as_of - due_date > 90
+               ) AS days_91_plus
+          FROM invoice_balances
+         WHERE outstanding_amount > 0
+         GROUP BY currency
+         ORDER BY currency
+        """,
+        (as_of, as_of, timezone, tenant_id),
+    ).fetchall()
+    rows = connection.execute(
+        balances
+        + """
+        SELECT id, subscriber_id, invoice_number, customer_name_snapshot,
+               customer_username_snapshot, issue_date, due_date, currency,
+               invoice_total, debited_amount, allocated_amount,
+               reversed_allocation_amount, credited_amount, outstanding_amount,
+               GREATEST(as_of - due_date, 0) AS days_overdue
+          FROM invoice_balances
+         WHERE outstanding_amount > 0
+         ORDER BY currency, due_date, invoice_number, id
+         LIMIT %s OFFSET %s
+        """,
+        (as_of, as_of, timezone, tenant_id, limit, offset),
+    ).fetchall()
+
+    keys = (
+        "invoice_id", "subscriber_id", "invoice_number", "customer_name",
+        "customer_username", "issue_date", "due_date", "currency",
+        "invoice_total", "debited_amount", "allocated_amount",
+        "reversed_allocation_amount", "credited_amount", "outstanding_amount",
+        "days_overdue",
+    )
+    items = []
+    for row in rows:
+        item = dict(zip(keys, row))
+        item["aging_bucket"] = _ar_aging_bucket(as_of, item["due_date"])[1]
+        items.append(item)
+    currency_totals = [
+        {
+            "currency": row[0],
+            "invoice_count": row[1],
+            "total_outstanding": row[2] or _ZERO,
+            "current": row[3] or _ZERO,
+            "days_1_30": row[4] or _ZERO,
+            "days_31_60": row[5] or _ZERO,
+            "days_61_90": row[6] or _ZERO,
+            "days_91_plus": row[7] or _ZERO,
+        }
+        for row in summary_rows
+    ]
+    return {
+        "as_of": as_of,
+        "timezone": timezone,
+        "items": items,
+        "total": sum(item["invoice_count"] for item in currency_totals),
+        "limit": limit,
+        "offset": offset,
+        "currency_totals": currency_totals,
+    }

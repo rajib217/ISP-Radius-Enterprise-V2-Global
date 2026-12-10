@@ -2510,6 +2510,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
         issue_invoice,
     )
     from isp_radius.billing.payments import record_manual_payment
+    from isp_radius.billing.reports import get_ar_aging_report
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
@@ -2831,6 +2832,35 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
             assert get_invoice_outstanding_balance(
                 connection, tenant_id=tenant_id, invoice_id=second_invoice_id
             )["outstanding_amount"] == Decimal("0.0000")
+            historical_aging = get_ar_aging_report(
+                connection,
+                tenant_id=tenant_id,
+                as_of=date(2026, 12, 6),
+            )
+            assert historical_aging["total"] == 0
+            aging = get_ar_aging_report(
+                connection,
+                tenant_id=tenant_id,
+                as_of=date(2026, 12, 31),
+                limit=10,
+            )
+            assert aging["total"] == 1
+            assert str(aging["items"][0]["invoice_id"]) == first_invoice_id
+            assert aging["items"][0]["outstanding_amount"] == Decimal("30.0000")
+            assert aging["items"][0]["days_overdue"] == 11
+            assert aging["items"][0]["aging_bucket"] == "days_1_30"
+            assert aging["currency_totals"] == [
+                {
+                    "currency": "BDT",
+                    "invoice_count": 1,
+                    "total_outstanding": Decimal("30.0000"),
+                    "current": Decimal("0.0000"),
+                    "days_1_30": Decimal("30.0000"),
+                    "days_31_60": Decimal("0.0000"),
+                    "days_61_90": Decimal("0.0000"),
+                    "days_91_plus": Decimal("0.0000"),
+                }
+            ]
             debit_history = list_invoice_debit_notes(
                 connection, tenant_id=tenant_id, invoice_id=second_invoice_id
             )

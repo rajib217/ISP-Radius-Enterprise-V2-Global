@@ -187,3 +187,11 @@ Last updated: 2026-12-07
 - The read-only direct-method report uses tenant-local inclusive dates, preserves posted/reversed journal history, separates currencies, excludes internal transfers between cash-equivalent accounts and reconciles opening cash to ledger closing cash.
 - Signed and gross unclassified movement are exposed so offsetting unclassified flows cannot incorrectly appear fully classified. CI validation passed: 471 tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation.
 - No FX conversion, indirect-method statement, tax/VAT reporting or statutory-compliance claim is included.
+
+
+## Current feature branch: Accounts Receivable Aging Report v1
+- Branch: `feature/ar-aging-report-v1`.
+- Adds a read-only tenant-scoped AR aging report as of a tenant-local date, using issued invoices and immutable receivable events.
+- Historical balances include debit notes, credit notes, payment allocations and allocation reversals only when each event occurred by the report cutoff.
+- Aging buckets are current, 1-30, 31-60, 61-90 and 91+ days overdue. Results are paginated and currency-separated; no currencies are combined.
+- PostgreSQL integration, API contract and CI validation are pending.

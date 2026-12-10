@@ -3,7 +3,12 @@ from decimal import Decimal
 
 import pytest
 
-from isp_radius.billing.reports import _cash_flow_activity, _date_range, _pagination
+from isp_radius.billing.reports import (
+    _ar_aging_bucket,
+    _cash_flow_activity,
+    _date_range,
+    _pagination,
+)
 
 
 def test_accounting_report_date_range_requires_ordered_dates():
@@ -38,3 +43,24 @@ def test_cash_flow_activity_reconciles_classified_and_unclassified_movements():
         "unclassified_cash_flow": Decimal("5.0000"),
     }
     assert sum(flows.values()) == Decimal("35.0000")
+
+
+
+@pytest.mark.parametrize(
+    ("due_date", "expected_days", "expected_bucket"),
+    [
+        (date(2026, 12, 31), 0, "current"),
+        (date(2026, 12, 30), 1, "days_1_30"),
+        (date(2026, 12, 1), 30, "days_1_30"),
+        (date(2026, 11, 30), 31, "days_31_60"),
+        (date(2026, 11, 1), 60, "days_31_60"),
+        (date(2026, 10, 31), 61, "days_61_90"),
+        (date(2026, 10, 2), 90, "days_61_90"),
+        (date(2026, 10, 1), 91, "days_91_plus"),
+    ],
+)
+def test_ar_aging_bucket_boundaries(due_date, expected_days, expected_bucket):
+    assert _ar_aging_bucket(date(2026, 12, 31), due_date) == (
+        expected_days,
+        expected_bucket,
+    )

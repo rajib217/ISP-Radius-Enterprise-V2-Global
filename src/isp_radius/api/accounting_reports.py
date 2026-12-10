@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from isp_radius.billing.reports import (
+    get_ar_aging_report,
     get_balance_sheet,
     get_cash_flow_statement,
     get_general_ledger,
@@ -51,6 +52,29 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             return _response(
                 get_trial_balance(
                     connection, tenant_id=principal.tenant_id, as_of=as_of
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/reports/accounting/accounts-receivable-aging")
+    def accounts_receivable_aging(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                get_ar_aging_report(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    as_of=as_of,
+                    limit=limit,
+                    offset=offset,
                 )
             )
         except LookupError:

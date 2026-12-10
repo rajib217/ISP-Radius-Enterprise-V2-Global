@@ -204,3 +204,10 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Preserve posted/reversed journal history, exclude internal cash transfers and expose unclassified cash movement.
 - [x] Add read-only operator report API, account-profile APIs, PostgreSQL integration coverage and API documentation.
 - [x] Migration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed; 471 tests passed and PR #41 merged.
+
+
+### Accounts Receivable Aging Report v1 (implementation branch)
+- [x] Calculate invoice-level outstanding balances as of a tenant-local inclusive date using issued invoices, debit/credit notes, payment allocations and allocation reversals.
+- [x] Provide current, 1-30, 31-60, 61-90 and 91+ day overdue buckets, paginated invoice detail and per-currency totals.
+- [x] Add a read-only operator API, unit boundary tests, PostgreSQL historical-cutoff integration coverage and API documentation.
+- [ ] Complete PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI before merge.
