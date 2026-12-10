@@ -214,9 +214,9 @@ No phase is complete from documentation alone. Each phase requires code, automat
 
 
 
-### Ledger Journal Read API v1 (implementation branch)
-- [x] Add a tenant-scoped read-only journal list with date, status, currency and reference filters plus bounded pagination.
+### Ledger Journal Read API v1 (merged PR #45, CI green)
+- [x] Add a tenant-scoped read-only journal list with inclusive tenant-local date, status, currency and reference filters plus bounded pagination.
 - [x] Add journal detail with immutable ordered lines, account metadata and debit/credit totals.
 - [x] Exclude draft journals and enforce tenant scope using the authenticated operator principal.
 - [x] Add API contract, unit filter tests and PostgreSQL integration coverage.
-- [ ] Complete PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI before merge.
+- [x] PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed on CI run #48511994571; PR #45 merged as commit `97621995564cd30ee9dbc496c26ab537669f4bcb`.
