@@ -4663,23 +4663,18 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
                 """,
                 (account_id, tenant_id),
             )
-            journal_ids = {}
-            for reference, status, effective_at in (
-                ("JOURNAL-API-POSTED", "posted", datetime(2026, 12, 1, 4, tzinfo=UTC)),
-                ("JOURNAL-API-REVERSED", "reversed", datetime(2026, 12, 2, 4, tzinfo=UTC)),
-                ("JOURNAL-API-DRAFT", "draft", datetime(2026, 12, 3, 4, tzinfo=UTC)),
-            ):
+
+            def insert_entry(reference, effective_at, sides, *, reversal_of=None):
                 journal_id = str(uuid4())
-                journal_ids[reference] = journal_id
                 connection.execute(
                     """
                     INSERT INTO journal_entries
-                        (id, tenant_id, reference, description, effective_at, status)
-                    VALUES (%s, %s, %s, %s, %s, 'draft')
+                        (id, tenant_id, reference, description, effective_at, reversal_of)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
-                    (journal_id, tenant_id, reference, reference, effective_at),
+                    (journal_id, tenant_id, reference, reference, effective_at, reversal_of),
                 )
-                for index, side in enumerate(("debit", "credit"), start=1):
+                for index, side in enumerate(sides, start=1):
                     connection.execute(
                         """
                         INSERT INTO journal_lines
@@ -4692,18 +4687,54 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
                             index, side, f"{reference} {side}",
                         ),
                     )
-                if status != "draft":
-                    connection.execute(
-                        "UPDATE journal_entries SET status = %s WHERE tenant_id = %s AND id = %s",
-                        (status, tenant_id, journal_id),
-                    )
+                return journal_id
+
+            standalone_id = insert_entry(
+                "JOURNAL-API-POSTED",
+                datetime(2026, 12, 1, 4, tzinfo=UTC),
+                ("debit", "credit"),
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, standalone_id),
+            )
+
+            original_id = insert_entry(
+                "JOURNAL-API-ORIGINAL",
+                datetime(2026, 12, 2, 4, tzinfo=UTC),
+                ("debit", "credit"),
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, original_id),
+            )
+            reversal_id = insert_entry(
+                "JOURNAL-API-REVERSAL",
+                datetime(2026, 12, 2, 5, tzinfo=UTC),
+                ("credit", "debit"),
+                reversal_of=original_id,
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'reversed' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, original_id),
+            )
+            connection.execute(
+                "UPDATE journal_entries SET status = 'posted' WHERE tenant_id = %s AND id = %s",
+                (tenant_id, reversal_id),
+            )
+
+            draft_id = insert_entry(
+                "JOURNAL-API-DRAFT",
+                datetime(2026, 12, 3, 4, tzinfo=UTC),
+                ("debit", "credit"),
+            )
 
             listing = get_journal_entries(
                 connection, tenant_id=tenant_id, limit=1, offset=0
             )
-            assert listing["total"] == 2
+            assert listing["total"] == 3
             assert len(listing["items"]) == 1
-            assert listing["items"][0]["reference"] == "JOURNAL-API-REVERSED"
+            assert listing["items"][0]["reference"] == "JOURNAL-API-REVERSAL"
             assert listing["items"][0]["debit_total"] == Decimal("25.0000")
             assert listing["items"][0]["credit_total"] == Decimal("25.0000")
 
@@ -4720,9 +4751,7 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
             assert filtered["items"][0]["reference"] == "JOURNAL-API-POSTED"
 
             detail = get_journal_entry(
-                connection,
-                tenant_id=tenant_id,
-                journal_id=journal_ids["JOURNAL-API-POSTED"],
+                connection, tenant_id=tenant_id, journal_id=standalone_id
             )
             assert detail["is_balanced"] is True
             assert detail["debit_total"] == Decimal("25.0000")
@@ -4731,15 +4760,11 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
 
             with pytest.raises(LookupError, match="not found"):
                 get_journal_entry(
-                    connection,
-                    tenant_id=other_tenant_id,
-                    journal_id=journal_ids["JOURNAL-API-POSTED"],
+                    connection, tenant_id=other_tenant_id, journal_id=standalone_id
                 )
             with pytest.raises(LookupError, match="not found"):
                 get_journal_entry(
-                    connection,
-                    tenant_id=tenant_id,
-                    journal_id=journal_ids["JOURNAL-API-DRAFT"],
+                    connection, tenant_id=tenant_id, journal_id=draft_id
                 )
     finally:
         connection.close()
