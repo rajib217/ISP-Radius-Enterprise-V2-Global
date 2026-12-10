@@ -7,6 +7,7 @@ from isp_radius.billing.reports import (
     _ar_aging_bucket,
     _cash_flow_activity,
     _date_range,
+    _journal_filters,
     _pagination,
 )
 
@@ -64,3 +65,45 @@ def test_ar_aging_bucket_boundaries(due_date, expected_days, expected_bucket):
         expected_days,
         expected_bucket,
     )
+
+
+
+def test_journal_report_filters_accept_supported_values():
+    _journal_filters(
+        date_from=date(2026, 1, 1),
+        date_to=date(2026, 12, 31),
+        status="posted",
+        currency="BDT",
+        reference="INV-",
+    )
+
+
+@pytest.mark.parametrize(
+    ("filters", "message"),
+    [
+        (
+            {"date_from": date(2026, 1, 1), "date_to": None},
+            "provided together",
+        ),
+        (
+            {"date_from": date(2026, 2, 1), "date_to": date(2026, 1, 1)},
+            "date_from",
+        ),
+        ({"status": "draft"}, "status"),
+        ({"currency": "bdt"}, "currency"),
+        ({"currency": "BD"}, "currency"),
+        ({"reference": "   "}, "reference"),
+        ({"reference": "x" * 97}, "reference"),
+    ],
+)
+def test_journal_report_rejects_invalid_filters(filters, message):
+    values = {
+        "date_from": None,
+        "date_to": None,
+        "status": None,
+        "currency": None,
+        "reference": None,
+    }
+    values.update(filters)
+    with pytest.raises(ValueError, match=message):
+        _journal_filters(**values)

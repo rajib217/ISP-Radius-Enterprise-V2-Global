@@ -745,6 +745,193 @@ def get_cash_flow_statement(
 
 
 
+
+def _journal_filters(
+    *,
+    date_from: date | None,
+    date_to: date | None,
+    status: str | None,
+    currency: str | None,
+    reference: str | None,
+) -> None:
+    if (date_from is None) != (date_to is None):
+        raise ValueError("date_from and date_to must be provided together")
+    if date_from is not None and date_to is not None:
+        _date_range(date_from, date_to)
+    if status is not None and status not in {"posted", "reversed"}:
+        raise ValueError("status must be posted or reversed")
+    if currency is not None and (
+        not isinstance(currency, str)
+        or len(currency) != 3
+        or not currency.isalpha()
+        or currency.upper() != currency
+    ):
+        raise ValueError("currency must be a three-letter uppercase code")
+    if reference is not None and (
+        not isinstance(reference, str) or not 1 <= len(reference.strip()) <= 96
+    ):
+        raise ValueError("reference search must contain 1 to 96 characters")
+
+
+def get_journal_entries(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    status: str | None = None,
+    currency: str | None = None,
+    reference: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, object]:
+    """List posted/reversed tenant journals with bounded filters and pagination."""
+    tenant_id = _tenant_uuid(tenant_id)
+    _pagination(limit, offset)
+    _journal_filters(
+        date_from=date_from,
+        date_to=date_to,
+        status=status,
+        currency=currency,
+        reference=reference,
+    )
+    timezone = _tenant_timezone(connection, tenant_id)
+    clauses = ["entry.tenant_id = %s", "entry.status IN ('posted', 'reversed')"]
+    params: list[object] = [tenant_id]
+    if date_from is not None and date_to is not None:
+        clauses.extend([
+            "entry.effective_at >= ((%s::date)::timestamp AT TIME ZONE %s)",
+            "entry.effective_at < ((%s::date + 1)::timestamp AT TIME ZONE %s)",
+        ])
+        params.extend([date_from, timezone, date_to, timezone])
+    if status is not None:
+        clauses.append("entry.status = %s")
+        params.append(status)
+    if currency is not None:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM journal_lines filter_line "
+            "WHERE filter_line.tenant_id = entry.tenant_id "
+            "AND filter_line.journal_entry_id = entry.id "
+            "AND filter_line.currency = %s)"
+        )
+        params.append(currency)
+    if reference is not None:
+        clauses.append("entry.reference ILIKE %s")
+        params.append(f"%{reference.strip()}%")
+    where = " AND ".join(clauses)
+    total = connection.execute(
+        f"SELECT COUNT(*) FROM journal_entries entry WHERE {where}",
+        params,
+    ).fetchone()[0]
+    rows = connection.execute(
+        f"""
+        SELECT entry.id, entry.reference, entry.description,
+               entry.effective_at, entry.created_at, entry.status,
+               entry.reversal_of, MIN(line.currency) AS currency,
+               COALESCE(SUM(line.amount) FILTER (WHERE line.side = 'debit'), 0)
+                   AS debit_total,
+               COALESCE(SUM(line.amount) FILTER (WHERE line.side = 'credit'), 0)
+                   AS credit_total,
+               COUNT(line.id) AS line_count
+          FROM journal_entries entry
+          JOIN journal_lines line
+            ON line.tenant_id = entry.tenant_id
+           AND line.journal_entry_id = entry.id
+         WHERE {where}
+         GROUP BY entry.tenant_id, entry.id, entry.reference, entry.description,
+                  entry.effective_at, entry.created_at, entry.status, entry.reversal_of
+         ORDER BY entry.effective_at DESC, entry.created_at DESC, entry.id DESC
+         LIMIT %s OFFSET %s
+        """,
+        [*params, limit, offset],
+    ).fetchall()
+    keys = (
+        "journal_id", "reference", "description", "effective_at", "created_at",
+        "status", "reversal_of", "currency", "debit_total", "credit_total",
+        "line_count",
+    )
+    return {
+        "items": [dict(zip(keys, row, strict=True)) for row in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "filters": {
+            "date_from": date_from,
+            "date_to": date_to,
+            "status": status,
+            "currency": currency,
+            "reference": reference.strip() if reference is not None else None,
+            "timezone": timezone,
+        },
+    }
+
+
+def get_journal_entry(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    journal_id: str,
+) -> dict[str, object]:
+    """Return one posted/reversed journal and its immutable account-line detail."""
+    tenant_id = _tenant_uuid(tenant_id)
+    try:
+        journal_id = str(UUID(journal_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("journal_id must be a UUID") from exc
+    header = connection.execute(
+        """
+        SELECT entry.id, entry.reference, entry.description,
+               entry.effective_at, entry.created_at, entry.status,
+               entry.reversal_of
+          FROM journal_entries entry
+         WHERE entry.tenant_id = %s
+           AND entry.id = %s
+           AND entry.status IN ('posted', 'reversed')
+        """,
+        (tenant_id, journal_id),
+    ).fetchone()
+    if header is None:
+        raise LookupError("journal not found in the active tenant")
+    rows = connection.execute(
+        """
+        SELECT line.id, line.line_number, line.side, line.amount,
+               line.currency, line.memo, account.id, account.code,
+               account.name, account.account_type
+          FROM journal_lines line
+          JOIN chart_of_accounts account
+            ON account.tenant_id = line.tenant_id
+           AND account.id = line.account_id
+         WHERE line.tenant_id = %s AND line.journal_entry_id = %s
+         ORDER BY line.line_number, line.id
+        """,
+        (tenant_id, journal_id),
+    ).fetchall()
+    line_keys = (
+        "line_id", "line_number", "side", "amount", "currency", "memo",
+        "account_id", "account_code", "account_name", "account_type",
+    )
+    lines = [dict(zip(line_keys, row, strict=True)) for row in rows]
+    debit_total = sum(
+        (line["amount"] for line in lines if line["side"] == "debit"), _ZERO
+    )
+    credit_total = sum(
+        (line["amount"] for line in lines if line["side"] == "credit"), _ZERO
+    )
+    return {
+        "journal_id": header[0],
+        "reference": header[1],
+        "description": header[2],
+        "effective_at": header[3],
+        "created_at": header[4],
+        "status": header[5],
+        "reversal_of": header[6],
+        "lines": lines,
+        "debit_total": debit_total,
+        "credit_total": credit_total,
+        "is_balanced": debit_total == credit_total and bool(lines),
+    }
+
+
 def _ar_aging_bucket(as_of: date, due_date: date) -> tuple[int, str]:
     """Return overdue days and the corresponding receivable aging bucket."""
     days_overdue = max((as_of - due_date).days, 0)
