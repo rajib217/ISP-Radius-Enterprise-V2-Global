@@ -4630,3 +4630,114 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
             assert totals["USD"]["classification_complete"] is True
     finally:
         connection.close()
+
+
+
+def test_read_only_journal_list_and_detail_are_tenant_scoped():
+    from isp_radius.billing.reports import get_journal_entries, get_journal_entry
+
+    connection = psycopg.connect(DATABASE_URL)
+    tenant_id = str(uuid4())
+    other_tenant_id = str(uuid4())
+    account_id = str(uuid4())
+    try:
+        with connection.transaction():
+            for current_tenant, label in (
+                (tenant_id, "Journal API Tenant"),
+                (other_tenant_id, "Other Journal Tenant"),
+            ):
+                connection.execute(
+                    """
+                    INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                    VALUES (%s, %s, %s, 'BDT', 'Asia/Dhaka')
+                    """,
+                    (current_tenant, label, f"journal-{current_tenant[:8]}"),
+                )
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts
+                    (id, tenant_id, code, name, account_type, currency)
+                VALUES (%s, %s, '1000-CASH', 'Cash', 'asset', 'BDT')
+                """,
+                (account_id, tenant_id),
+            )
+            journal_ids = {}
+            for reference, status, effective_at in (
+                ("JOURNAL-API-POSTED", "posted", datetime(2026, 12, 1, 4, tzinfo=UTC)),
+                ("JOURNAL-API-REVERSED", "reversed", datetime(2026, 12, 2, 4, tzinfo=UTC)),
+                ("JOURNAL-API-DRAFT", "draft", datetime(2026, 12, 3, 4, tzinfo=UTC)),
+            ):
+                journal_id = str(uuid4())
+                journal_ids[reference] = journal_id
+                connection.execute(
+                    """
+                    INSERT INTO journal_entries
+                        (id, tenant_id, reference, description, effective_at, status)
+                    VALUES (%s, %s, %s, %s, %s, 'draft')
+                    """,
+                    (journal_id, tenant_id, reference, reference, effective_at),
+                )
+                for index, side in enumerate(("debit", "credit"), start=1):
+                    connection.execute(
+                        """
+                        INSERT INTO journal_lines
+                            (id, tenant_id, journal_entry_id, account_id,
+                             line_number, side, amount, currency, memo)
+                        VALUES (%s, %s, %s, %s, %s, %s, 25, 'BDT', %s)
+                        """,
+                        (
+                            str(uuid4()), tenant_id, journal_id, account_id,
+                            index, side, f"{reference} {side}",
+                        ),
+                    )
+                if status != "draft":
+                    connection.execute(
+                        "UPDATE journal_entries SET status = %s WHERE tenant_id = %s AND id = %s",
+                        (status, tenant_id, journal_id),
+                    )
+
+            listing = get_journal_entries(
+                connection, tenant_id=tenant_id, limit=1, offset=0
+            )
+            assert listing["total"] == 2
+            assert len(listing["items"]) == 1
+            assert listing["items"][0]["reference"] == "JOURNAL-API-REVERSED"
+            assert listing["items"][0]["debit_total"] == Decimal("25.0000")
+            assert listing["items"][0]["credit_total"] == Decimal("25.0000")
+
+            filtered = get_journal_entries(
+                connection,
+                tenant_id=tenant_id,
+                date_from=date(2026, 12, 1),
+                date_to=date(2026, 12, 1),
+                status="posted",
+                currency="BDT",
+                reference="POSTED",
+            )
+            assert filtered["total"] == 1
+            assert filtered["items"][0]["reference"] == "JOURNAL-API-POSTED"
+
+            detail = get_journal_entry(
+                connection,
+                tenant_id=tenant_id,
+                journal_id=journal_ids["JOURNAL-API-POSTED"],
+            )
+            assert detail["is_balanced"] is True
+            assert detail["debit_total"] == Decimal("25.0000")
+            assert len(detail["lines"]) == 2
+            assert detail["lines"][0]["account_code"] == "1000-CASH"
+
+            with pytest.raises(LookupError, match="not found"):
+                get_journal_entry(
+                    connection,
+                    tenant_id=other_tenant_id,
+                    journal_id=journal_ids["JOURNAL-API-POSTED"],
+                )
+            with pytest.raises(LookupError, match="not found"):
+                get_journal_entry(
+                    connection,
+                    tenant_id=tenant_id,
+                    journal_id=journal_ids["JOURNAL-API-DRAFT"],
+                )
+    finally:
+        connection.close()
