@@ -838,7 +838,8 @@ def get_journal_entries(
             ON line.tenant_id = entry.tenant_id
            AND line.journal_entry_id = entry.id
          WHERE {where}
-         GROUP BY entry.id
+         GROUP BY entry.tenant_id, entry.id, entry.reference, entry.description,
+                  entry.effective_at, entry.created_at, entry.status, entry.reversal_of
          ORDER BY entry.effective_at DESC, entry.created_at DESC, entry.id DESC
          LIMIT %s OFFSET %s
         """,
