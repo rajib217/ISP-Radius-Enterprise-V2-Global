@@ -59,6 +59,10 @@ Pagination bounds are `limit=1..500` and `offset=0..1000000`.
 - Date filters use the tenant's configured timezone. `date_to` is inclusive through the end of that local calendar day.
 - Monetary values are serialized as decimal strings. No binary floating-point arithmetic is used.
 
+### Ledger journal explorer
+
+The read-only journal list and detail endpoints are documented in `docs/LEDGER_JOURNAL_API_V1.md`. They expose posted/reversed history only and require `billing:read`.
+
 ## Deliberate exclusions
 
 - Automatic retained-earnings closing entries and roll-forward.
