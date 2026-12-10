@@ -205,3 +205,14 @@ Last updated: 2026-12-10
 - Detail returns immutable ordered lines, account metadata and debit/credit totals. Tenant scope comes from the authenticated operator principal.
 - PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed in CI run [48511994571](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48511994571).
 - API contract: `docs/LEDGER_JOURNAL_API_V1.md`.
+
+
+## Current feature branch: Receipt PDF v1
+- Branch: `feature/receipt-pdf-v1`.
+- Adds deterministic A4 PDF rendering from the immutable payment/refund receipt snapshot; the renderer performs no database access and changes no financial records.
+- Adds authenticated tenant-scoped `GET /operator/receipts/{receipt_id}/pdf` using the existing `billing:read` permission and operator session.
+- PDF responses use `application/pdf`, a receipt-number filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Customer/provider snapshot text is escaped before PDF rendering. The document explicitly disclaims tax-invoice and jurisdiction-specific fiscal-receipt status.
+- ReportLab is added as a runtime dependency. Renderer and API tests cover payment/refund documents, response headers and cross-tenant 404 behavior.
+- Email/SMS delivery, tenant branding, thermal printer layouts and fiscal/tax compliance remain separate milestones.
+- CI validation and review are pending; this branch is not merged.

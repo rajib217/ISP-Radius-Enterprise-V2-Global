@@ -1,6 +1,6 @@
 # Receipt API v1
 
-Status: implementation under review on `feature/payment-receipts-v1`.
+Status: receipt records merged in PR #30; PDF rendering is proposed in PR under review.
 
 ## Scope
 
@@ -27,8 +27,9 @@ The refund must already exist as an immutable, recorded refund. The receipt uses
 - `GET /operator/payments/{payment_id}/receipt`
 - `GET /operator/refunds/{refund_id}/receipt`
 - `GET /operator/receipts/{receipt_id}`
+- `GET /operator/receipts/{receipt_id}/pdf`
 
-The response includes the receipt number, source type, amount, currency, channel, external reference, reason, subscriber name and username snapshots, payer snapshot, source event time, issue time, issuing operator and source journal ID. The client can use this immutable response to render or print the receipt.
+The JSON response includes the receipt number, source type, amount, currency, channel, external reference, reason, subscriber name and username snapshots, payer snapshot, source event time, issue time, issuing operator and source journal ID. The client can also download a server-rendered PDF from the PDF endpoint. Both formats are generated from the same immutable receipt snapshot.
 
 ## Integrity and security
 
@@ -44,11 +45,16 @@ The response includes the receipt number, source type, amount, currency, channel
 
 ## Deliberate exclusions
 
-- PDF generation, email/SMS delivery and printer-specific templates. The API provides the immutable data contract for the frontend print template.
+- Email/SMS delivery, tenant branding configuration and printer-specific thermal templates.
+- Tax invoice or VAT-compliant fiscal receipt claims. The PDF explicitly identifies itself as a record reproduction, not a tax invoice or jurisdiction-specific fiscal receipt.
 - Automatic receipt creation during payment confirmation.
 - Receipt voiding or editing. Corrections require an explicit audited process.
 - Tax invoice or VAT-compliant fiscal receipt claims. Tax policy and jurisdictional requirements remain a separate release gate.
 - Settlement reconciliation and bank statement import.
+
+## PDF behavior
+
+The PDF endpoint requires the same authenticated tenant and `billing:read` permission as receipt reads. It returns `application/pdf`, a receipt-number-based filename, and `Cache-Control: no-store`. It renders only the stored receipt snapshot, escapes customer/provider text, and does not query or mutate payment, refund or journal state. The document uses an A4 layout and makes no tax/fiscal compliance claim.
 
 ## Acceptance tests
 
