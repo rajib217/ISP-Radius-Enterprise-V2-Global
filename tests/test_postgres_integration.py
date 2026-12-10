@@ -4634,6 +4634,8 @@ def test_cash_flow_statement_reconciles_direct_flows_per_currency_and_profile_da
 
 
 def test_read_only_journal_list_and_detail_are_tenant_scoped():
+    from decimal import Decimal
+
     from isp_radius.billing.reports import get_journal_entries, get_journal_entry
 
     connection = psycopg.connect(DATABASE_URL)
