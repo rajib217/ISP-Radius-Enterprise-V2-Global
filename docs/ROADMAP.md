@@ -149,7 +149,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Database source-verification and append-only triggers.
 - [x] Operator issue/reprint APIs with billing RBAC, CSRF/origin checks and audit events.
 - [x] PostgreSQL integration, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #819.
-- [ ] PDF generation, delivery and tax/fiscal receipt compliance remain separate milestones.
+- [x] Server-rendered, tenant-scoped receipt PDF endpoint from immutable snapshots (Receipt PDF v1; implementation under review).
+- [ ] Email/SMS delivery, tenant branding, thermal-printer templates and tax/fiscal receipt compliance remain separate milestones.
 
 ### Bank Statement Reconciliation v1 (merged PR #31, CI green)
 - [x] Migration 0036 for immutable statement batches/lines, current matches and append-only match events.
@@ -220,3 +221,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Exclude draft journals and enforce tenant scope using the authenticated operator principal.
 - [x] Add API contract, unit filter tests and PostgreSQL integration coverage.
 - [x] PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed on CI run #48511994571; PR #45 merged as commit `97621995564cd30ee9dbc496c26ab537669f4bcb`.
+
+
+### Receipt PDF v1 (implementation under review)
+- [x] Add deterministic A4 PDF rendering for payment and refund receipt snapshots.
+- [x] Add authenticated `GET /operator/receipts/{receipt_id}/pdf` with tenant scoping and billing read permission.
+- [x] Return PDF with no-store and nosniff headers; render escaped snapshot values without changing financial records.
+- [x] Explicitly label the document as a receipt record reproduction, not a tax invoice or jurisdiction-specific fiscal receipt.
+- [x] Add renderer and API tests for payment/refund output, PDF response headers and cross-tenant not-found behavior.
+- [ ] Email/SMS delivery, tenant branding, printer-specific templates and tax/fiscal compliance remain out of scope.
