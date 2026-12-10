@@ -7,6 +7,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+from isp_radius.billing.receipt_pdf import render_receipt_pdf
 from isp_radius.billing.receipts import (
     get_payment_receipt,
     get_receipt,
@@ -14,7 +15,6 @@ from isp_radius.billing.receipts import (
     issue_payment_receipt,
     issue_refund_receipt,
 )
-from isp_radius.billing.receipt_pdf import render_receipt_pdf
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
