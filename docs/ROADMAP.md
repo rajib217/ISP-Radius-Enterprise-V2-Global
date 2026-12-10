@@ -212,3 +212,11 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add a read-only operator API, unit boundary tests, PostgreSQL historical-cutoff integration coverage and API documentation.
 - [x] PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed in CI run #48481676255; PR #43 merged.
 
+
+
+### Ledger Journal Read API v1 (implementation branch)
+- [x] Add a tenant-scoped read-only journal list with date, status, currency and reference filters plus bounded pagination.
+- [x] Add journal detail with immutable ordered lines, account metadata and debit/credit totals.
+- [x] Exclude draft journals and enforce tenant scope using the authenticated operator principal.
+- [x] Add API contract, unit filter tests and PostgreSQL integration coverage.
+- [ ] Complete PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI before merge.
