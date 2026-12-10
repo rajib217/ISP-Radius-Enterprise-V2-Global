@@ -14,9 +14,9 @@ from isp_radius.billing.reports import (
     get_balance_sheet,
     get_cash_flow_statement,
     get_general_ledger,
+    get_income_statement,
     get_journal_entries,
     get_journal_entry,
-    get_income_statement,
     get_trial_balance,
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
