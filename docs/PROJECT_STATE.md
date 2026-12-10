@@ -196,3 +196,11 @@ Last updated: 2026-12-10
 - Operator endpoint requires `billing:read` and derives tenant identity from the authenticated operator session.
 - PostgreSQL integration tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation all passed in CI run [48481676255](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48481676255).
 - API contract: `docs/AR_AGING_REPORT_API_V1.md`. Historical cutoff and adjustment semantics are covered by integration tests.
+
+
+## Current feature branch: Ledger Journal Read API v1
+- Branch: `feature/ledger-journal-read-api-v1`.
+- Adds tenant-scoped read-only journal list and detail endpoints for posted/reversed history; draft journals are excluded.
+- List filters include inclusive tenant-local effective dates, status, currency and case-insensitive reference search, with bounded pagination.
+- Detail returns immutable lines, account metadata, currency and debit/credit balance totals.
+- API contract: `docs/LEDGER_JOURNAL_API_V1.md`. PostgreSQL integration tests, unit filter validation and CI are pending.
