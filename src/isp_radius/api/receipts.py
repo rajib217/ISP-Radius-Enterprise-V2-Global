@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from isp_radius.billing.receipts import (
     get_payment_receipt,
@@ -14,6 +14,7 @@ from isp_radius.billing.receipts import (
     issue_payment_receipt,
     issue_refund_receipt,
 )
+from isp_radius.billing.receipt_pdf import render_receipt_pdf
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
@@ -178,5 +179,29 @@ def create_receipt_router(
             )
         except (ValueError, LookupError):
             raise HTTPException(status_code=404, detail="Receipt not found") from None
+
+    @router.get("/operator/receipts/{receipt_id}/pdf")
+    def download_receipt_pdf(
+        receipt_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            receipt = get_receipt(
+                connection, tenant_id=principal.tenant_id, receipt_id=receipt_id
+            )
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Receipt not found") from None
+        pdf = render_receipt_pdf(receipt)
+        filename = f"receipt-{receipt['receipt_number']}.pdf"
+        return Response(
+            content=pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'inline; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     return router
