@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-07
+Last updated: 2026-12-10
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -189,9 +189,10 @@ Last updated: 2026-12-07
 - No FX conversion, indirect-method statement, tax/VAT reporting or statutory-compliance claim is included.
 
 
-## Current feature branch: Accounts Receivable Aging Report v1
-- Branch: `feature/ar-aging-report-v1`.
-- Adds a read-only tenant-scoped AR aging report as of a tenant-local date, using issued invoices and immutable receivable events.
-- Historical balances include debit notes, credit notes, payment allocations and allocation reversals only when each event occurred by the report cutoff.
-- Aging buckets are current, 1-30, 31-60, 61-90 and 91+ days overdue. Results are paginated and currency-separated; no currencies are combined.
-- PostgreSQL integration, API contract and CI validation are pending.
+## Merged milestone: Accounts Receivable Aging Report v1 (PR #43)
+- Merged to `main` on 2026-12-10 as commit `1d0ca6d3dae6077298e3d05a0fcb1a47a0fbf6f3`.
+- Read-only tenant-scoped report calculates invoice outstanding balances as of a tenant-local inclusive date from issued invoices, debit notes, credit notes, payment allocations and allocation reversals that existed by the cutoff.
+- Provides current, 1-30, 31-60, 61-90 and 91+ day overdue buckets, paginated invoice details and per-currency totals without FX aggregation.
+- Operator endpoint requires `billing:read` and derives tenant identity from the authenticated operator session.
+- PostgreSQL integration tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package validation all passed in CI run [48481676255](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48481676255).
+- API contract: `docs/AR_AGING_REPORT_API_V1.md`. Historical cutoff and adjustment semantics are covered by integration tests.
