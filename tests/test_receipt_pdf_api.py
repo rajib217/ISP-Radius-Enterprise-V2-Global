@@ -79,7 +79,7 @@ def test_receipt_pdf_endpoint_returns_pdf_and_uses_session_tenant(receipt_api):
 
 
 def test_receipt_pdf_endpoint_does_not_disclose_cross_tenant_receipts(receipt_api):
-    client, _principal, receipt, _calls = receipt_api
+    client, _principal, _receipt, _calls = receipt_api
     response = client.get(f"/operator/receipts/{uuid4()}/pdf")
 
     assert response.status_code == 404
