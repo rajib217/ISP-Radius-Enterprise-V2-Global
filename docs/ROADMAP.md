@@ -223,10 +223,11 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL integration, Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed on CI run #48511994571; PR #45 merged as commit `97621995564cd30ee9dbc496c26ab537669f4bcb`.
 
 
-### Receipt PDF v1 (implementation under review)
+### Receipt PDF v1 (merged PR #47, CI green)
 - [x] Add deterministic A4 PDF rendering for payment and refund receipt snapshots.
 - [x] Add authenticated `GET /operator/receipts/{receipt_id}/pdf` with tenant scoping and billing read permission.
 - [x] Return PDF with no-store and nosniff headers; render escaped snapshot values without changing financial records.
 - [x] Explicitly label the document as a receipt record reproduction, not a tax invoice or jurisdiction-specific fiscal receipt.
 - [x] Add renderer and API tests for payment/refund output, PDF response headers and cross-tenant not-found behavior.
-- [ ] Email/SMS delivery, tenant branding, printer-specific templates and tax/fiscal compliance remain out of scope.
+- [x] Merge PR #47 as commit `8b259a2b0117f86625f273bfe248241b2cccab32`; all three required CI checks passed on exact head `b0ca37014217e6b63145fcf554a8bb11f33a74a4`.
+- [ ] Email/SMS delivery, tenant branding, printer-specific templates and tax/fiscal compliance remain separate milestones.
