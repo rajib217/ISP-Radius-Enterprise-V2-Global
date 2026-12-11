@@ -239,3 +239,13 @@ Last updated: 2026-12-11
 - Voided invoices remain auditable as the original invoice debit plus a separate void credit. The report performs no writes.
 - All three required CI checks passed on exact PR head `1c569489d047c25790024efdefd317893832d998` in run [48835492742](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48835492742).
 - API contract: `docs/SUBSCRIBER_ACCOUNT_STATEMENT_API_V1.md`.
+
+
+## Merged milestone: Subscriber Account Statement PDF v1 (PR #55)
+- Merged to `main` on 2026-12-12 as commit `aebdf64a8cfe9e07847dfc9e196e6fbf41d5cbdf`.
+- Adds a deterministic A4 landscape PDF renderer and tenant-scoped `GET /operator/reports/billing/subscribers/{subscriber_id}/account-statement/pdf` endpoint.
+- Reuses the JSON statement service, authenticated tenant context, `billing:read` authorization and tenant-local date boundaries.
+- Includes subscriber identity, statement period/timezone, per-currency opening/debit/credit/closing totals and transaction-level running balances.
+- Export is read-only, escapes untrusted text, returns safe PDF attachment headers and rejects statements over 500 transactions with HTTP 422 rather than silently truncating.
+- All three required CI checks passed on exact PR head `c08ebce8aa597f58bd949454434f5786d909ca32` in run [48842555869](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48842555869).
+- API contract: `docs/SUBSCRIBER_ACCOUNT_STATEMENT_API_V1.md`. Email delivery, tenant branding, thermal layouts and statutory/tax compliance remain out of scope.
