@@ -228,3 +228,14 @@ Last updated: 2026-12-11
 - Original invoice number, issue snapshots, totals, lines and journal remain preserved. The compensating journal is posted in the same transaction; voiding is not a refund.
 - CI run [48834517935](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48834517935) passed PostgreSQL integration tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package-matched integration.
 - API contract: `docs/INVOICE_API_V1.md`.
+
+
+## Merged milestone: Subscriber Account Statement v1 (PR #53)
+- Merged to `main` on 2026-12-11 as commit `c3c3c82fdf91266368750a0170b9a9e977152bd4`.
+- Adds a read-only tenant-scoped operator endpoint: `GET /operator/reports/billing/subscribers/{subscriber_id}/account-statement`.
+- Statement movements are derived from issued invoices, invoice void events, debit/credit notes, payment allocations and allocation reversals. Refunds and unallocated customer credit are excluded from accounts receivable.
+- Opening balance and inclusive period boundaries use the tenant IANA timezone. Debit/credit totals and closing balances remain separated by currency; no FX conversion is performed.
+- Running balances are calculated over the complete period before pagination, with stable event ordering so balances remain consistent across pages.
+- Voided invoices remain auditable as the original invoice debit plus a separate void credit. The report performs no writes.
+- All three required CI checks passed on exact PR head `1c569489d047c25790024efdefd317893832d998` in run [48835492742](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48835492742).
+- API contract: `docs/SUBSCRIBER_ACCOUNT_STATEMENT_API_V1.md`.

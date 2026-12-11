@@ -243,3 +243,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Preserve invoice number, issued snapshots, line items and original journal history; expose void status and metadata in invoice list/detail.
 - [x] PostgreSQL integration tests cover reversal integrity, immutable event history, idempotent replay/conflict, void filtering and settlement blocking. All three required CI jobs passed on run [48834517935](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48834517935); PR #51 merged as commit `31a0eb0ad944379311d151b216733594246b2e4c`.
 - [ ] Tax/VAT treatment, settled invoice correction, refunds and statutory fiscal receipts remain separate workflows.
+
+
+### Subscriber Account Statement v1 (merged PR #53, CI green)
+- [x] Add tenant-scoped, read-only subscriber AR statement API with tenant-local inclusive date boundaries and opening balance.
+- [x] Derive statement movements from immutable invoice issue/void, debit/credit note, payment allocation and allocation reversal events.
+- [x] Calculate per-currency debit/credit totals, closing balances and full-period running balances before pagination.
+- [x] Preserve voided invoice history as the original debit plus a separate void credit; exclude refunds and unallocated customer credit from AR.
+- [x] Add PostgreSQL integration coverage and API contract documentation. All three required CI jobs passed on exact PR head 1c569489d047c25790024efdefd317893832d998 (run [48835492742](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48835492742)); merged as commit c3c3c82fdf91266368750a0170b9a9e977152bd4.
+- [ ] PDF/export formats, customer portal presentation and statement delivery remain separate milestones.
