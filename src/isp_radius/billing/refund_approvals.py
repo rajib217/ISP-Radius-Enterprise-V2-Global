@@ -148,6 +148,7 @@ def decide_refund_approval_request(
         (tenant_id,request_id),
     ).fetchone()
     requester, amount, expires_at, status = row
+    requester = str(requester)
     if requester == approver_user_id:
         raise ValueError("the requester cannot approve or reject their own refund")
     if status != "pending":
