@@ -1201,20 +1201,20 @@ def get_subscriber_account_statement(
              WHERE reversal.tenant_id = %s AND invoice.subscriber_id = %s
         ),
         opening AS (
-            SELECT transaction.currency,
-                   SUM(transaction.debit_amount - transaction.credit_amount)
+            SELECT movement.currency,
+                   SUM(movement.debit_amount - movement.credit_amount)
                        AS opening_balance
-              FROM all_transactions transaction
+              FROM all_transactions movement
               CROSS JOIN bounds
-             WHERE transaction.occurred_at < bounds.period_start
-             GROUP BY transaction.currency
+             WHERE movement.occurred_at < bounds.period_start
+             GROUP BY movement.currency
         ),
         period_transactions AS (
-            SELECT transaction.*
-              FROM all_transactions transaction
+            SELECT movement.*
+              FROM all_transactions movement
               CROSS JOIN bounds
-             WHERE transaction.occurred_at >= bounds.period_start
-               AND transaction.occurred_at < bounds.period_end
+             WHERE movement.occurred_at >= bounds.period_start
+               AND movement.occurred_at < bounds.period_end
         )
     """
     params = (
@@ -1237,15 +1237,15 @@ def get_subscriber_account_statement(
         )
         SELECT currencies.currency,
                COALESCE(opening.opening_balance, 0),
-               COALESCE(SUM(period.debit_amount), 0),
-               COALESCE(SUM(period.credit_amount), 0),
-               COALESCE(SUM(period.debit_amount - period.credit_amount), 0)
+               COALESCE(SUM(period_row.debit_amount), 0),
+               COALESCE(SUM(period_row.credit_amount), 0),
+               COALESCE(SUM(period_row.debit_amount - period_row.credit_amount), 0)
                    + COALESCE(opening.opening_balance, 0),
-               COUNT(period.source_id)
+               COUNT(period_row.source_id)
           FROM currencies
           LEFT JOIN opening ON opening.currency = currencies.currency
           LEFT JOIN period_transactions period
-            ON period.currency = currencies.currency
+            ON period_row.currency = currencies.currency
          GROUP BY currencies.currency, opening.opening_balance
          ORDER BY currencies.currency
         """,
@@ -1254,20 +1254,20 @@ def get_subscriber_account_statement(
     rows = connection.execute(
         transactions
         + """
-        SELECT period.occurred_at, period.transaction_type, period.reference,
-               period.description, period.currency, period.debit_amount,
-               period.credit_amount, period.source_type, period.source_id,
+        SELECT period_row.occurred_at, period_row.transaction_type, period_row.reference,
+               period_row.description, period_row.currency, period_row.debit_amount,
+               period_row.credit_amount, period_row.source_type, period_row.source_id,
                COALESCE(opening.opening_balance, 0)
-               + SUM(period.debit_amount - period.credit_amount) OVER (
-                   PARTITION BY period.currency
-                   ORDER BY period.occurred_at, period.transaction_type,
-                            period.source_type, period.source_id
+               + SUM(period_row.debit_amount - period_row.credit_amount) OVER (
+                   PARTITION BY period_row.currency
+                   ORDER BY period_row.occurred_at, period_row.transaction_type,
+                            period_row.source_type, period_row.source_id
                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
                ) AS running_balance
-          FROM period_transactions period
-          LEFT JOIN opening ON opening.currency = period.currency
-         ORDER BY period.occurred_at, period.currency, period.transaction_type,
-                  period.source_type, period.source_id
+          FROM period_transactions period_row
+          LEFT JOIN opening ON opening.currency = period_row.currency
+         ORDER BY period_row.occurred_at, period_row.currency, period_row.transaction_type,
+                  period_row.source_type, period_row.source_id
          LIMIT %s OFFSET %s
         """,
         (*params, limit, offset),
