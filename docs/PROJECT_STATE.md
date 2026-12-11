@@ -9,6 +9,7 @@ Last updated: 2026-12-11
 
 ## Completed backend capabilities
 - Tenant-scoped RADIUS authentication, accounting event ingestion, idempotent session projection and usage metering.
+- Controlled pre-settlement invoice voiding with exact linked journal reversal, MFA-gated operator API, immutable void history and tenant-scoped idempotency (migration 0041, PR #51).
 - CoA/Disconnect durable outbox, fenced worker leases, retry handling and RFC 5176 UDP transport foundation.
 - Operator authentication, secure sessions, explicit RBAC, WebAuthn/TOTP MFA, recovery codes and dual-control reset/provisioning.
 - Security notification outbox, SMTP delivery worker, retry/dead-letter handling and delivery observability.
@@ -54,7 +55,7 @@ Last updated: 2026-12-11
 - Use `apt-cache policy` and `dpkg-query` on a clean Ubuntu 24.04 amd64 target to record repository candidate and installed versions. Keep the evidence with the deployment compatibility matrix.
 
 ## Database
-- Main includes migrations through 0037. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals (PR #39). Migration 0039 adds effective-dated cash-flow account profiles and direct-method reporting (PR #41).
+- Main includes migrations through 0041. Migration 0037 adds immutable fiscal-period closures and per-account/currency trial-balance snapshots (PR #37). Migration 0038 adds optional per-currency retained-earnings closing profiles and append-only closing journals (PR #39). Migration 0039 adds effective-dated cash-flow account profiles and direct-method reporting (PR #41).
 - Apply numbered migrations in order. Back up production databases and test migrations against PostgreSQL 16+ before rollout.
 - Schedule bounded cleanup of expired API rate-limit rows.
 
@@ -64,7 +65,7 @@ Last updated: 2026-12-11
 - Juniper exact XML fixtures, least-privilege NETCONF account and live MX validation remain pending.
 - Huawei BNG/OLT exact model, board, VRP release, YANG/MIB package review and live lab validation remain pending.
 - Samba AD isolated verifier POC remains gated by clean-host validation and tenant-safe principal handoff.
-- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27), Credit Note v1 (PR #28), Debit Note v1 (PR #29), receipts v1 (PR #30), bank reconciliation v1 (PR #31), accounting reports v1 (PR #34), accounting configuration v1 (PR #35), balance sheet report v1 (PR #36) and fiscal-period close v1 (PR #37), optional fiscal-period closing entries v1 (PR #39) and cash-flow statement v1 (PR #41) are merged.
+- Financial workflow design is documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md` (PR #21). Ledger hardening (PR #22), Invoice Engine v1 (PR #23), Payment Intake v1 (PR #24), Payment Allocation/Reversal v1 (PR #26), Refund Recording v1 (PR #27), Credit Note v1 (PR #28), Debit Note v1 (PR #29), receipts v1 (PR #30), bank reconciliation v1 (PR #31), accounting reports v1 (PR #34), accounting configuration v1 (PR #35), balance sheet report v1 (PR #36) and fiscal-period close v1 (PR #37), optional fiscal-period closing entries v1 (PR #39) cash-flow statement v1 (PR #41), dual-control refund approvals (migration 0040, PR #49) and controlled invoice voiding (migration 0041, PR #51) are merged.
 - Frontend implementation and installation wizard remain sequenced after backend API contracts stabilize.
 - No adapter mock/CI test is evidence of physical-device compatibility.
 
@@ -216,3 +217,14 @@ Last updated: 2026-12-11
 - ReportLab is a runtime dependency. Renderer/API tests cover payment/refund documents, response headers and tenant isolation.
 - All three required CI checks passed on exact PR head `b0ca37014217e6b63145fcf554a8bb11f33a74a4` (CI run [48613984404](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48613984404)).
 - Email/SMS delivery, tenant branding, thermal printer layouts and fiscal/tax compliance remain separate milestones.
+
+
+## Merged milestone: Controlled Invoice Voiding v1 (PR #51)
+- Merged to `main` on 2026-12-11 as commit `31a0eb0ad944379311d151b216733594246b2e4c`.
+- Migration 0041 adds the terminal `void` state, void metadata and append-only `invoice_void_events`.
+- Voiding is limited to issued invoices with no payment-allocation history and no credit/debit notes. Reversed allocations still count as settlement history and block voiding.
+- The invoice row lock serializes voiding against allocation and adjustment creation. Database guards require the original invoice journal to be reversed by its exact linked posted reversal.
+- The operator endpoint requires `billing:write`, CSRF/origin checks, an idempotency key and MFA verification within 10 minutes.
+- Original invoice number, issue snapshots, totals, lines and journal remain preserved. The compensating journal is posted in the same transaction; voiding is not a refund.
+- CI run [48834517935](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48834517935) passed PostgreSQL integration tests, Ruff, FreeRADIUS REST/PAP integration and Ubuntu 24.04 package-matched integration.
+- API contract: `docs/INVOICE_API_V1.md`.
