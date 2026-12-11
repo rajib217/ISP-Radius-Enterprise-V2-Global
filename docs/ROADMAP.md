@@ -252,3 +252,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Preserve voided invoice history as the original debit plus a separate void credit; exclude refunds and unallocated customer credit from AR.
 - [x] Add PostgreSQL integration coverage and API contract documentation. All three required CI jobs passed on exact PR head 1c569489d047c25790024efdefd317893832d998 (run [48835492742](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48835492742)); merged as commit c3c3c82fdf91266368750a0170b9a9e977152bd4.
 - [ ] PDF/export formats, customer portal presentation and statement delivery remain separate milestones.
+
+
+### Subscriber Account Statement PDF v1 (merged PR #55, CI green)
+- [x] Add deterministic A4 landscape PDF export for the tenant-scoped subscriber accounts-receivable statement.
+- [x] Reuse the JSON statement service and tenant-local date semantics; preserve currency-separated opening, debit, credit and closing balances with transaction running balances.
+- [x] Escape untrusted text, return safe PDF attachment headers and keep export read-only.
+- [x] Enforce a 500-transaction export limit with HTTP 422 instead of silently truncating a financial statement.
+- [x] Renderer/API tests and API contract update merged. All three required CI jobs passed on exact PR head `c08ebce8aa597f58bd949454434f5786d909ca32` in run [48842555869](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48842555869).
+- [ ] Email delivery, tenant branding, thermal-printer layouts and statutory/tax statement compliance remain separate milestones.
