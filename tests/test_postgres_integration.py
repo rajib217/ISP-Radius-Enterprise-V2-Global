@@ -1488,7 +1488,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             )
             assert voided["status"] == "void"
             assert voided["void_reason"] == "Invoice issued in error before settlement"
-            assert voided["voided_by"] == UUID(operator_id)
+            assert str(voided["voided_by"]) == operator_id
             assert voided["reversal_journal_entry_id"] is not None
             replay = void_invoice(
                 connection,
@@ -1511,7 +1511,8 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 """,
                 (tenant_id, issued["journal_entry_id"]),
             ).fetchone()
-            assert statuses == ("reversed", "posted", UUID(issued["journal_entry_id"]))
+            assert statuses[:2] == ("reversed", "posted")
+            assert str(statuses[2]) == str(issued["journal_entry_id"])
             void_events = connection.execute(
                 "SELECT COUNT(*) FROM invoice_void_events WHERE tenant_id = %s AND invoice_id = %s",
                 (tenant_id, invoice_id),
