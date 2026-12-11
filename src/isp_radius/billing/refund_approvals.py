@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 
-from isp_radius.billing.refunds import _aware, _money, _refund_accounts, _REFUND_CHANNELS
+from isp_radius.billing.refunds import _REFUND_CHANNELS, _aware, _money, _refund_accounts
 
 
 def _request_digest(payload: dict[str, object]) -> str:
