@@ -2130,13 +2130,37 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
         list_payment_refunds,
         record_manual_refund,
     )
+    from isp_radius.billing.refund_approvals import (
+        create_refund_approval_request,
+        decide_refund_approval_request,
+    )
 
     connection = psycopg.connect(DATABASE_URL)
-    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    tenant_id, operator_id, approver_id = str(uuid4()), str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     cash_id, credit_id, receivable_id, revenue_id = (
         str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
     )
+
+    def approved_record(db, **kwargs):
+        approval = create_refund_approval_request(
+            db, tenant_id=kwargs["tenant_id"], payment_id=kwargs["payment_id"],
+            requester_user_id=kwargs["created_by"],
+            idempotency_key="approval-" + kwargs["idempotency_key"],
+            amount=kwargs["amount"], refund_channel=kwargs["refund_channel"],
+            external_reference=kwargs["external_reference"], reason=kwargs["reason"],
+            refunded_at=kwargs["refunded_at"],
+        )
+        if approval["status"] == "pending":
+            approval = decide_refund_approval_request(
+                db, tenant_id=kwargs["tenant_id"], request_id=str(approval["id"]),
+                approver_user_id=approver_id, approve=True,
+                decision_reason="Independent finance approval",
+            )
+        return record_manual_refund(
+            db, **kwargs, approval_request_id=str(approval["id"])
+        )
+
     try:
         with connection.transaction():
             connection.execute(
@@ -2162,6 +2186,16 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 VALUES (%s, %s, 'billing')
                 """,
                 (tenant_id, operator_id),
+            )
+            connection.execute(
+                """INSERT INTO operator_users (id,email,password_hash)
+                   VALUES (%s,%s,%s)""",
+                (approver_id, f"refund-approver-{approver_id[:8]}@example.test",
+                 hash_subscriber_password("refund-approver-password")),
+            )
+            connection.execute(
+                """INSERT INTO operator_tenant_memberships (tenant_id,user_id,role)
+                   VALUES (%s,%s,'admin')""", (tenant_id,approver_id),
             )
             connection.execute(
                 """
