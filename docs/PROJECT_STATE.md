@@ -104,7 +104,7 @@ Last updated: 2026-12-11
 - Refunds consume only payment credit remaining after net invoice allocations and previous refunds. Allocation service and database trigger also prevent refunded credit from being reallocated.
 - Refund journals debit the original customer-credit liability and credit the original settlement asset, derived from the immutable source payment journal.
 - Operator API records an already-paid refund and lists refund history; it does not initiate an external transfer.
-- Dual-control refund approval requests, credit reservations, independent approver decisions and approval-bound refund recording are under review in PR #49. Provider refund APIs, chargebacks, tax and FX remain separate release milestones.
+- Dual-control refund approval requests, credit reservations, independent MFA-verified approver decisions and approval-bound refund recording are merged in PR #49 (merge commit f0a0e1e1361571ca878003c02351abe72763df03). Approval is not payout execution. Provider refund APIs, chargebacks, tax and FX remain separate release milestones.
 
 ## Merged milestone: Credit Note v1 (PR #28)
 - Merged to `main` in PR #28 (`d320ff594569e35a1ce8ff053b5c9c1ebfed3adc`). CI run #767 passed all three required jobs, including 415 tests and Ruff.
