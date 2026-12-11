@@ -13,6 +13,9 @@ from fastapi.responses import JSONResponse
 from isp_radius.billing.refund_approvals import (
     create_refund_approval_request,
     decide_refund_approval_request,
+    get_refund_approval_events,
+    get_refund_approval_request,
+    list_refund_approval_requests,
 )
 from isp_radius.billing.refunds import list_payment_refunds, record_manual_refund
 from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
@@ -186,6 +189,40 @@ def create_refund_router(
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(approval)
+
+
+    @router.get("/operator/refund-approval-requests")
+    def read_refund_approval_queue(
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        status: str | None = Query(default=None, max_length=16),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(list_refund_approval_requests(
+                connection, tenant_id=principal.tenant_id,
+                status=status, limit=limit, offset=offset,
+            ))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @router.get("/operator/refund-approval-requests/{request_id}")
+    def read_refund_approval_detail(
+        request_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            approval = get_refund_approval_request(
+                connection, tenant_id=principal.tenant_id, request_id=request_id,
+            )
+            approval["events"] = get_refund_approval_events(
+                connection, tenant_id=principal.tenant_id, request_id=request_id,
+            )
+            return _response(approval)
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Refund approval request not found") from None
 
     @router.post("/operator/refund-approval-requests/{request_id}/decision")
     async def decide_refund_request(
