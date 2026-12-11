@@ -221,3 +221,53 @@ def get_refund_approval_request(
           "external_reference","reason","refunded_at","status","requested_at","expires_at",
           "approver_user_id","decided_at","decision_reason","recorded_at")
     return dict(zip(keys,row,strict=True))
+
+
+def list_refund_approval_requests(
+    connection: psycopg.Connection, *, tenant_id: str,
+    status: str | None = None, limit: int = 50, offset: int = 0,
+) -> dict[str, object]:
+    tenant_id = str(UUID(tenant_id))
+    allowed = {"pending", "approved", "rejected", "expired", "recorded"}
+    if status is not None and status not in allowed:
+        raise ValueError("unsupported refund approval status")
+    if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+        raise ValueError("refund approval pagination is outside the supported range")
+    where = "tenant_id=%s" + (" AND status=%s" if status else "")
+    params = (tenant_id, status) if status else (tenant_id,)
+    total = connection.execute(
+        f"SELECT COUNT(*) FROM payment_refund_approval_requests WHERE {where}", params
+    ).fetchone()[0]
+    rows = connection.execute(
+        f"""SELECT id,payment_id,requester_user_id,amount,currency,refund_channel,
+                   external_reference,reason,refunded_at,status,requested_at,expires_at,
+                   approver_user_id,decided_at,decision_reason,recorded_at
+              FROM payment_refund_approval_requests WHERE {where}
+             ORDER BY requested_at DESC,id DESC LIMIT %s OFFSET %s""",
+        (*params, limit, offset),
+    ).fetchall()
+    keys = ("id","payment_id","requester_user_id","amount","currency","refund_channel",
+            "external_reference","reason","refunded_at","status","requested_at","expires_at",
+            "approver_user_id","decided_at","decision_reason","recorded_at")
+    return {"total": total, "items": [dict(zip(keys,row,strict=True)) for row in rows]}
+
+
+def get_refund_approval_events(
+    connection: psycopg.Connection, *, tenant_id: str, request_id: str,
+) -> list[dict[str, object]]:
+    tenant_id, request_id = str(UUID(tenant_id)), str(UUID(request_id))
+    if connection.execute(
+        "SELECT 1 FROM payment_refund_approval_requests WHERE tenant_id=%s AND id=%s",
+        (tenant_id,request_id),
+    ).fetchone() is None:
+        raise LookupError("refund approval request not found")
+    rows = connection.execute(
+        """SELECT actor_user_id,action,reason,occurred_at
+             FROM payment_refund_approval_events
+            WHERE tenant_id=%s AND request_id=%s ORDER BY occurred_at,id""",
+        (tenant_id,request_id),
+    ).fetchall()
+    return [
+        {"actor_user_id":row[0],"action":row[1],"reason":row[2],"occurred_at":row[3]}
+        for row in rows
+    ]
