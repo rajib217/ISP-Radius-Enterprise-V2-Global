@@ -50,6 +50,55 @@ CREATE INDEX payment_refund_reservation_idx
     ON payment_refund_approval_requests (tenant_id, payment_id, expires_at)
     WHERE status IN ('pending', 'approved');
 
+
+CREATE FUNCTION guard_payment_refund_approval_request_insert() RETURNS TRIGGER
+LANGUAGE plpgsql AS $
+DECLARE
+    payment_amount NUMERIC(19,4);
+    payment_currency CHAR(3);
+    payment_channel VARCHAR(32);
+    payment_confirmed_at TIMESTAMPTZ;
+    net_allocated NUMERIC(19,4);
+    total_refunded NUMERIC(19,4);
+    reserved_amount NUMERIC(19,4);
+BEGIN
+    SELECT amount,currency,channel,confirmed_at
+      INTO payment_amount,payment_currency,payment_channel,payment_confirmed_at
+      FROM payments
+     WHERE tenant_id=NEW.tenant_id AND id=NEW.payment_id
+     FOR UPDATE;
+    IF payment_amount IS NULL THEN RAISE EXCEPTION 'Payment not found for refund approval'; END IF;
+    IF NEW.currency<>payment_currency OR NEW.refund_channel<>payment_channel
+       OR NEW.refunded_at<payment_confirmed_at OR NEW.refunded_at>now()+interval '5 minutes' THEN
+        RAISE EXCEPTION 'Refund approval terms do not match the original payment';
+    END IF;
+    SELECT
+        COALESCE((SELECT SUM(a.amount) FROM payment_allocations a
+                   WHERE a.tenant_id=NEW.tenant_id AND a.payment_id=NEW.payment_id),0)
+        - COALESCE((SELECT SUM(r.amount) FROM payment_allocation_reversals r
+                    JOIN payment_allocations a ON a.tenant_id=r.tenant_id AND a.id=r.allocation_id
+                    WHERE a.tenant_id=NEW.tenant_id AND a.payment_id=NEW.payment_id),0)
+      INTO net_allocated;
+    SELECT COALESCE(SUM(amount),0) INTO total_refunded
+      FROM payment_refunds WHERE tenant_id=NEW.tenant_id AND payment_id=NEW.payment_id;
+    SELECT COALESCE(SUM(amount),0) INTO reserved_amount
+      FROM payment_refund_approval_requests
+     WHERE tenant_id=NEW.tenant_id AND payment_id=NEW.payment_id
+       AND status IN ('pending','approved') AND expires_at>now();
+    IF NEW.amount>payment_amount-net_allocated-total_refunded-reserved_amount THEN
+        RAISE EXCEPTION 'Refund approval exceeds available unallocated customer credit';
+    END IF;
+    IF EXISTS (SELECT 1 FROM payment_refunds
+                WHERE tenant_id=NEW.tenant_id AND external_reference=NEW.external_reference) THEN
+        RAISE EXCEPTION 'Refund external reference was already recorded';
+    END IF;
+    RETURN NEW;
+END;
+$;
+CREATE TRIGGER payment_refund_approval_request_insert_guard
+BEFORE INSERT ON payment_refund_approval_requests
+FOR EACH ROW EXECUTE FUNCTION guard_payment_refund_approval_request_insert();
+
 CREATE TABLE payment_refund_approval_events (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
