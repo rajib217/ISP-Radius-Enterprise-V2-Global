@@ -282,15 +282,15 @@ def record_manual_refund(
         ),
     )
     connection.execute(
-        \"\"\"UPDATE payment_refund_approval_requests
+        """UPDATE payment_refund_approval_requests
               SET status='recorded', recorded_at=now()
-            WHERE tenant_id=%s AND id=%s AND status='approved'\"\"\",
+            WHERE tenant_id=%s AND id=%s AND status='approved'""",
         (tenant_id, approval_request_id),
     )
     connection.execute(
-        \"\"\"INSERT INTO payment_refund_approval_events
+        """INSERT INTO payment_refund_approval_events
            (id,tenant_id,request_id,actor_user_id,action)
-           VALUES (%s,%s,%s,%s,'recorded')\"\"\",
+           VALUES (%s,%s,%s,%s,'recorded')""",
         (str(uuid4()), tenant_id, approval_request_id, created_by),
     )
     return get_payment_refund(connection, tenant_id=tenant_id, refund_id=refund_id)
