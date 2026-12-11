@@ -22,7 +22,6 @@ def _record_refund_with_test_approval(
         create_refund_approval_request,
         decide_refund_approval_request,
     )
-    from isp_radius.billing.refunds import record_manual_refund
 
     approval = create_refund_approval_request(
         connection, tenant_id=tenant_id, payment_id=payment_id,
@@ -2156,13 +2155,13 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
         issue_invoice,
     )
     from isp_radius.billing.payments import record_manual_payment
-    from isp_radius.billing.refunds import (
-        list_payment_refunds,
-        record_manual_refund,
-    )
     from isp_radius.billing.refund_approvals import (
         create_refund_approval_request,
         decide_refund_approval_request,
+    )
+    from isp_radius.billing.refunds import (
+        list_payment_refunds,
+        record_manual_refund,
     )
 
     connection = psycopg.connect(DATABASE_URL)
