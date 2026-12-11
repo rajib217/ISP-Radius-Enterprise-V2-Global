@@ -64,6 +64,11 @@ def create_refund_approval_request(
         raise ValueError("refunded_at cannot precede payment confirmation")
     if refund_channel != payment_channel:
         raise ValueError("refund channel must match the original payment channel")
+    if connection.execute(
+        "SELECT 1 FROM payment_refunds WHERE tenant_id=%s AND external_reference=%s",
+        (tenant_id, external_reference),
+    ).fetchone() is not None:
+        raise ValueError("external refund reference was already recorded")
     payload = {
         "tenant_id": tenant_id, "payment_id": payment_id,
         "requester_user_id": requester_user_id, "amount": str(amount),
