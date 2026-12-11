@@ -22,6 +22,7 @@ def _record_refund_with_test_approval(
         create_refund_approval_request,
         decide_refund_approval_request,
     )
+    from isp_radius.billing.refunds import record_manual_refund
 
     approval = create_refund_approval_request(
         connection, tenant_id=tenant_id, payment_id=payment_id,
@@ -3056,7 +3057,6 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
         issue_payment_receipt,
         issue_refund_receipt,
     )
-    from isp_radius.billing.refunds import record_manual_refund
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id, approver_id = str(uuid4()), str(uuid4()), str(uuid4())
@@ -3287,7 +3287,6 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
         reconcile_statement_batch,
         unmatch_statement_line,
     )
-    from isp_radius.billing.refunds import record_manual_refund
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id, approver_id = str(uuid4()), str(uuid4()), str(uuid4())
