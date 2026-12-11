@@ -152,14 +152,16 @@ def record_manual_refund(
     external_reference: str,
     reason: str,
     refunded_at: datetime,
+    approval_request_id: str,
 ) -> dict[str, object]:
     """Record a refund that has already been paid out through the original channel.
 
     This function does not initiate a bank, cash, MFS or gateway transfer.
     The caller owns the PostgreSQL transaction.
     """
-    tenant_id, payment_id, created_by = (
-        str(UUID(tenant_id)), str(UUID(payment_id)), str(UUID(created_by))
+    tenant_id, payment_id, created_by, approval_request_id = (
+        str(UUID(tenant_id)), str(UUID(payment_id)), str(UUID(created_by)),
+        str(UUID(approval_request_id)),
     )
     amount = _money(amount)
     refunded_at = _aware(refunded_at, "refunded_at")
@@ -270,14 +272,26 @@ def record_manual_refund(
         INSERT INTO payment_refunds (
             id, tenant_id, payment_id, amount, currency, refund_channel,
             external_reference, reason, refunded_at, idempotency_key,
-            request_digest, created_by, journal_entry_id
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            request_digest, created_by, journal_entry_id, approval_request_id
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             refund_id, tenant_id, payment_id, amount, currency, refund_channel,
             external_reference, reason, refunded_at, idempotency_key,
-            request_digest, created_by, journal_id,
+            request_digest, created_by, journal_id, approval_request_id,
         ),
+    )
+    connection.execute(
+        \"\"\"UPDATE payment_refund_approval_requests
+              SET status='recorded', recorded_at=now()
+            WHERE tenant_id=%s AND id=%s AND status='approved'\"\"\",
+        (tenant_id, approval_request_id),
+    )
+    connection.execute(
+        \"\"\"INSERT INTO payment_refund_approval_events
+           (id,tenant_id,request_id,actor_user_id,action)
+           VALUES (%s,%s,%s,%s,'recorded')\"\"\",
+        (str(uuid4()), tenant_id, approval_request_id, created_by),
     )
     return get_payment_refund(connection, tenant_id=tenant_id, refund_id=refund_id)
 
