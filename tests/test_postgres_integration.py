@@ -2295,6 +2295,29 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 reason="Apply payment to issued invoice",
             )
 
+            rejected_request = create_refund_approval_request(
+                connection, tenant_id=tenant_id, payment_id=payment_id,
+                requester_user_id=operator_id, idempotency_key="refund-rejected-approval-001",
+                amount=Decimal("5.0000"), refund_channel="bank_transfer",
+                external_reference="BANK-REFUND-REJECTED-001",
+                reason="Customer requested a refund",
+                refunded_at=datetime.now(UTC),
+            )
+            with pytest.raises(ValueError, match="cannot approve"):
+                decide_refund_approval_request(
+                    connection, tenant_id=tenant_id,
+                    request_id=str(rejected_request["id"]),
+                    approver_user_id=operator_id, approve=True,
+                    decision_reason="Self approval must fail",
+                )
+            rejected_request = decide_refund_approval_request(
+                connection, tenant_id=tenant_id,
+                request_id=str(rejected_request["id"]),
+                approver_user_id=approver_id, approve=False,
+                decision_reason="Supporting payout evidence is incomplete",
+            )
+            assert rejected_request["status"] == "rejected"
+
             refund = approved_record(
                 connection,
                 tenant_id=tenant_id,
