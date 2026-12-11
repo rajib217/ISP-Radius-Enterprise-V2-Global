@@ -1299,6 +1299,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
         list_invoices,
         void_invoice,
     )
+    from isp_radius.billing.reports import get_subscriber_account_statement
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
@@ -1532,6 +1533,39 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 (tenant_id, invoice_id),
             ).fetchone()[0]
             assert void_events == 1
+            statement = get_subscriber_account_statement(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                date_from=date(2026, 12, 1),
+                date_to=date(2026, 12, 31),
+                limit=1,
+                offset=0,
+            )
+            assert statement["subscriber"]["username"] == "invoice-user"
+            assert statement["total"] == 2
+            assert len(statement["items"]) == 1
+            assert statement["items"][0]["transaction_type"] == "invoice_issued"
+            assert statement["items"][0]["running_balance"] == Decimal("600.0000")
+            assert statement["currency_totals"] == [{
+                "currency": "BDT",
+                "opening_balance": Decimal(0),
+                "period_debits": Decimal("600.0000"),
+                "period_credits": Decimal("600.0000"),
+                "closing_balance": Decimal("0.0000"),
+                "transaction_count": 2,
+            }]
+            second_page = get_subscriber_account_statement(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                date_from=date(2026, 12, 1),
+                date_to=date(2026, 12, 31),
+                limit=1,
+                offset=1,
+            )
+            assert second_page["items"][0]["transaction_type"] == "invoice_void"
+            assert second_page["items"][0]["running_balance"] == Decimal("0.0000")
     finally:
         connection.close()
 
