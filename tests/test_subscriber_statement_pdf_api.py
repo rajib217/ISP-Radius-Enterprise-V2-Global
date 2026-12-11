@@ -67,7 +67,7 @@ def statement_api(monkeypatch):
 
 
 def test_statement_pdf_endpoint_returns_attachment_and_uses_session_tenant(statement_api):
-    client, principal, subscriber_id, statement, calls = statement_api
+    client, principal, subscriber_id, _statement, calls = statement_api
     response = client.get(
         f"/operator/reports/billing/subscribers/{subscriber_id}/account-statement/pdf",
         params={"date_from": "2026-12-01", "date_to": "2026-12-31"},
