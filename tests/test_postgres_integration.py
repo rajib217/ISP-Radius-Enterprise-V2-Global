@@ -1549,7 +1549,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             assert statement["items"][0]["running_balance"] == Decimal("600.0000")
             assert statement["currency_totals"] == [{
                 "currency": "BDT",
-                "opening_balance": Decimal("0"),
+                "opening_balance": Decimal(0),
                 "period_debits": Decimal("600.0000"),
                 "period_credits": Decimal("600.0000"),
                 "closing_balance": Decimal("0.0000"),
