@@ -1500,6 +1500,20 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             )
             assert replay["status"] == "void"
             assert replay["reversal_journal_entry_id"] == voided["reversal_journal_entry_id"]
+            with pytest.raises(ValueError, match="different void request"):
+                void_invoice(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=invoice_id,
+                    voided_by=operator_id,
+                    idempotency_key="invoice-void-integration-001",
+                    reason="A different reason for this retry",
+                )
+            void_list = list_invoices(
+                connection, tenant_id=tenant_id, status="void", limit=10, offset=0,
+            )
+            assert void_list["total"] == 1
+            assert str(void_list["items"][0]["id"]) == invoice_id
             statuses = connection.execute(
                 """
                 SELECT original.status, reversal.status, reversal.reversal_of
