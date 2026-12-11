@@ -128,15 +128,25 @@ def decide_refund_approval_request(
     )
     if not isinstance(decision_reason, str) or not 3 <= len(decision_reason.strip()) <= 500:
         raise ValueError("decision reason must contain 3 to 500 characters")
+    request_payment = connection.execute(
+        """SELECT payment_id FROM payment_refund_approval_requests
+            WHERE tenant_id=%s AND id=%s""",
+        (tenant_id,request_id),
+    ).fetchone()
+    if request_payment is None:
+        raise LookupError("refund approval request not found")
+    payment_id = request_payment[0]
+    connection.execute(
+        "SELECT 1 FROM payments WHERE tenant_id=%s AND id=%s FOR UPDATE",
+        (tenant_id,payment_id),
+    )
     row = connection.execute(
-        """SELECT payment_id, requester_user_id, amount, expires_at, status
+        """SELECT requester_user_id, amount, expires_at, status
              FROM payment_refund_approval_requests
             WHERE tenant_id=%s AND id=%s FOR UPDATE""",
         (tenant_id,request_id),
     ).fetchone()
-    if row is None:
-        raise LookupError("refund approval request not found")
-    payment_id, requester, amount, expires_at, status = row
+    requester, amount, expires_at, status = row
     if requester == approver_user_id:
         raise ValueError("the requester cannot approve or reject their own refund")
     if status != "pending":
@@ -155,10 +165,6 @@ def decide_refund_approval_request(
         return get_refund_approval_request(
             connection, tenant_id=tenant_id, request_id=request_id
         )
-    connection.execute(
-        "SELECT 1 FROM payments WHERE tenant_id=%s AND id=%s FOR UPDATE",
-        (tenant_id,payment_id),
-    )
     if approve:
         balances = connection.execute(
             """SELECT
