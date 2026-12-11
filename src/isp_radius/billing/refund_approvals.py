@@ -147,7 +147,9 @@ def decide_refund_approval_request(
                VALUES (%s,%s,%s,%s,'expired','Approval window elapsed')""",
             (str(uuid4()),tenant_id,request_id,approver_user_id),
         )
-        raise ValueError("refund approval request has expired")
+        return get_refund_approval_request(
+            connection, tenant_id=tenant_id, request_id=request_id
+        )
     connection.execute(
         "SELECT 1 FROM payments WHERE tenant_id=%s AND id=%s FOR UPDATE",
         (tenant_id,payment_id),
