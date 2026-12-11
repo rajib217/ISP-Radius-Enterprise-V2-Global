@@ -122,7 +122,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] PostgreSQL triggers independently check refund limits and prevent refunded credit from being allocated again.
 - [x] Operator API for manual refund recording and paginated refund history, with session/RBAC/CSRF/origin/audit controls.
 - [x] PostgreSQL integration/concurrency, FreeRADIUS REST, Ubuntu 24.04 package and Ruff CI passed on run #742.
-- [ ] Multi-operator approval and external provider refund adapters remain separate release gates.
+- [x] Implement dual-control refund approval requests, amount reservations, independent MFA-verified decisions and approval-bound recording (PR #49 under CI review).
+- [ ] Provider-specific external refund APIs and payout execution remain separate release gates.
 
 ### Credit Note v1 (merged PR #28, CI green)
 - [x] Migration 0033 for immutable tenant-scoped credit notes and tenant/year numbering.
