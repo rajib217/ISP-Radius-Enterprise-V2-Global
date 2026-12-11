@@ -1,6 +1,6 @@
 # Subscriber Account Statement API v1
 
-Status: implementation under review in PR for subscriber account statement v1.
+Status: JSON statement API merged in PR #53; PDF export proposed in PR for subscriber statement PDF v1.
 
 ## Endpoint
 
@@ -46,3 +46,10 @@ Unallocated payment credit and refunds are not included in this receivable state
 Pagination is bounded to `limit=1..500` and `offset=0..1000000`. Running balances are computed over the complete ordered period before pagination, so they remain stable across pages. Monetary values use PostgreSQL NUMERIC/Decimal and serialize as decimal strings.
 
 A subscriber UUID belonging to another tenant is indistinguishable from a missing subscriber. Invalid date ranges or pagination are rejected. No customer-facing portal, statement PDF, email delivery, FX conversion or tax/statutory statement claim is included.
+
+
+## PDF export
+
+`GET /operator/reports/billing/subscribers/{subscriber_id}/account-statement/pdf?date_from=2026-12-01&date_to=2026-12-31`
+
+Returns an A4 landscape PDF attachment with subscriber identity, tenant-local date range and timezone, currency-separated opening/debit/credit/closing totals, and transaction-level running balances. It uses the same tenant-scoped statement service and `billing:read` authorization as the JSON endpoint. PDF export is bounded to 500 transactions. If the requested period contains more than 500 rows, the endpoint returns HTTP 422 rather than silently generating an incomplete statement. Narrow the date range to export a complete statement. Responses use `application/pdf`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The renderer performs no database access or mutation and escapes untrusted text.

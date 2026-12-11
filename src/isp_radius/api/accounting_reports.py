@@ -7,7 +7,7 @@ from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from isp_radius.billing.reports import (
     get_ar_aging_report,
@@ -20,6 +20,7 @@ from isp_radius.billing.reports import (
     get_subscriber_account_statement,
     get_trial_balance,
 )
+from isp_radius.billing.subscriber_statement_pdf import render_subscriber_statement_pdf
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
@@ -72,6 +73,47 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             raise HTTPException(status_code=404, detail="Subscriber not found") from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get(
+        "/operator/reports/billing/subscribers/{subscriber_id}/account-statement/pdf"
+    )
+    def subscriber_account_statement_pdf(
+        subscriber_id: str,
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            statement = get_subscriber_account_statement(
+                connection,
+                tenant_id=principal.tenant_id,
+                subscriber_id=subscriber_id,
+                date_from=date_from,
+                date_to=date_to,
+                limit=500,
+                offset=0,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Subscriber not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if statement["total"] > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Statement exceeds the 500-transaction PDF limit; narrow the date range",
+            )
+        pdf = render_subscriber_statement_pdf(statement)
+        filename = f"subscriber-statement-{statement['subscriber']['subscriber_id']}.pdf"
+        return Response(
+            content=pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/operator/reports/accounting/trial-balance")
     def trial_balance(
