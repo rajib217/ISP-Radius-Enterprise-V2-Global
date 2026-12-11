@@ -36,8 +36,8 @@ CREATE TABLE payment_refund_approval_requests (
         REFERENCES operator_tenant_memberships(tenant_id, user_id) ON DELETE RESTRICT,
     CHECK (requester_user_id <> approver_user_id OR approver_user_id IS NULL),
     CHECK (expires_at > requested_at AND expires_at <= requested_at + interval '24 hours'),
-    CHECK ((status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)),
-    CHECK ((status IN ('approved', 'rejected')) = (approver_user_id IS NOT NULL)),
+    CHECK ((status IN ('approved', 'rejected', 'recorded')) = (decided_at IS NOT NULL)),
+    CHECK ((status IN ('approved', 'rejected', 'recorded')) = (approver_user_id IS NOT NULL)),
     CHECK ((status = 'recorded') = (recorded_at IS NOT NULL))
 );
 
@@ -74,6 +74,10 @@ END;
 $$;
 CREATE TRIGGER payment_refund_approval_events_append_only
 BEFORE UPDATE OR DELETE ON payment_refund_approval_events
+FOR EACH ROW EXECUTE FUNCTION prevent_payment_refund_approval_event_mutation();
+
+CREATE TRIGGER payment_refund_approval_requests_no_delete
+BEFORE DELETE ON payment_refund_approval_requests
 FOR EACH ROW EXECUTE FUNCTION prevent_payment_refund_approval_event_mutation();
 
 CREATE FUNCTION guard_payment_refund_approval_request_update() RETURNS TRIGGER
