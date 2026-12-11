@@ -17,6 +17,7 @@ from isp_radius.billing.reports import (
     get_income_statement,
     get_journal_entries,
     get_journal_entry,
+    get_subscriber_account_statement,
     get_trial_balance,
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
@@ -43,6 +44,34 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
     router = APIRouter()
     database_injection = Depends(database_dependency)
     billing_read_injection = Depends(require_permission("billing:read"))
+
+
+    @router.get("/operator/reports/billing/subscribers/{subscriber_id}/account-statement")
+    def subscriber_account_statement(
+        subscriber_id: str,
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                get_subscriber_account_statement(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    subscriber_id=subscriber_id,
+                    date_from=date_from,
+                    date_to=date_to,
+                    limit=limit,
+                    offset=offset,
+                )
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Subscriber not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
 
     @router.get("/operator/reports/accounting/trial-balance")
     def trial_balance(
