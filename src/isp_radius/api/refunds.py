@@ -15,8 +15,8 @@ from isp_radius.billing.refund_approvals import (
     decide_refund_approval_request,
 )
 from isp_radius.billing.refunds import list_payment_refunds, record_manual_refund
-from isp_radius.security.operator_auth import OperatorPrincipal
 from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
+from isp_radius.security.operator_auth import OperatorPrincipal
 
 
 def _decimal(value: object) -> Decimal:
@@ -219,8 +219,7 @@ def create_refund_router(
                        VALUES (%s,%s,%s,'operator',%s,'payment_refund_approval',%s,%s,
                                jsonb_build_object('decision',%s))""",
                     (str(uuid4()),principal.tenant_id,principal.user_id,
-                     "billing.payment.refund_approved" if decision == "approve"
-                     else "billing.payment.refund_rejected",
+                     "billing.payment.refund_" + str(approval["status"]),
                      str(approval["id"]),request.headers.get("X-Request-ID","")[:128] or None,
                      decision),
                 )
