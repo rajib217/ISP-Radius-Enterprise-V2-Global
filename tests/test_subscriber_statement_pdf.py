@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -16,7 +16,7 @@ def _statement():
         "date_to": date(2026, 12, 31),
         "timezone": "Asia/Dhaka",
         "items": [{
-            "occurred_at": datetime(2026, 12, 10, 9, 30, tzinfo=timezone.utc),
+            "occurred_at": datetime(2026, 12, 10, 9, 30, tzinfo=UTC),
             "transaction_type": "invoice_issued",
             "reference": "INV-2026-0001",
             "description": "Monthly <subscription>",
