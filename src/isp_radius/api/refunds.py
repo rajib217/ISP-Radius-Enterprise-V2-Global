@@ -16,6 +16,7 @@ from isp_radius.billing.refund_approvals import (
 )
 from isp_radius.billing.refunds import list_payment_refunds, record_manual_refund
 from isp_radius.security.operator_auth import OperatorPrincipal
+from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
 
 
 def _decimal(value: object) -> Decimal:
@@ -196,6 +197,10 @@ def create_refund_router(
     ):
         origin_guard(request)
         csrf_guard(request, principal, csrf_token)
+        if not operator_session_recently_mfa_verified(
+            connection, session_id=principal.session_id, max_age_seconds=600,
+        ):
+            raise HTTPException(status_code=403, detail="Recent MFA verification is required")
         payload = _payload(await request.body())
         decision = payload.get("decision")
         if decision not in {"approve", "reject"}:
