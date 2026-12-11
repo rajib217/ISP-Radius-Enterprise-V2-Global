@@ -302,7 +302,7 @@ def get_payment_refund(
     row = connection.execute(
         """
         SELECT id, payment_id, amount, currency, refund_channel, external_reference,
-               reason, refunded_at, created_by, journal_entry_id, created_at
+               reason, refunded_at, created_by, journal_entry_id, created_at, approval_request_id
           FROM payment_refunds
          WHERE tenant_id = %s AND id = %s
         """,
