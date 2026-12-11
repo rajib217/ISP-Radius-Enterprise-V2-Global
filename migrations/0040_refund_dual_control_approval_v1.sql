@@ -148,6 +148,12 @@ BEGIN
             RAISE EXCEPTION 'Invalid refund approval state transition';
         END IF;
     END IF;
+    IF OLD.status <> 'pending' AND
+       (NEW.approver_user_id, NEW.decided_at, NEW.decision_reason)
+       IS DISTINCT FROM
+       (OLD.approver_user_id, OLD.decided_at, OLD.decision_reason) THEN
+        RAISE EXCEPTION 'Refund approval decision metadata is immutable';
+    END IF;
     IF NEW.status IN ('approved', 'rejected') AND
        (NEW.approver_user_id IS NULL OR NEW.approver_user_id = NEW.requester_user_id) THEN
         RAISE EXCEPTION 'Refund approval requires a different operator';
