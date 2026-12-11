@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0036 in filename order.
+- Apply every numbered migration from 0001 through 0040 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -222,3 +222,7 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 - Adds a direct-method cash-flow report that separates currencies, includes posted/reversed journals, excludes internal transfers between configured cash accounts and reconciles opening cash plus net movement to ledger closing cash.
 - Unclassified movements are returned as both signed net flow and gross movement, so offsetting unclassified activity does not incorrectly appear fully classified.
 - Cash-equivalent accounts must be classified on or before the report start date; cash-equivalent accounts cannot be deactivated after profile history exists.
+
+## Refund dual-control approval (migration 0040)
+
+Refund approval requests reserve unallocated payment credit while pending or approved and unexpired. A separate operator must approve or reject; self-approval is blocked. Approval terms are immutable, decision events are append-only, and the refund insert trigger requires a matching approved request before posting the compensating journal. Approval and recording serialize against payment allocation through the payment row lock. The API additionally requires recent MFA for the approver. Approval is not payout execution.

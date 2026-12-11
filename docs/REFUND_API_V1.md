@@ -1,31 +1,20 @@
-# Refund API v1
+# Refund API v1 and dual-control approvals
 
-Status: implementation under review on `feature/refund-recording-v1`. This milestone records a refund that has already been paid out; it does not initiate cash, bank, MFS or gateway transfers.
+Status: refund recording requires an independently approved request. This workflow records a refund already paid outside the platform. It never initiates a cash, bank, MFS or gateway transfer.
 
-## Accounting treatment
+## Workflow
 
-A confirmed payment initially posts:
+1. A billing operator creates a request with `POST /operator/payments/{payment_id}/refund-approval-requests`.
+2. The request reserves the amount against the payment's unallocated customer credit. The default approval window is four hours.
+3. A different tenant operator with `billing:refund:approve` decides the request using `POST /operator/refund-approval-requests/{request_id}/decision`. The approver must have completed MFA within the previous ten minutes.
+4. The original requester records the already-paid refund through `POST /operator/payments/{payment_id}/refunds/manual`, supplying the approved `approval_request_id` and the exact approved terms.
+5. Recording consumes the approval and creates the balanced compensating journal in the same transaction.
 
-- Debit the original settlement asset account.
-- Credit the original customer-credit liability account.
+The requester cannot approve or reject their own request. Approval does not mean money has been transferred. Payout evidence and actual external execution remain the operator's responsibility.
 
-A refund against unallocated customer credit posts:
+## Create a request
 
-- Debit the original customer-credit liability account.
-- Credit the original settlement asset account.
-
-The refund service derives both accounts from the immutable original payment journal. It does not consult a mutable posting profile, so later profile changes cannot redirect historical refunds.
-
-## Record an already-paid refund
-
-`POST /operator/payments/{payment_id}/refunds/manual`
-
-Required headers:
-
-- `Idempotency-Key`: 8 to 128 characters.
-- `X-CSRF-Token`: existing operator CSRF double-submit token.
-
-Example body:
+Required header: `Idempotency-Key` (8 to 128 characters), plus the existing `X-CSRF-Token`.
 
 ```json
 {
@@ -33,49 +22,58 @@ Example body:
   "refund_channel": "bank_transfer",
   "external_reference": "BANK-REFUND-2026-001",
   "reason": "Refund remaining unallocated customer credit",
-  "refunded_at": "2026-12-05T12:30:00+06:00"
+  "refunded_at": "2026-12-11T12:30:00+06:00"
 }
 ```
 
-The server derives tenant and actor from the authenticated operator session. Amounts are Decimal-only and stored at four decimal places. The refund channel must match the original payment channel. An external refund reference and reason are mandatory.
+The tenant and requester are derived from the authenticated session. Amounts are Decimal strings at four-decimal precision. Currency and channel are derived/checked against the original confirmed payment. Request terms are immutable.
 
-The operator must have completed the actual payout outside this API before recording it. A successful API response means the refund evidence and accounting journal were recorded, not that money was transferred.
+## Approve or reject
 
-## Available credit and allocation rule
+`POST /operator/refund-approval-requests/{request_id}/decision`
 
-Refundable credit is calculated as:
+```json
+{ "decision": "approve", "reason": "Payout evidence reviewed and amount verified" }
+```
 
-`confirmed payment amount - net invoice allocations - previous refunds`
+Use `decision: "reject"` to reject. A reason of 3 to 500 characters is mandatory. Approval is restricted to the dedicated permission and recent MFA. A request can be decided once. Pending requests expire automatically for reservation purposes after their expiry timestamp; an attempted decision after expiry records the expired state.
 
-Net invoice allocations equal immutable allocations minus their compensating allocation reversals. A refund cannot consume credit still allocated to an invoice. If an invoice allocation must be undone, reverse that allocation first and then record a refund.
+## Record the already-paid refund
 
-The payment row is locked before the balance is calculated. PostgreSQL repeats the available-credit check in a trigger, serializing refunds against both other refunds and concurrent allocation/reversal activity. A companion allocation trigger subtracts recorded refunds before allowing any later invoice allocation, so refunded credit cannot be reused.
+The existing `POST /operator/payments/{payment_id}/refunds/manual` route now requires `approval_request_id` in addition to the original refund fields. The request must be approved, unexpired, and match the payment, requester, amount, channel, external reference, reason and refund timestamp exactly. A direct call without a matching approval is rejected by a PostgreSQL trigger.
+
+A successful response means the refund evidence and accounting journal were recorded, not that money was transferred.
+
+## Credit reservation and concurrency
+
+Available refundable credit is:
+
+`confirmed payment - net allocations - recorded refunds - active refund reservations`
+
+Pending and approved, unexpired requests reserve credit. Request creation, approval, refund recording and invoice allocation serialize on the payment row. PostgreSQL independently checks reservations and approved request terms before accepting a refund row. This prevents parallel requests or allocations from consuming the same credit.
 
 ## Read refund history
 
-`GET /operator/payments/{payment_id}/refunds?limit=50&offset=0`
+`GET /operator/payments/{payment_id}/refunds?limit=50&offset=0` returns bounded, newest-first recorded refund history. Approval request state and append-only decision events remain separate from the immutable financial refund record.
 
-The response contains a bounded, newest-first refund history and total count. Each record includes its amount, currency, channel, external reference, reason, refund timestamp, actor and journal ID.
+## Security and audit
 
-## Integrity and security
-
-- Tenant and actor are server-derived from the operator session.
-- Mutations require existing billing write permission, origin validation and CSRF protection.
-- The idempotency key is bound to tenant, actor, payment, amount, channel, external reference, reason and timestamp.
-- Reusing an idempotency key with changed request data is rejected.
-- The original payment's settlement and customer-credit accounts are derived from its posted journal.
-- Refunds are append-only and each creates its own balanced compensating journal.
-- Database triggers independently reject refunds beyond unallocated customer credit and verify the source-account journal mapping.
-- Audit events record the operator action without storing bank credentials or payment secrets.
+- Tenant scope and actor identity are server-derived.
+- Request creation requires billing write permission, origin validation and CSRF protection.
+- Approval requires `billing:refund:approve`, origin validation, CSRF protection and MFA in the preceding ten minutes.
+- Requester and approver must be different active tenant members.
+- Idempotency keys bind the immutable request terms.
+- PostgreSQL enforces approval matching, expiry, one-time state transitions, tenant/payment binding and append-only decision events.
+- Every request, decision and recording action emits an operator audit event.
+- Refund and approval event histories cannot be updated or deleted.
 
 ## Deliberate exclusions
 
-- Initiating or scheduling external payouts.
-- Provider-specific gateway refund APIs, chargebacks or dispute handling.
-- Credit/debit notes and invoice adjustments.
-- Receipt generation, settlement reconciliation, tax and FX.
-- Multi-operator approval workflow. Production deployment must apply its financial dual-control policy before enabling refund write permission.
+- Initiating/scheduling external payouts or gateway refund APIs.
+- Chargebacks and dispute handling.
+- Credit/debit notes, tax, FX and statutory fiscal receipt treatment.
+- Automated payout evidence ingestion.
 
-## Acceptance tests
+## Acceptance and release gates
 
-PostgreSQL integration coverage must verify partial refunds, idempotent replay, allocated-credit protection, over-refund rejection, append-only history, tenant isolation and concurrent attempts against the same payment. CI success does not replace staging payout-process and accounting review.
+PostgreSQL integration tests must cover approval, rejection, self-approval denial, expiry, reservation against concurrent refund/allocation, exact-term matching, idempotent replay, tenant isolation and immutable history. CI is not a substitute for staging payout-process and accounting review.

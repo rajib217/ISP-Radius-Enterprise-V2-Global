@@ -17,7 +17,7 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "owner": frozenset({"*"}),
     "admin": frozenset({
         "mfa:self", "mfa:admin", "notifications:read", "notifications:replay",
-        "sessions:read",
+        "sessions:read", "billing:read", "billing:refund:approve",
     }),
     "operations": frozenset({
         "mfa:self", "sessions:read", "sessions:disconnect", "nas:read", "nas:write",
