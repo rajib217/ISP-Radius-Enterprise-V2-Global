@@ -14,6 +14,36 @@ psycopg = pytest.importorskip("psycopg")
 DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
 
+def _record_refund_with_test_approval(
+    connection, *, tenant_id, payment_id, created_by, approver_user_id,
+    idempotency_key, amount, refund_channel, external_reference, reason, refunded_at,
+):
+    from isp_radius.billing.refund_approvals import (
+        create_refund_approval_request,
+        decide_refund_approval_request,
+    )
+    from isp_radius.billing.refunds import record_manual_refund
+
+    approval = create_refund_approval_request(
+        connection, tenant_id=tenant_id, payment_id=payment_id,
+        requester_user_id=created_by, idempotency_key="approval-" + idempotency_key,
+        amount=amount, refund_channel=refund_channel,
+        external_reference=external_reference, reason=reason, refunded_at=refunded_at,
+    )
+    approval = decide_refund_approval_request(
+        connection, tenant_id=tenant_id, request_id=str(approval["id"]),
+        approver_user_id=approver_user_id, approve=True,
+        decision_reason="Independent test approval",
+    )
+    return record_manual_refund(
+        connection, tenant_id=tenant_id, payment_id=payment_id, created_by=created_by,
+        idempotency_key=idempotency_key, amount=amount, refund_channel=refund_channel,
+        external_reference=external_reference, reason=reason, refunded_at=refunded_at,
+        approval_request_id=str(approval["id"]),
+    )
+
+
+
 
 def _event(status, event_time, input_octets, username="integration-subscriber"):
     from isp_radius.aaa.accounting import AccountingEvent, AccountingStatus
@@ -3030,7 +3060,7 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
     from isp_radius.billing.refunds import record_manual_refund
 
     connection = psycopg.connect(DATABASE_URL)
-    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    tenant_id, operator_id, approver_id = str(uuid4()), str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     cash_id, credit_id = str(uuid4()), str(uuid4())
 
@@ -3059,6 +3089,16 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
                 VALUES (%s, %s, 'billing')
                 """,
                 (tenant_id, operator_id),
+            )
+            connection.execute(
+                """INSERT INTO operator_users (id,email,password_hash)
+                   VALUES (%s,%s,%s)""",
+                (approver_id, f"approver-{approver_id[:8]}@example.test",
+                 hash_subscriber_password("independent-approver-password")),
+            )
+            connection.execute(
+                """INSERT INTO operator_tenant_memberships (tenant_id,user_id,role)
+                   VALUES (%s,%s,'admin')""", (tenant_id,approver_id),
             )
             connection.execute(
                 """
@@ -3102,6 +3142,7 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
                 tenant_id=tenant_id,
                 subscriber_id=subscriber_id,
                 created_by=operator_id,
+                approver_user_id=approver_id,
                 idempotency_key="receipt-payment-first-001",
                 amount=Decimal("100.0000"),
                 currency="BDT",
@@ -3111,7 +3152,7 @@ def test_payment_and_refund_receipts_are_immutable_idempotent_snapshots():
                 received_at=datetime.now(UTC) - timedelta(minutes=2),
             )
             payment_id = str(payment["id"])
-            refund = record_manual_refund(
+            refund = _record_refund_with_test_approval(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
@@ -3250,7 +3291,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
     from isp_radius.billing.refunds import record_manual_refund
 
     connection = psycopg.connect(DATABASE_URL)
-    tenant_id, operator_id = str(uuid4()), str(uuid4())
+    tenant_id, operator_id, approver_id = str(uuid4()), str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     settlement_id, credit_id = str(uuid4()), str(uuid4())
 
@@ -3279,6 +3320,16 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 VALUES (%s, %s, 'billing')
                 """,
                 (tenant_id, operator_id),
+            )
+            connection.execute(
+                """INSERT INTO operator_users (id,email,password_hash)
+                   VALUES (%s,%s,%s)""",
+                (approver_id, f"approver-{approver_id[:8]}@example.test",
+                 hash_subscriber_password("independent-approver-password")),
+            )
+            connection.execute(
+                """INSERT INTO operator_tenant_memberships (tenant_id,user_id,role)
+                   VALUES (%s,%s,'admin')""", (tenant_id,approver_id),
             )
             connection.execute(
                 """
@@ -3322,6 +3373,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 tenant_id=tenant_id,
                 subscriber_id=subscriber_id,
                 created_by=operator_id,
+                approver_user_id=approver_id,
                 idempotency_key="reconcile-payment-first-001",
                 amount=Decimal("100.0000"),
                 currency="BDT",
@@ -3331,7 +3383,7 @@ def test_bank_statement_import_auto_manual_match_and_close_are_audited():
                 received_at=datetime.now(UTC) - timedelta(minutes=3),
             )
             payment_id = str(payment["id"])
-            record_manual_refund(
+            _record_refund_with_test_approval(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
