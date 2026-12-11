@@ -1297,6 +1297,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
         get_invoice,
         issue_invoice,
         list_invoices,
+        void_invoice,
     )
 
     connection = psycopg.connect(DATABASE_URL)
@@ -1475,6 +1476,62 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 "UPDATE invoice_lines SET unit_price = 1 WHERE tenant_id = %s AND invoice_id = %s",
                 (tenant_id, invoice_id),
             )
+
+        with connection.transaction():
+            voided = void_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=invoice_id,
+                voided_by=operator_id,
+                idempotency_key="invoice-void-integration-001",
+                reason="Invoice issued in error before settlement",
+            )
+            assert voided["status"] == "void"
+            assert voided["void_reason"] == "Invoice issued in error before settlement"
+            assert str(voided["voided_by"]) == operator_id
+            assert voided["reversal_journal_entry_id"] is not None
+            replay = void_invoice(
+                connection,
+                tenant_id=tenant_id,
+                invoice_id=invoice_id,
+                voided_by=operator_id,
+                idempotency_key="invoice-void-integration-001",
+                reason="Invoice issued in error before settlement",
+            )
+            assert replay["status"] == "void"
+            assert replay["reversal_journal_entry_id"] == voided["reversal_journal_entry_id"]
+            with pytest.raises(ValueError, match="different void request"):
+                void_invoice(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=invoice_id,
+                    voided_by=operator_id,
+                    idempotency_key="invoice-void-integration-001",
+                    reason="A different reason for this retry",
+                )
+            void_list = list_invoices(
+                connection, tenant_id=tenant_id, status="void", limit=10, offset=0,
+            )
+            assert void_list["total"] == 1
+            assert str(void_list["items"][0]["id"]) == invoice_id
+            statuses = connection.execute(
+                """
+                SELECT original.status, reversal.status, reversal.reversal_of
+                  FROM journal_entries original
+                  JOIN journal_entries reversal
+                    ON reversal.tenant_id = original.tenant_id
+                   AND reversal.reversal_of = original.id
+                 WHERE original.tenant_id = %s AND original.id = %s
+                """,
+                (tenant_id, issued["journal_entry_id"]),
+            ).fetchone()
+            assert statuses[:2] == ("reversed", "posted")
+            assert str(statuses[2]) == str(issued["journal_entry_id"])
+            void_events = connection.execute(
+                "SELECT COUNT(*) FROM invoice_void_events WHERE tenant_id = %s AND invoice_id = %s",
+                (tenant_id, invoice_id),
+            ).fetchone()[0]
+            assert void_events == 1
     finally:
         connection.close()
 
@@ -1838,6 +1895,7 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
         InvoiceLineInput,
         create_invoice_draft,
         issue_invoice,
+        void_invoice,
     )
     from isp_radius.billing.payments import record_manual_payment
 
@@ -1989,6 +2047,15 @@ def test_payment_allocation_partial_reversal_and_concurrent_overallocation():
                 reason="Allocate first partial payment",
             )
             assert str(replay["id"]) == str(first_allocation["id"])
+            with pytest.raises(ValueError, match="settlement or adjustment history"):
+                void_invoice(
+                    connection,
+                    tenant_id=tenant_id,
+                    invoice_id=first_invoice_id,
+                    voided_by=operator_id,
+                    idempotency_key="allocation-invoice-void-001",
+                    reason="Attempt to void after payment allocation",
+                )
             with pytest.raises(ValueError, match="different allocation"):
                 create_payment_allocation(
                     connection,

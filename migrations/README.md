@@ -226,3 +226,8 @@ Adds account-currency foreign-key enforcement for journal lines; serializes jour
 ## Refund dual-control approval (migration 0040)
 
 Refund approval requests reserve unallocated payment credit while pending or approved and unexpired. A separate operator must approve or reject; self-approval is blocked. Approval terms are immutable, decision events are append-only, and the refund insert trigger requires a matching approved request before posting the compensating journal. Approval and recording serialize against payment allocation through the payment row lock. The API additionally requires recent MFA for the approver. Approval is not payout execution.
+
+
+## Invoice voiding v1 (migration 0041)
+
+Adds a terminal `void` state for issued invoices and append-only void evidence. Voiding is permitted only when the invoice has no payment-allocation history and no credit/debit adjustments. The database serializes the transition against allocation and adjustment writes, requires the original invoice journal to be reversed by its exact posted linked reversal, and keeps invoice identity, numbering, issue snapshots and line history immutable. The operator API requires recent MFA and an idempotency key. Voiding is not a refund.

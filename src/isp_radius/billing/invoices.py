@@ -465,6 +465,181 @@ def issue_invoice(
     )
     return get_invoice(connection, tenant_id=tenant_id, invoice_id=invoice_id)
 
+
+def void_invoice(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    invoice_id: str,
+    voided_by: str,
+    idempotency_key: str,
+    reason: str,
+) -> dict[str, object]:
+    """Void an issued, wholly unsettled invoice with an exact linked journal reversal."""
+    from uuid import UUID
+
+    tenant_id, invoice_id, voided_by = (
+        str(UUID(tenant_id)), str(UUID(invoice_id)), str(UUID(voided_by))
+    )
+    if not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128:
+        raise ValueError("idempotency_key must contain 8 to 128 characters")
+    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 500:
+        raise ValueError("reason must contain 3 to 500 characters")
+    reason = reason.strip()
+    digest_payload = {
+        "tenant_id": tenant_id,
+        "invoice_id": invoice_id,
+        "voided_by": voided_by,
+        "reason": reason,
+    }
+    digest = hashlib.sha256(
+        json.dumps(digest_payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (f"invoice-void:{tenant_id}:{idempotency_key}",),
+    )
+    prior = connection.execute(
+        """
+        SELECT invoice_id, request_digest
+          FROM invoice_void_events
+         WHERE tenant_id = %s AND idempotency_key = %s
+        """,
+        (tenant_id, idempotency_key),
+    ).fetchone()
+    if prior is not None:
+        if str(prior[0]) != invoice_id or prior[1] != digest:
+            raise ValueError("idempotency_key was already used for a different void request")
+        return get_invoice(connection, tenant_id=tenant_id, invoice_id=invoice_id)
+
+    invoice = connection.execute(
+        """
+        SELECT status, invoice_number, currency, journal_entry_id
+          FROM invoices
+         WHERE tenant_id = %s AND id = %s
+         FOR UPDATE
+        """,
+        (tenant_id, invoice_id),
+    ).fetchone()
+    if invoice is None:
+        raise LookupError("invoice not found in the active tenant")
+    if invoice[0] != "issued":
+        raise ValueError("only issued invoices can be voided")
+    invoice_number, currency, original_journal_id = invoice[1], invoice[2], invoice[3]
+
+    if connection.execute(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM payment_allocations
+             WHERE tenant_id = %s AND invoice_id = %s
+        ) OR EXISTS (
+            SELECT 1 FROM credit_notes
+             WHERE tenant_id = %s AND invoice_id = %s
+        ) OR EXISTS (
+            SELECT 1 FROM debit_notes
+             WHERE tenant_id = %s AND invoice_id = %s
+        )
+        """,
+        (tenant_id, invoice_id, tenant_id, invoice_id, tenant_id, invoice_id),
+    ).fetchone()[0]:
+        raise ValueError(
+            "invoice has settlement or adjustment history and must be corrected with credit notes"
+        )
+
+    original = connection.execute(
+        """
+        SELECT status, reversal_of
+          FROM journal_entries
+         WHERE tenant_id = %s AND id = %s
+         FOR UPDATE
+        """,
+        (tenant_id, original_journal_id),
+    ).fetchone()
+    if original is None or original[0] != "posted" or original[1] is not None:
+        raise ValueError("invoice journal is not eligible for reversal")
+
+    original_lines = connection.execute(
+        """
+        SELECT account_id, side, amount, currency, memo
+          FROM journal_lines
+         WHERE tenant_id = %s AND journal_entry_id = %s
+         ORDER BY line_number
+        """,
+        (tenant_id, original_journal_id),
+    ).fetchall()
+    if len(original_lines) < 2 or any(line[3] != currency for line in original_lines):
+        raise ValueError("invoice journal lines are incomplete or have inconsistent currency")
+
+    voided_at = datetime.now(UTC)
+    reversal_id = str(uuid4())
+    reference = f"VOID-{invoice_number}"
+    connection.execute(
+        """
+        INSERT INTO journal_entries (
+            id, tenant_id, reference, description, effective_at, status, reversal_of
+        ) VALUES (%s, %s, %s, %s, %s, 'draft', %s)
+        """,
+        (
+            reversal_id, tenant_id, reference,
+            f"Void invoice {invoice_number}", voided_at, original_journal_id,
+        ),
+    )
+    for line_number, (account_id, side, amount, line_currency, memo) in enumerate(
+        original_lines, start=1
+    ):
+        connection.execute(
+            """
+            INSERT INTO journal_lines (
+                id, tenant_id, journal_entry_id, account_id,
+                line_number, side, amount, currency, memo
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                str(uuid4()), tenant_id, reversal_id, account_id, line_number,
+                "credit" if side == "debit" else "debit", amount, line_currency,
+                f"Invoice void reversal: {memo}" if memo else "Invoice void reversal",
+            ),
+        )
+    connection.execute(
+        """
+        UPDATE journal_entries SET status = 'reversed'
+         WHERE tenant_id = %s AND id = %s AND status = 'posted'
+        """,
+        (tenant_id, original_journal_id),
+    )
+    connection.execute(
+        """
+        UPDATE journal_entries SET status = 'posted'
+         WHERE tenant_id = %s AND id = %s AND status = 'draft'
+        """,
+        (tenant_id, reversal_id),
+    )
+    connection.execute(
+        """
+        UPDATE invoices
+           SET status = 'void', voided_at = %s, voided_by = %s,
+               void_reason = %s, reversal_journal_entry_id = %s
+         WHERE tenant_id = %s AND id = %s AND status = 'issued'
+        """,
+        (voided_at, voided_by, reason, reversal_id, tenant_id, invoice_id),
+    )
+    connection.execute(
+        """
+        INSERT INTO invoice_void_events (
+            id, tenant_id, invoice_id, original_journal_entry_id,
+            reversal_journal_entry_id, voided_by, voided_at, reason,
+            idempotency_key, request_digest
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            str(uuid4()), tenant_id, invoice_id, original_journal_id,
+            reversal_id, voided_by, voided_at, reason, idempotency_key, digest,
+        ),
+    )
+    return get_invoice(connection, tenant_id=tenant_id, invoice_id=invoice_id)
+
+
 def get_invoice(
     connection: psycopg.Connection, *, tenant_id: str, invoice_id: str
 ) -> dict[str, object]:
@@ -478,7 +653,8 @@ def get_invoice(
                customer_name_snapshot, customer_username_snapshot, issue_date,
                due_date, service_period_start, service_period_end, subtotal,
                discount_total, tax_total, total, created_at, issued_at,
-               journal_entry_id
+               journal_entry_id, voided_at, voided_by, void_reason,
+               reversal_journal_entry_id
           FROM invoices
          WHERE tenant_id = %s AND id = %s
         """,
@@ -502,7 +678,8 @@ def get_invoice(
         "customer_name", "customer_username", "issue_date", "due_date",
         "service_period_start", "service_period_end", "subtotal",
         "discount_total", "tax_total", "total", "created_at", "issued_at",
-        "journal_entry_id",
+        "journal_entry_id", "voided_at", "voided_by", "void_reason",
+        "reversal_journal_entry_id",
     )
     line_keys = (
         "id", "line_number", "description", "plan_code", "plan_name",
@@ -528,8 +705,8 @@ def list_invoices(
     from uuid import UUID
 
     tenant_id = str(UUID(tenant_id))
-    if status not in {None, "draft", "issued"}:
-        raise ValueError("status must be draft or issued")
+    if status not in {None, "draft", "issued", "void"}:
+        raise ValueError("status must be draft, issued or void")
     if subscriber_id is not None:
         subscriber_id = str(UUID(subscriber_id))
     if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
@@ -550,7 +727,7 @@ def list_invoices(
         f"""
         SELECT id, invoice_number, status, currency, customer_name_snapshot,
                customer_username_snapshot, issue_date, due_date, total,
-               created_at, issued_at
+               created_at, issued_at, voided_at, void_reason
           FROM invoices
          WHERE {where}
          ORDER BY created_at DESC, id DESC
@@ -561,7 +738,7 @@ def list_invoices(
     keys = (
         "id", "invoice_number", "status", "currency", "customer_name",
         "customer_username", "issue_date", "due_date", "total",
-        "created_at", "issued_at",
+        "created_at", "issued_at", "voided_at", "void_reason",
     )
     return {
         "items": [dict(zip(keys, row)) for row in rows],

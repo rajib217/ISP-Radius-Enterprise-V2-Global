@@ -8,6 +8,7 @@ All endpoints require the existing MFA-verified operator session cookie. Tenant 
 
 - Draft creation and issue: `billing:write`
 - List and detail reads: `invoices:read`
+- Invoice void: `billing:write` plus recent MFA verification (within 10 minutes)
 
 No tenant ID, actor ID, account ID or invoice number is accepted from the browser as authority. The API derives tenant and actor from the operator principal.
 
@@ -69,12 +70,37 @@ The invoice posting profile must reference an active asset receivable account an
 
 A failed posting, missing profile, invalid snapshot or database constraint rolls back the invoice number allocation, journal and issue transition together.
 
+
+## Void an issued invoice
+
+`POST /operator/invoices/{invoice_id}/void`
+
+Required headers:
+- `Idempotency-Key`: 8 to 128 characters. The server binds the key to the tenant, invoice, authenticated operator and reason.
+- `X-CSRF-Token`: required by the existing operator session/CSRF flow.
+
+Example body:
+
+```json
+{
+  "reason": "Invoice issued in error before settlement"
+}
+```
+
+Voiding is allowed only for an issued invoice with no payment-allocation history and no credit/debit notes. Any allocation row blocks voiding, even if it was later reversed. An invoice with settlement or adjustment history must be corrected through the existing credit-note workflow, not voided.
+
+The operation requires recent MFA verification within 10 minutes. In one transaction the service locks the invoice, verifies that it is unsettled, creates an exact account/currency/amount reversal of the original invoice journal, marks the original journal reversed, posts the linked reversal and records an append-only void event. The issued invoice's number, dates, lines, totals and original journal link remain unchanged. Only its status and void metadata are added.
+
+A repeated request with the same idempotency key and identical actor/reason returns the original voided invoice. Reusing the key for different request data returns a conflict. Voided invoices remain visible in invoice history and can never be re-issued or edited.
+
+This operation records an accounting void, not a payment refund. It does not delete the original invoice or its journal history.
+
 ## List invoices
 
 `GET /operator/invoices?status=draft&limit=50&offset=0`
 
 Optional filters:
-- `status`: `draft` or `issued`
+- `status`: `draft`, `issued` or `void`
 - `subscriber_id`: UUID
 - `limit`: 1 to 100, default 50
 - `offset`: 0 to 1,000,000, default 0
@@ -91,7 +117,7 @@ Returns the invoice header and ordered immutable line snapshots. A UUID belongin
 
 - Payment intake, gateway callbacks, payment allocation and customer credit.
 - Refunds, chargebacks, credit/debit notes, receipts and reconciliation are separate workflows. Credit Note v1 is documented in `docs/CREDIT_NOTE_API_V1.md` and Debit Note v1 in `docs/DEBIT_NOTE_API_V1.md`.
-- Invoice voiding or editing after issue.
+- Editing an issued or void invoice; voiding invoices with any settlement or adjustment history.
 - Tenant tax policy, statutory tax calculation and fiscal-period close.
 - Automatic creation of chart-of-account records or posting profiles.
 

@@ -16,7 +16,9 @@ from isp_radius.billing.invoices import (
     get_invoice,
     issue_invoice,
     list_invoices,
+    void_invoice,
 )
+from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
@@ -202,6 +204,61 @@ def create_invoice_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Invoice not found") from None
         except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        return _response(invoice)
+
+
+    @router.post("/operator/invoices/{invoice_id}/void")
+    async def void_issued_invoice(
+        invoice_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        if not idempotency_key:
+            raise HTTPException(status_code=400, detail="Idempotency-Key is required")
+        if not operator_session_recently_mfa_verified(
+            connection, session_id=principal.session_id, max_age_seconds=600,
+        ):
+            raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+        payload = _payload(await request.body())
+        try:
+            invoice_id = str(UUID(invoice_id))
+            with connection.transaction():
+                invoice = void_invoice(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    invoice_id=invoice_id,
+                    voided_by=principal.user_id,
+                    idempotency_key=idempotency_key,
+                    reason=payload.get("reason"),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO operator_audit_events (
+                        id, tenant_id, actor_user_id, actor_kind, action,
+                        target_type, target_id, correlation_id, metadata
+                    ) VALUES (%s, %s, %s, 'operator', 'billing.invoice.voided',
+                              'invoice', %s, %s,
+                              jsonb_build_object(
+                                  'invoice_number', %s, 'reversal_journal_entry_id', %s
+                              ))
+                    """,
+                    (
+                        str(uuid4()), principal.tenant_id, principal.user_id,
+                        invoice_id, request.headers.get("X-Request-ID", "")[:128] or None,
+                        invoice["invoice_number"], str(invoice["reversal_journal_entry_id"]),
+                    ),
+                )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Invoice not found") from None
+        except psycopg.errors.UniqueViolation:
+            raise HTTPException(status_code=409, detail="Invoice void request already exists") from None
+        except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(invoice)
 
