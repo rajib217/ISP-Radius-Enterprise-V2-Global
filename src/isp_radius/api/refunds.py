@@ -10,6 +10,10 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from isp_radius.billing.refund_approvals import (
+    create_refund_approval_request,
+    decide_refund_approval_request,
+)
 from isp_radius.billing.refunds import list_payment_refunds, record_manual_refund
 from isp_radius.security.operator_auth import OperatorPrincipal
 
@@ -78,6 +82,7 @@ def create_refund_router(
     database_injection = Depends(database_dependency)
     billing_write_injection = Depends(require_permission("billing:write"))
     billing_read_injection = Depends(require_permission("billing:read"))
+    refund_approval_injection = Depends(require_permission("billing:refund:approve"))
 
     @router.post("/operator/payments/{payment_id}/refunds/manual")
     async def create_manual_refund(
@@ -107,6 +112,7 @@ def create_refund_router(
                     external_reference=payload.get("external_reference"),
                     reason=payload.get("reason"),
                     refunded_at=_timestamp(payload.get("refunded_at")),
+                    approval_request_id=payload.get("approval_request_id"),
                 )
                 connection.execute(
                     """
@@ -134,6 +140,90 @@ def create_refund_router(
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return _response(refund)
+
+
+    @router.post("/operator/payments/{payment_id}/refund-approval-requests")
+    async def create_refund_request(
+        payment_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        if not idempotency_key:
+            raise HTTPException(status_code=400, detail="Idempotency-Key is required")
+        payload = _payload(await request.body())
+        try:
+            with connection.transaction():
+                approval = create_refund_approval_request(
+                    connection, tenant_id=principal.tenant_id, payment_id=payment_id,
+                    requester_user_id=principal.user_id, idempotency_key=idempotency_key,
+                    amount=_decimal(payload.get("amount")),
+                    refund_channel=payload.get("refund_channel"),
+                    external_reference=payload.get("external_reference"),
+                    reason=payload.get("reason"),
+                    refunded_at=_timestamp(payload.get("refunded_at")),
+                )
+                connection.execute(
+                    """INSERT INTO operator_audit_events (
+                         id,tenant_id,actor_user_id,actor_kind,action,target_type,target_id,
+                         correlation_id,metadata)
+                       VALUES (%s,%s,%s,'operator','billing.payment.refund_requested',
+                               'payment_refund_approval',%s,%s,
+                               jsonb_build_object('payment_id',%s,'amount',%s))""",
+                    (str(uuid4()),principal.tenant_id,principal.user_id,str(approval["id"]),
+                     request.headers.get("X-Request-ID","")[:128] or None,
+                     str(approval["payment_id"]),str(approval["amount"])),
+                )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Payment not found") from None
+        except psycopg.errors.UniqueViolation:
+            raise HTTPException(status_code=409, detail="Refund reference already exists") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        return _response(approval)
+
+    @router.post("/operator/refund-approval-requests/{request_id}/decision")
+    async def decide_refund_request(
+        request_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = refund_approval_injection,
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        payload = _payload(await request.body())
+        decision = payload.get("decision")
+        if decision not in {"approve", "reject"}:
+            raise HTTPException(status_code=400, detail="decision must be approve or reject")
+        try:
+            with connection.transaction():
+                approval = decide_refund_approval_request(
+                    connection, tenant_id=principal.tenant_id, request_id=request_id,
+                    approver_user_id=principal.user_id, approve=decision == "approve",
+                    decision_reason=payload.get("reason"),
+                )
+                connection.execute(
+                    """INSERT INTO operator_audit_events (
+                         id,tenant_id,actor_user_id,actor_kind,action,target_type,target_id,
+                         correlation_id,metadata)
+                       VALUES (%s,%s,%s,'operator',%s,'payment_refund_approval',%s,%s,
+                               jsonb_build_object('decision',%s))""",
+                    (str(uuid4()),principal.tenant_id,principal.user_id,
+                     "billing.payment.refund_approved" if decision == "approve"
+                     else "billing.payment.refund_rejected",
+                     str(approval["id"]),request.headers.get("X-Request-ID","")[:128] or None,
+                     decision),
+                )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Refund approval request not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        return _response(approval)
 
     @router.get("/operator/payments/{payment_id}/refunds")
     def read_payment_refunds(
