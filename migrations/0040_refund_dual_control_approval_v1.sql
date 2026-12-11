@@ -52,7 +52,7 @@ CREATE INDEX payment_refund_reservation_idx
 
 
 CREATE FUNCTION guard_payment_refund_approval_request_insert() RETURNS TRIGGER
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $refund_request_guard$
 DECLARE
     payment_amount NUMERIC(19,4);
     payment_currency CHAR(3);
@@ -94,7 +94,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$refund_request_guard$;
 CREATE TRIGGER payment_refund_approval_request_insert_guard
 BEFORE INSERT ON payment_refund_approval_requests
 FOR EACH ROW EXECUTE FUNCTION guard_payment_refund_approval_request_insert();
