@@ -1096,3 +1096,210 @@ def get_ar_aging_report(
         "offset": offset,
         "currency_totals": currency_totals,
     }
+
+
+def get_subscriber_account_statement(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    subscriber_id: str,
+    date_from: date,
+    date_to: date,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, object]:
+    """Return a currency-separated, historical subscriber receivable statement."""
+    tenant_id = _tenant_uuid(tenant_id)
+    try:
+        subscriber_id = str(UUID(subscriber_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("subscriber_id must be a UUID") from exc
+    _date_range(date_from, date_to)
+    _pagination(limit, offset)
+    timezone = _tenant_timezone(connection, tenant_id)
+    subscriber = connection.execute(
+        """
+        SELECT id, full_name, username
+          FROM subscribers
+         WHERE tenant_id = %s AND id = %s
+        """,
+        (tenant_id, subscriber_id),
+    ).fetchone()
+    if subscriber is None:
+        raise LookupError("subscriber not found in the active tenant")
+
+    transactions = """
+        WITH bounds AS (
+            SELECT (%s::date::timestamp AT TIME ZONE %s) AS period_start,
+                   ((%s::date + 1)::timestamp AT TIME ZONE %s) AS period_end
+        ),
+        all_transactions AS (
+            SELECT invoice.issued_at AS occurred_at,
+                   'invoice_issued'::text AS transaction_type,
+                   invoice.invoice_number AS reference,
+                   'Invoice issued'::text AS description,
+                   invoice.currency,
+                   invoice.total AS debit_amount,
+                   0::numeric(19,4) AS credit_amount,
+                   'invoice'::text AS source_type,
+                   invoice.id AS source_id
+              FROM invoices invoice
+             WHERE invoice.tenant_id = %s
+               AND invoice.subscriber_id = %s
+               AND invoice.status IN ('issued', 'void')
+               AND invoice.issued_at IS NOT NULL
+            UNION ALL
+            SELECT event.voided_at, 'invoice_void', invoice.invoice_number,
+                   event.reason, invoice.currency,
+                   0::numeric(19,4), invoice.total,
+                   'invoice_void', event.id
+              FROM invoice_void_events event
+              JOIN invoices invoice
+                ON invoice.tenant_id = event.tenant_id
+               AND invoice.id = event.invoice_id
+             WHERE event.tenant_id = %s AND invoice.subscriber_id = %s
+            UNION ALL
+            SELECT note.issued_at, 'debit_note', note.debit_note_number,
+                   note.reason, note.currency, note.amount,
+                   0::numeric(19,4), 'debit_note', note.id
+              FROM debit_notes note
+              JOIN invoices invoice
+                ON invoice.tenant_id = note.tenant_id
+               AND invoice.id = note.invoice_id
+             WHERE note.tenant_id = %s AND invoice.subscriber_id = %s
+            UNION ALL
+            SELECT note.issued_at, 'credit_note', note.credit_note_number,
+                   note.reason, note.currency, 0::numeric(19,4),
+                   note.amount, 'credit_note', note.id
+              FROM credit_notes note
+              JOIN invoices invoice
+                ON invoice.tenant_id = note.tenant_id
+               AND invoice.id = note.invoice_id
+             WHERE note.tenant_id = %s AND invoice.subscriber_id = %s
+            UNION ALL
+            SELECT allocation.created_at, 'payment_allocation',
+                   allocation.id::text, allocation.reason, allocation.currency,
+                   0::numeric(19,4), allocation.amount,
+                   'payment_allocation', allocation.id
+              FROM payment_allocations allocation
+              JOIN invoices invoice
+                ON invoice.tenant_id = allocation.tenant_id
+               AND invoice.id = allocation.invoice_id
+             WHERE allocation.tenant_id = %s AND invoice.subscriber_id = %s
+            UNION ALL
+            SELECT reversal.created_at, 'allocation_reversal',
+                   reversal.id::text, reversal.reason, reversal.currency,
+                   reversal.amount, 0::numeric(19,4),
+                   'allocation_reversal', reversal.id
+              FROM payment_allocation_reversals reversal
+              JOIN payment_allocations allocation
+                ON allocation.tenant_id = reversal.tenant_id
+               AND allocation.id = reversal.allocation_id
+              JOIN invoices invoice
+                ON invoice.tenant_id = allocation.tenant_id
+               AND invoice.id = allocation.invoice_id
+             WHERE reversal.tenant_id = %s AND invoice.subscriber_id = %s
+        ),
+        opening AS (
+            SELECT transaction.currency,
+                   SUM(transaction.debit_amount - transaction.credit_amount)
+                       AS opening_balance
+              FROM all_transactions transaction
+              CROSS JOIN bounds
+             WHERE transaction.occurred_at < bounds.period_start
+             GROUP BY transaction.currency
+        ),
+        period_transactions AS (
+            SELECT transaction.*
+              FROM all_transactions transaction
+              CROSS JOIN bounds
+             WHERE transaction.occurred_at >= bounds.period_start
+               AND transaction.occurred_at < bounds.period_end
+        )
+    """
+    params = (
+        date_from, timezone, date_to, timezone,
+        tenant_id, subscriber_id, tenant_id, subscriber_id,
+        tenant_id, subscriber_id, tenant_id, subscriber_id,
+        tenant_id, subscriber_id, tenant_id, subscriber_id,
+    )
+    total = connection.execute(
+        transactions + "SELECT COUNT(*) FROM period_transactions",
+        params,
+    ).fetchone()[0]
+    summary_rows = connection.execute(
+        transactions
+        + """
+        , currencies AS (
+            SELECT currency FROM opening
+            UNION
+            SELECT currency FROM period_transactions
+        )
+        SELECT currencies.currency,
+               COALESCE(opening.opening_balance, 0),
+               COALESCE(SUM(period.debit_amount), 0),
+               COALESCE(SUM(period.credit_amount), 0),
+               COALESCE(SUM(period.debit_amount - period.credit_amount), 0)
+                   + COALESCE(opening.opening_balance, 0),
+               COUNT(period.source_id)
+          FROM currencies
+          LEFT JOIN opening ON opening.currency = currencies.currency
+          LEFT JOIN period_transactions period
+            ON period.currency = currencies.currency
+         GROUP BY currencies.currency, opening.opening_balance
+         ORDER BY currencies.currency
+        """,
+        params,
+    ).fetchall()
+    rows = connection.execute(
+        transactions
+        + """
+        SELECT period.occurred_at, period.transaction_type, period.reference,
+               period.description, period.currency, period.debit_amount,
+               period.credit_amount, period.source_type, period.source_id,
+               COALESCE(opening.opening_balance, 0)
+               + SUM(period.debit_amount - period.credit_amount) OVER (
+                   PARTITION BY period.currency
+                   ORDER BY period.occurred_at, period.transaction_type,
+                            period.source_type, period.source_id
+                   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+               ) AS running_balance
+          FROM period_transactions period
+          LEFT JOIN opening ON opening.currency = period.currency
+         ORDER BY period.occurred_at, period.currency, period.transaction_type,
+                  period.source_type, period.source_id
+         LIMIT %s OFFSET %s
+        """,
+        (*params, limit, offset),
+    ).fetchall()
+    keys = (
+        "occurred_at", "transaction_type", "reference", "description",
+        "currency", "debit_amount", "credit_amount", "source_type",
+        "source_id", "running_balance",
+    )
+    return {
+        "subscriber": {
+            "subscriber_id": subscriber[0],
+            "full_name": subscriber[1],
+            "username": subscriber[2],
+        },
+        "date_from": date_from,
+        "date_to": date_to,
+        "timezone": timezone,
+        "items": [dict(zip(keys, row, strict=True)) for row in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "currency_totals": [
+            {
+                "currency": row[0],
+                "opening_balance": row[1],
+                "period_debits": row[2],
+                "period_credits": row[3],
+                "closing_balance": row[4],
+                "transaction_count": row[5],
+            }
+            for row in summary_rows
+        ],
+    }
+
