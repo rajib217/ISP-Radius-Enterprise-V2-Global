@@ -232,3 +232,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add renderer and API tests for payment/refund output, PDF response headers and cross-tenant not-found behavior.
 - [x] Merge PR #47 as commit `8b259a2b0117f86625f273bfe248241b2cccab32`; all three required CI checks passed on exact head `b0ca37014217e6b63145fcf554a8bb11f33a74a4`.
 - [ ] Email/SMS delivery, tenant branding, printer-specific templates and tax/fiscal compliance remain separate milestones.
+
+
+### Controlled Invoice Voiding v1 (merged PR #51, CI green)
+- [x] Add migration 0041 with a terminal void state and append-only invoice void event history.
+- [x] Allow voiding only for issued invoices with no payment-allocation history and no credit/debit notes; any prior allocation blocks voiding, including reversed allocations.
+- [x] Serialize voiding against payment allocations and invoice adjustments using the invoice row lock and database guards.
+- [x] Create an exact account/currency/amount journal reversal, mark the original journal reversed and post the linked reversal atomically.
+- [x] Add tenant-scoped idempotent service and MFA-protected operator endpoint requiring recent MFA within 10 minutes.
+- [x] Preserve invoice number, issued snapshots, line items and original journal history; expose void status and metadata in invoice list/detail.
+- [x] PostgreSQL integration tests cover reversal integrity, immutable event history, idempotent replay/conflict, void filtering and settlement blocking. All three required CI jobs passed on run [48834517935](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48834517935); PR #51 merged as commit `31a0eb0ad944379311d151b216733594246b2e4c`.
+- [ ] Tax/VAT treatment, settled invoice correction, refunds and statutory fiscal receipts remain separate workflows.
