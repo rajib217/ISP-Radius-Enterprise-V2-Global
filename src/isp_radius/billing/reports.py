@@ -1244,7 +1244,7 @@ def get_subscriber_account_statement(
                COUNT(period_row.source_id)
           FROM currencies
           LEFT JOIN opening ON opening.currency = currencies.currency
-          LEFT JOIN period_transactions period
+          LEFT JOIN period_transactions period_row
             ON period_row.currency = currencies.currency
          GROUP BY currencies.currency, opening.opening_balance
          ORDER BY currencies.currency
