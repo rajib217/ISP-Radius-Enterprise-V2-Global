@@ -2295,7 +2295,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 reason="Apply payment to issued invoice",
             )
 
-            refund = record_manual_refund(
+            refund = approved_record(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
@@ -2307,7 +2307,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 reason="Refund unallocated customer credit",
                 refunded_at=datetime.now(UTC),
             )
-            replay = record_manual_refund(
+            replay = approved_record(
                 connection,
                 tenant_id=tenant_id,
                 payment_id=payment_id,
@@ -2321,7 +2321,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
             )
             assert str(replay["id"]) == str(refund["id"])
             with pytest.raises(ValueError, match="different refund"):
-                record_manual_refund(
+                approved_record(
                     connection,
                     tenant_id=tenant_id,
                     payment_id=payment_id,
@@ -2334,7 +2334,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                     refunded_at=refund["refunded_at"],
                 )
             with pytest.raises(ValueError, match="available unallocated"):
-                record_manual_refund(
+                approved_record(
                     connection,
                     tenant_id=tenant_id,
                     payment_id=payment_id,
@@ -2427,7 +2427,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
             try:
                 barrier.wait(timeout=10)
                 with worker.transaction():
-                    return record_manual_refund(
+                    return approved_record(
                         worker,
                         tenant_id=tenant_id,
                         payment_id=second_payment_id,
@@ -2462,7 +2462,7 @@ def test_manual_refund_uses_only_unallocated_credit_and_is_concurrency_safe():
                 cross_operation_barrier.wait(timeout=10)
                 with worker.transaction():
                     if kind == "refund":
-                        return record_manual_refund(
+                        return approved_record(
                             worker,
                             tenant_id=tenant_id,
                             payment_id=third_payment_id,
