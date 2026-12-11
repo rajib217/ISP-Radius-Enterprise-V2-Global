@@ -8,7 +8,9 @@ from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+
+from isp_radius.billing.invoice_pdf import render_invoice_pdf
 
 from isp_radius.billing.invoices import (
     InvoiceLineInput,
@@ -283,6 +285,34 @@ def create_invoice_router(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         return _response(result)
+
+    @router.get("/operator/invoices/{invoice_id}/pdf")
+    def download_invoice_pdf(
+        invoice_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = invoice_read_injection,
+    ):
+        try:
+            invoice = get_invoice(
+                connection, tenant_id=principal.tenant_id, invoice_id=invoice_id
+            )
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Invoice not found") from None
+        if invoice["status"] not in {"issued", "void"}:
+            raise HTTPException(
+                status_code=409, detail="Only issued invoices can be exported as PDF"
+            )
+        pdf = render_invoice_pdf(invoice)
+        filename = f"invoice-{invoice['invoice_number']}.pdf"
+        return Response(
+            content=pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/operator/invoices/{invoice_id}")
     def read_invoice(
