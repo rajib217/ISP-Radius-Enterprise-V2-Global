@@ -313,7 +313,7 @@ def get_payment_refund(
     keys = (
         "id", "payment_id", "amount", "currency", "refund_channel",
         "external_reference", "reason", "refunded_at", "created_by",
-        "journal_entry_id", "created_at",
+        "journal_entry_id", "created_at", "approval_request_id",
     )
     return dict(zip(keys, row, strict=True))
 
@@ -341,7 +341,7 @@ def list_payment_refunds(
     rows = connection.execute(
         """
         SELECT id, amount, currency, refund_channel, external_reference,
-               reason, refunded_at, created_by, journal_entry_id, created_at
+               reason, refunded_at, created_by, journal_entry_id, created_at, approval_request_id
           FROM payment_refunds
          WHERE tenant_id = %s AND payment_id = %s
          ORDER BY refunded_at DESC, id DESC
@@ -352,5 +352,6 @@ def list_payment_refunds(
     keys = (
         "id", "amount", "currency", "refund_channel", "external_reference",
         "reason", "refunded_at", "created_by", "journal_entry_id", "created_at",
+        "approval_request_id",
     )
     return {"total": total, "items": [dict(zip(keys, row, strict=True)) for row in rows]}
