@@ -266,3 +266,12 @@ Last updated: 2026-12-11
 - Rendering is read-only, escapes untrusted text and returns safe PDF attachment headers. The document reproduces the recorded credit note and does not claim statutory/fiscal compliance.
 - Renderer/API tests cover PDF output, response headers and tenant isolation. All three required CI jobs passed on exact PR head `5a2ab24eaadcd07bc620c173bdb0cb64752cd7cb` in run [48993330143](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48993330143).
 - API contract: `docs/INVOICE_API_V1.md`.
+
+
+## Merged milestone: Debit Note PDF v1 (PR #61)
+- Merged to `main` on 2026-12-12 as commit `b0569d297f057b006bbad69dd7d6067c48b599ff`.
+- Adds deterministic A4 PDF rendering for immutable issued debit-note records, including note number, issue timestamp, amount/currency, reason and source invoice/subscriber context.
+- Adds tenant-scoped `GET /operator/debit-notes/{debit_note_id}/pdf` using `invoices:read`. Both debit note and source invoice are loaded under the authenticated tenant; cross-tenant IDs return 404.
+- Rendering is read-only, escapes untrusted text and returns safe PDF attachment headers. The document reproduces the recorded debit note and does not claim statutory/fiscal compliance.
+- Renderer/API tests cover PDF output, optional source context, response headers and tenant isolation. All three required CI jobs passed on exact PR head `d806c6b6e891bc5b0b12eb3516044430609a7de8` in run [48994263683](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48994263683).
+- API contracts: `docs/DEBIT_NOTE_API_V1.md` and `docs/INVOICE_API_V1.md`.
