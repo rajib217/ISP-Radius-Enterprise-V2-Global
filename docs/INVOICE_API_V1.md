@@ -135,3 +135,15 @@ Only issued invoices can be exported. Draft invoices return HTTP 409. Voided inv
 The PDF is generated from the immutable invoice header and line snapshots returned by the tenant-scoped invoice service. It does not query additional subscriber/plan data, write to the database, issue an invoice, or alter accounting records. The response is an `application/pdf` attachment with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
 The document includes invoice number/status, subscriber snapshot, issue/due dates, service period, ordered line items, subtotal, discount, tax and total. Untrusted text is escaped before PDF rendering. The document is a reproduction of the issued invoice record and does not claim statutory tax or jurisdiction-specific fiscal compliance.
+
+
+## Credit note PDF export v1
+
+`GET /operator/credit-notes/{credit_note_id}/pdf`
+
+- Requires the authenticated operator session and `invoices:read` permission.
+- The credit note and its source invoice are both loaded using the tenant ID from the operator principal. Cross-tenant or unknown IDs return 404.
+- Returns a PDF attachment containing the immutable credit-note number, issue timestamp, amount, currency and reason, together with source invoice and subscriber snapshot context.
+- Response headers include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Rendering is read-only and does not alter the credit note, invoice, journal or receivable balance.
+- The PDF reproduces the recorded credit note; it is not a tax invoice or a claim of jurisdiction-specific fiscal compliance.
