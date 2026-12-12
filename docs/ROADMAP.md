@@ -271,3 +271,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Escape untrusted text and return safe PDF attachment headers; generation is read-only.
 - [x] PostgreSQL integration/Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed on exact PR head `7036b087e93563537bab75ff5cd245614d1380bf` in CI run [48973068954](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48973068954).
 - [ ] Tenant branding, email delivery, fiscal/tax compliance and jurisdiction-specific invoice formats remain separate milestones.
+
+
+### Credit Note PDF v1 (merged PR #59, CI green)
+- [x] Add deterministic A4 PDF rendering from immutable issued credit-note records, including source invoice and subscriber context.
+- [x] Add tenant-scoped `GET /operator/credit-notes/{credit_note_id}/pdf` with `invoices:read` authorization; load the credit note and source invoice under the authenticated tenant.
+- [x] Escape untrusted text, return safe PDF attachment headers and keep rendering read-only.
+- [x] Add renderer/API tests for PDF output, response headers and cross-tenant not-found behavior; document the endpoint in `docs/INVOICE_API_V1.md`.
+- [x] All three required CI jobs passed on exact PR head `5a2ab24eaadcd07bc620c173bdb0cb64752cd7cb` in CI run [48993330143](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48993330143); merged as commit `db515e1a457b1516210ff3b66d171fc733b64f3b`.
+- [ ] Tax/fiscal compliance, tenant branding, email delivery and jurisdiction-specific formats remain separate milestones.
