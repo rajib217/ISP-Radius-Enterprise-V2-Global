@@ -10,8 +10,6 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 
-from isp_radius.billing.invoice_pdf import render_invoice_pdf
-
 from isp_radius.billing.invoices import (
     InvoiceLineInput,
     create_invoice_draft,
@@ -20,6 +18,7 @@ from isp_radius.billing.invoices import (
     list_invoices,
     void_invoice,
 )
+from isp_radius.billing.invoice_pdf import render_invoice_pdf
 from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
 from isp_radius.security.operator_auth import OperatorPrincipal
 
