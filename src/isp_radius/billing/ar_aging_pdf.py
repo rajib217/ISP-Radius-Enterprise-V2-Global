@@ -78,7 +78,7 @@ def render_ar_aging_pdf(report: dict[str, object]) -> bytes:
             value(totals["days_91_plus"]),
         ]]
         summary_table = LongTable(
-            [[cell(x) for x in summary[0]], [cell(x, right=True) for x in summary[1]],
+            [[cell(x) for x in summary[0]], [cell(x, right=True) for x in summary[1]]],
             colWidths=[23 * mm, 38 * mm, 31 * mm, 31 * mm, 31 * mm, 31 * mm, 31 * mm],
         )
         summary_table.setStyle(TableStyle([
@@ -97,7 +97,7 @@ def render_ar_aging_pdf(report: dict[str, object]) -> bytes:
         "Invoice total", "Debit", "Allocated", "Reversed", "Credit",
         "Outstanding", "Days late", "Bucket",
     ]
-    widths = [25, 31, 23, 19, 19, 15, 24, 20, 22, 20, 20, 25, 14, 23]
+    widths = [20, 25, 18, 16, 16, 12, 20, 16, 18, 16, 16, 21, 12, 20]
     data = [[Paragraph(escape(item), header_style) for item in headers]]
     for item in report["items"]:
         data.append([
