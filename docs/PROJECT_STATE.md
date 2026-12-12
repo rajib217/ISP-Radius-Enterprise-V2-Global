@@ -275,3 +275,12 @@ Last updated: 2026-12-11
 - Rendering is read-only, escapes untrusted text and returns safe PDF attachment headers. The document reproduces the recorded debit note and does not claim statutory/fiscal compliance.
 - Renderer/API tests cover PDF output, optional source context, response headers and tenant isolation. All three required CI jobs passed on exact PR head `d806c6b6e891bc5b0b12eb3516044430609a7de8` in run [48994263683](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48994263683).
 - API contracts: `docs/DEBIT_NOTE_API_V1.md` and `docs/INVOICE_API_V1.md`.
+
+
+## Merged milestone: Accounts Receivable Aging CSV Export v1 (PR #63)
+- Merged to `main` on 2026-12-12 as commit `4c258c172e1263891114ce47d59f32414deb3912`.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/accounts-receivable-aging.csv`, reusing the historical as-of AR aging calculation and authenticated `billing:read` authorization.
+- Exports invoice and subscriber snapshot identifiers, dates, currency, invoice/debit/credit/allocation amounts, outstanding balance, days overdue and aging bucket. Currencies are never combined and no FX conversion is performed.
+- Enforces a 500-invoice hard limit with HTTP 422 rather than silently truncating. Spreadsheet-formula-leading untrusted text is escaped; CSV uses safe attachment, no-store and nosniff headers.
+- API contract: `docs/AR_AGING_REPORT_API_V1.md`. The export does not modify financial records.
+- All three required CI jobs passed on exact PR head `d29689252fe3d80f6359c77ffe878d267dbd6acf` in CI run [49003139647](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49003139647).
