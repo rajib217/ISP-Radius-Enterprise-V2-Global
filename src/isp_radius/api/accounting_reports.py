@@ -22,6 +22,7 @@ from isp_radius.billing.reports import (
     get_subscriber_account_statement,
     get_trial_balance,
 )
+from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.subscriber_statement_pdf import render_subscriber_statement_pdf
 from isp_radius.security.operator_auth import OperatorPrincipal
 
@@ -157,6 +158,40 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
+
+    @router.get("/operator/reports/accounting/accounts-receivable-aging.pdf")
+    def ar_aging_pdf(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_ar_aging_report(
+                connection,
+                tenant_id=principal.tenant_id,
+                as_of=as_of,
+                limit=500,
+                offset=0,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if report["total"] > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Aging report exceeds the 500-invoice PDF limit; narrow the as-of report",
+            )
+        pdf = render_ar_aging_pdf(report)
+        return Response(
+            content=pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="ar-aging-{as_of.isoformat()}.pdf"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/operator/reports/accounting/accounts-receivable-aging.csv")
     def accounts_receivable_aging_csv(
