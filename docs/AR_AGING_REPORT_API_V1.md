@@ -1,6 +1,6 @@
 # Accounts Receivable Aging Report API v1
 
-Status: implemented; JSON report and bounded CSV export are available on `main` after merge.
+Status: implemented; JSON report and bounded CSV export are available on `main`. PDF export is implemented on the current feature branch.
 
 ## Endpoint
 
@@ -50,3 +50,14 @@ Pagination is bounded to `limit=1..500` and `offset=0..1000000`. Monetary values
 - CSV export is capped at 500 invoices. If the report contains more than 500 positive-outstanding invoices, the endpoint returns HTTP 422 instead of silently truncating. Use the paginated JSON endpoint or narrow the as-of report.
 - Uses UTF-8 CSV, attachment download headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Untrusted text cells that could be interpreted as spreadsheet formulas are prefixed with an apostrophe. The export is read-only and preserves per-currency amounts without FX aggregation.
+
+
+## PDF export
+
+`GET /operator/reports/accounting/accounts-receivable-aging.pdf?as_of=2026-12-31`
+
+- Requires the same authenticated operator session and `billing:read` permission; tenant identity is derived from the operator session.
+- Renders the same historical as-of report, including per-currency aging summaries and invoice-level outstanding detail, in a multi-page A4 landscape PDF.
+- PDF export is capped at 500 outstanding invoices. Larger reports return HTTP 422 instead of silently truncating; narrow the as-of report or use the paginated JSON endpoint.
+- Uses a deterministic server-side renderer, escapes untrusted text, and returns `application/pdf` with attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
+- The endpoint is read-only and preserves currency separation. It does not perform FX conversion or claim statutory/fiscal compliance.
