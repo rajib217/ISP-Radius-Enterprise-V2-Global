@@ -261,3 +261,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Enforce a 500-transaction export limit with HTTP 422 instead of silently truncating a financial statement.
 - [x] Renderer/API tests and API contract update merged. All three required CI jobs passed on exact PR head `c08ebce8aa597f58bd949454434f5786d909ca32` in run [48842555869](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48842555869).
 - [ ] Email delivery, tenant branding, thermal-printer layouts and statutory/tax statement compliance remain separate milestones.
+
+
+### Immutable Invoice PDF v1 (merged PR #57)
+- [x] Add deterministic A4 invoice PDF export from immutable issued-invoice snapshots.
+- [x] Add tenant-scoped `GET /operator/invoices/{invoice_id}/pdf` with `invoices:read` authorization.
+- [x] Include invoice and subscriber snapshots, ordered line items, issue/due dates, service period and monetary totals.
+- [x] Keep voided invoices printable with a clear VOID status and reason; reject draft invoices.
+- [x] Escape untrusted text and return safe PDF attachment headers; generation is read-only.
+- [x] PostgreSQL integration/Ruff, FreeRADIUS REST/PAP and Ubuntu 24.04 package validation passed on exact PR head `7036b087e93563537bab75ff5cd245614d1380bf` in CI run [48973068954](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48973068954).
+- [ ] Tenant branding, email delivery, fiscal/tax compliance and jurisdiction-specific invoice formats remain separate milestones.

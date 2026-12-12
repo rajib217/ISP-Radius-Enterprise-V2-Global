@@ -249,3 +249,11 @@ Last updated: 2026-12-11
 - Export is read-only, escapes untrusted text, returns safe PDF attachment headers and rejects statements over 500 transactions with HTTP 422 rather than silently truncating.
 - All three required CI checks passed on exact PR head `c08ebce8aa597f58bd949454434f5786d909ca32` in run [48842555869](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48842555869).
 - API contract: `docs/SUBSCRIBER_ACCOUNT_STATEMENT_API_V1.md`. Email delivery, tenant branding, thermal layouts and statutory/tax compliance remain out of scope.
+
+
+## Merged milestone: Immutable Invoice PDF v1 (PR #57)
+- Merged to `main` on 2026-12-12 as commit `1f871c745ce10841f9fb3973c344ac1e41dcc1e3`.
+- Adds deterministic A4 PDF rendering from immutable issued-invoice snapshots and tenant-scoped `GET /operator/invoices/{invoice_id}/pdf` using `invoices:read`.
+- Includes invoice identity/status, subscriber snapshot, issue/due dates, service period, ordered line items and monetary totals. Voided invoices remain printable with a clear VOID status and recorded reason; draft invoices are rejected.
+- Rendering is read-only, escapes untrusted text and returns safe PDF attachment headers. It is a record reproduction, not a statutory tax/fiscal compliance claim.
+- All three required CI jobs passed on exact PR head `7036b087e93563537bab75ff5cd245614d1380bf` in run [48973068954](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48973068954).
