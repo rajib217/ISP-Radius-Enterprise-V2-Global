@@ -9,12 +9,12 @@ import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 
+from isp_radius.billing.credit_note_pdf import render_credit_note_pdf
 from isp_radius.billing.credit_notes import (
     get_credit_note,
     issue_credit_note,
     list_invoice_credit_notes,
 )
-from isp_radius.billing.credit_note_pdf import render_credit_note_pdf
 from isp_radius.billing.invoices import get_invoice
 from isp_radius.security.operator_auth import OperatorPrincipal
 
