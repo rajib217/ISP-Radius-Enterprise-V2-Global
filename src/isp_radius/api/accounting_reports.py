@@ -1,8 +1,10 @@
 """Read-only operator APIs for tenant-scoped accounting reports."""
 from __future__ import annotations
 
+import csv
 from datetime import date
 from decimal import Decimal
+from io import StringIO
 from uuid import UUID
 
 import psycopg
@@ -154,6 +156,65 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             raise HTTPException(status_code=404, detail="Tenant not found") from None
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+    @router.get("/operator/reports/accounting/accounts-receivable-aging.csv")
+    def accounts_receivable_aging_csv(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_ar_aging_report(
+                connection,
+                tenant_id=principal.tenant_id,
+                as_of=as_of,
+                limit=500,
+                offset=0,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if report["total"] > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Aging report exceeds the 500-invoice CSV limit; use the paginated JSON endpoint or narrow the report",
+            )
+        output = StringIO(newline="")
+        writer = csv.writer(output, lineterminator="\r\n")
+        writer.writerow([
+            "Invoice ID", "Subscriber ID", "Invoice Number", "Customer Name",
+            "Customer Username", "Issue Date", "Due Date", "Currency",
+            "Invoice Total", "Debit Notes", "Allocated", "Reversed Allocations",
+            "Credit Notes", "Outstanding", "Days Overdue", "Aging Bucket",
+        ])
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip(" \t\r\n")
+                if probe.startswith(("=", "+", "-", "@", "\t", "\r")):
+                    return "'" + value
+            return value
+
+        for item in report["items"]:
+            writer.writerow(safe_cell(value) for value in [
+                item["invoice_id"], item["subscriber_id"], item["invoice_number"],
+                item["customer_name"], item["customer_username"], item["issue_date"],
+                item["due_date"], item["currency"], item["invoice_total"],
+                item["debited_amount"], item["allocated_amount"],
+                item["reversed_allocation_amount"], item["credited_amount"],
+                item["outstanding_amount"], item["days_overdue"], item["aging_bucket"],
+            ])
+        content = output.getvalue()
+        return Response(
+            content=content,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="ar-aging-{as_of.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/operator/reports/accounting/balance-sheet")
     def balance_sheet(

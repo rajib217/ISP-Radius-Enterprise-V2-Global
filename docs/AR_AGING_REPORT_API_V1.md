@@ -1,6 +1,6 @@
 # Accounts Receivable Aging Report API v1
 
-Status: implementation under review on `feature/ar-aging-report-v1`.
+Status: implemented; JSON report and bounded CSV export are available on `main` after merge.
 
 ## Endpoint
 
@@ -39,3 +39,14 @@ The response includes:
 - `limit` and `offset`.
 
 Pagination is bounded to `limit=1..500` and `offset=0..1000000`. Monetary values use PostgreSQL NUMERIC/Decimal and are serialized as decimal strings. No FX conversion, collection workflow, write action, PDF export or scheduled delivery is included.
+
+
+## CSV export
+
+`GET /operator/reports/accounting/accounts-receivable-aging.csv?as_of=2026-12-31`
+
+- Requires the same authenticated operator session and `billing:read` permission as the JSON report. Tenant identity is derived from the session.
+- Exports the same historical as-of calculation and deterministic invoice ordering as the JSON endpoint, with invoice/subscriber identifiers, customer snapshots, dates, currency, invoice/debit/credit/allocation amounts, outstanding amount, days overdue and aging bucket.
+- CSV export is capped at 500 invoices. If the report contains more than 500 positive-outstanding invoices, the endpoint returns HTTP 422 instead of silently truncating. Use the paginated JSON endpoint or narrow the as-of report.
+- Uses UTF-8 CSV, attachment download headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Untrusted text cells that could be interpreted as spreadsheet formulas are prefixed with an apostrophe. The export is read-only and preserves per-currency amounts without FX aggregation.
