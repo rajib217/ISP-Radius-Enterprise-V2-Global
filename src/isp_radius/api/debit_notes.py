@@ -7,9 +7,15 @@ from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
-from isp_radius.billing.debit_notes import issue_debit_note, list_invoice_debit_notes
+from isp_radius.billing.debit_note_pdf import render_debit_note_pdf
+from isp_radius.billing.debit_notes import (
+    get_debit_note,
+    issue_debit_note,
+    list_invoice_debit_notes,
+)
+from isp_radius.billing.invoices import get_invoice
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
@@ -139,5 +145,37 @@ def create_debit_note_router(
             )
         except (ValueError, LookupError):
             raise HTTPException(status_code=404, detail="Invoice not found") from None
+
+
+    @router.get("/operator/debit-notes/{debit_note_id}/pdf")
+    def download_debit_note_pdf(
+        debit_note_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = invoice_read_injection,
+    ):
+        try:
+            debit_note = get_debit_note(
+                connection,
+                tenant_id=principal.tenant_id,
+                debit_note_id=debit_note_id,
+            )
+            invoice = get_invoice(
+                connection,
+                tenant_id=principal.tenant_id,
+                invoice_id=str(debit_note["invoice_id"]),
+            )
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Debit note not found") from None
+        pdf = render_debit_note_pdf(debit_note, invoice)
+        filename = f"debit-note-{debit_note['debit_note_number']}.pdf"
+        return Response(
+            content=pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     return router

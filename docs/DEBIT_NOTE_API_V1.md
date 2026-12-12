@@ -79,3 +79,15 @@ The response contains a bounded, newest-first history and total count. Each reco
 ## Acceptance tests
 
 PostgreSQL integration coverage must verify debit-note posting, idempotent replay, adjustment-aware outstanding balances, subsequent payment allocation, credit-note offset, append-only history and tenant isolation. CI does not replace accounting policy review or staging acceptance.
+
+
+## Download a debit note PDF
+
+`GET /operator/debit-notes/{debit_note_id}/pdf`
+
+- Requires the authenticated operator session and `invoices:read` permission.
+- Loads the debit note and its source invoice using the tenant ID from the operator principal. Cross-tenant or unknown IDs return 404.
+- Returns a deterministic A4 PDF attachment containing the immutable debit-note number, issue timestamp, amount, currency and reason, plus source invoice and subscriber snapshot context.
+- Response headers include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Rendering is read-only, escapes untrusted text and does not change the debit note, invoice, journal or receivable balance.
+- The document reproduces the recorded debit note. It is not a tax invoice or a claim of jurisdiction-specific fiscal compliance.

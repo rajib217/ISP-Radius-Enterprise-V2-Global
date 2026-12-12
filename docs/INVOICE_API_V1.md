@@ -147,3 +147,15 @@ The document includes invoice number/status, subscriber snapshot, issue/due date
 - Response headers include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Rendering is read-only and does not alter the credit note, invoice, journal or receivable balance.
 - The PDF reproduces the recorded credit note; it is not a tax invoice or a claim of jurisdiction-specific fiscal compliance.
+
+
+## Debit note PDF export v1
+
+`GET /operator/debit-notes/{debit_note_id}/pdf`
+
+- Requires the authenticated operator session and `invoices:read` permission.
+- The debit note and its source invoice are both loaded using the tenant ID from the operator principal. Cross-tenant or unknown IDs return 404.
+- Returns a PDF attachment containing the immutable debit-note number, issue timestamp, amount, currency and reason, together with source invoice and subscriber snapshot context.
+- Response headers include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Rendering is read-only and does not alter the debit note, invoice, journal or receivable balance.
+- The PDF reproduces the recorded debit note; it is not a tax invoice or a claim of jurisdiction-specific fiscal compliance.
