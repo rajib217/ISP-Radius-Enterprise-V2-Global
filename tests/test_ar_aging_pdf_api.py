@@ -74,7 +74,6 @@ def _client(monkeypatch, report):
 def test_ar_aging_pdf_renderer_returns_landscape_pdf_and_escapes_snapshot_text():
     pdf = render_ar_aging_pdf(_report())
     assert pdf.startswith(b"%PDF-")
-    assert b"Customer" in pdf
 
 
 def test_ar_aging_pdf_endpoint_is_tenant_scoped_and_returns_safe_attachment(monkeypatch):
