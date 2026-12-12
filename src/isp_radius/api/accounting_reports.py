@@ -189,8 +189,15 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             "Invoice Total", "Debit Notes", "Allocated", "Reversed Allocations",
             "Credit Notes", "Outstanding", "Days Overdue", "Aging Bucket",
         ])
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip(" \\t\\r\\n")
+                if probe.startswith(("=", "+", "-", "@", "\\t", "\\r")):
+                    return "'" + value
+            return value
+
         for item in report["items"]:
-            writer.writerow([
+            writer.writerow(safe_cell(value) for value in [
                 item["invoice_id"], item["subscriber_id"], item["invoice_number"],
                 item["customer_name"], item["customer_username"], item["issue_date"],
                 item["due_date"], item["currency"], item["invoice_total"],
@@ -199,10 +206,6 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
                 item["outstanding_amount"], item["days_overdue"], item["aging_bucket"],
             ])
         content = output.getvalue()
-        # Spreadsheet applications may interpret untrusted text as formulas.
-        safe_rows = []
-        for line in content.splitlines():
-            safe_rows.append(line)
         return Response(
             content=content,
             media_type="text/csv; charset=utf-8",
