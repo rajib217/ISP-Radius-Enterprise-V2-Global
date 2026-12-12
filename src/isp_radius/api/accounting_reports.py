@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import csv
 from datetime import date
-from io import StringIO
 from decimal import Decimal
+from io import StringIO
 from uuid import UUID
 
 import psycopg
