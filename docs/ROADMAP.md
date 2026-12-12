@@ -280,3 +280,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add renderer/API tests for PDF output, response headers and cross-tenant not-found behavior; document the endpoint in `docs/INVOICE_API_V1.md`.
 - [x] All three required CI jobs passed on exact PR head `5a2ab24eaadcd07bc620c173bdb0cb64752cd7cb` in CI run [48993330143](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48993330143); merged as commit `db515e1a457b1516210ff3b66d171fc733b64f3b`.
 - [ ] Tax/fiscal compliance, tenant branding, email delivery and jurisdiction-specific formats remain separate milestones.
+
+
+### Debit Note PDF v1 (merged PR #61, CI green)
+- [x] Add deterministic A4 PDF rendering from immutable issued debit-note records, including source invoice and subscriber context.
+- [x] Add tenant-scoped `GET /operator/debit-notes/{debit_note_id}/pdf` with `invoices:read` authorization; load both note and source invoice under the authenticated tenant.
+- [x] Escape untrusted text, return safe attachment headers and keep rendering read-only.
+- [x] Add renderer/API tests for PDF output, optional context, response headers and cross-tenant not-found behavior; document the endpoint in `docs/DEBIT_NOTE_API_V1.md` and `docs/INVOICE_API_V1.md`.
+- [x] All three required CI jobs passed on exact PR head `d806c6b6e891bc5b0b12eb3516044430609a7de8` in CI run [48994263683](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48994263683); merged as commit `b0569d297f057b006bbad69dd7d6067c48b599ff`.
+- [ ] Tax/fiscal compliance, tenant branding, email delivery and jurisdiction-specific formats remain separate milestones.
