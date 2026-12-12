@@ -257,3 +257,12 @@ Last updated: 2026-12-11
 - Includes invoice identity/status, subscriber snapshot, issue/due dates, service period, ordered line items and monetary totals. Voided invoices remain printable with a clear VOID status and recorded reason; draft invoices are rejected.
 - Rendering is read-only, escapes untrusted text and returns safe PDF attachment headers. It is a record reproduction, not a statutory tax/fiscal compliance claim.
 - All three required CI jobs passed on exact PR head `7036b087e93563537bab75ff5cd245614d1380bf` in run [48973068954](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48973068954).
+
+
+## Merged milestone: Credit Note PDF v1 (PR #59)
+- Merged to `main` on 2026-12-12 as commit `db515e1a457b1516210ff3b66d171fc733b64f3b`.
+- Adds deterministic A4 PDF rendering for immutable issued credit-note records, including note number, issue timestamp, amount/currency, reason and source invoice/subscriber context.
+- Adds tenant-scoped `GET /operator/credit-notes/{credit_note_id}/pdf` using `invoices:read`. Both the credit note and source invoice are loaded under the authenticated tenant; cross-tenant IDs return 404.
+- Rendering is read-only, escapes untrusted text and returns safe PDF attachment headers. The document reproduces the recorded credit note and does not claim statutory/fiscal compliance.
+- Renderer/API tests cover PDF output, response headers and tenant isolation. All three required CI jobs passed on exact PR head `5a2ab24eaadcd07bc620c173bdb0cb64752cd7cb` in run [48993330143](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/48993330143).
+- API contract: `docs/INVOICE_API_V1.md`.
