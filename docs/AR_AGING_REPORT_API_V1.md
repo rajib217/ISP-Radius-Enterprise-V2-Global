@@ -1,6 +1,6 @@
 # Accounts Receivable Aging Report API v1
 
-Status: implementation under review on `feature/ar-aging-report-v1`.
+Status: implemented; JSON report and bounded CSV export are available on `main` after merge.
 
 ## Endpoint
 
