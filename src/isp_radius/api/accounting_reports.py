@@ -217,7 +217,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
                 detail="Aging report exceeds the 500-invoice CSV limit; use the paginated JSON endpoint or narrow the report",
             )
         output = StringIO(newline="")
-        writer = csv.writer(output, lineterminator="\r\n")
+        writer = csv.writer(output)
         writer.writerow([
             "Invoice ID", "Subscriber ID", "Invoice Number", "Customer Name",
             "Customer Username", "Issue Date", "Due Date", "Currency",
@@ -277,7 +277,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             )
 
         output = StringIO(newline="")
-        writer = csv.writer(output, lineterminator="\\r\\n")
+        writer = csv.writer(output)
         writer.writerow([
             "Record Type", "Section", "Account ID", "Account Code",
             "Account Name", "Currency", "Active", "Debit Total",
