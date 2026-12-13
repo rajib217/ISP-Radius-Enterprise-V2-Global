@@ -1,5 +1,5 @@
 import csv
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from io import StringIO
 from uuid import uuid4
@@ -30,7 +30,7 @@ def _report():
                 "journal_entry_id": str(uuid4()),
                 "reference": "JRN-001",
                 "description": "Opening deposit",
-                "effective_at": datetime(2026, 12, 2, 4, 0, tzinfo=timezone.utc),
+                "effective_at": datetime(2026, 12, 2, 4, 0, tzinfo=UTC),
                 "journal_line_id": str(uuid4()),
                 "line_number": 1,
                 "side": "debit",
@@ -42,7 +42,7 @@ def _report():
                 "journal_entry_id": str(uuid4()),
                 "reference": "JRN-002",
                 "description": "Cash withdrawal",
-                "effective_at": datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc),
+                "effective_at": datetime(2026, 12, 3, 5, 0, tzinfo=UTC),
                 "journal_line_id": str(uuid4()),
                 "line_number": 2,
                 "side": "credit",
