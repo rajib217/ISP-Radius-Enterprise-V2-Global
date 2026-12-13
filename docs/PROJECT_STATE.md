@@ -295,3 +295,14 @@ Last updated: 2026-12-11
 - Renderer/API tests and the API contract are maintained in `docs/AR_AGING_REPORT_API_V1.md`.
 - All three required CI jobs passed on exact PR head `e04c2b5b99583e716e10d81ee19199775972ad39` in CI run [49004391857](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49004391857).
 - This is a management report only. Tenant branding, scheduled delivery and statutory/tax compliance are not included.
+
+
+## Merged milestone: Balance Sheet CSV Export v1 (PR #67)
+- Merged to `main` as commit `51c2873cf156f6449b2e4ff4f6a502fa3f06195d`.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/balance-sheet.csv` using the existing historical as-of balance-sheet service and authenticated `billing:read` authorization.
+- Exports asset, liability and equity account details plus per-currency totals for assets, liabilities, posted equity accounts, unclosed accumulated earnings, total equity, total liabilities/equity and balance difference.
+- Preserves currency separation, escapes spreadsheet-formula-leading untrusted text and returns safe no-store CSV attachment headers.
+- Enforces a 500-account hard cap with HTTP 422 rather than silently truncating; the JSON endpoint remains available for complete larger reports.
+- API contract: `docs/BALANCE_SHEET_REPORT_API_V1.md`. Accounting report and AR-aging contract status corrections are included.
+- All three required CI jobs passed on exact PR head `fd15b603d19d2dcf7ccfea24c1d5bf083f71c16e` in CI run [49104348073](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104348073); 522 tests passed and Ruff passed.
+- This export is read-only and does not claim statutory/tax compliance.
