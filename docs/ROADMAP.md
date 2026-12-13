@@ -307,3 +307,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add renderer/API tests and document the endpoint in `docs/AR_AGING_REPORT_API_V1.md`.
 - [x] All three required CI jobs passed on exact PR head `e04c2b5b99583e716e10d81ee19199775972ad39` in CI run [49004391857](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49004391857); merged as commit `c46126b17dbaf0d19f20abd6ac71550324a38612`.
 - [ ] Tenant branding, scheduled delivery and statutory/tax compliance remain separate milestones.
+
+
+### Balance Sheet CSV Export v1 (merged PR #67, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/balance-sheet.csv` using the existing historical as-of balance-sheet calculation and `billing:read` authorization.
+- [x] Export asset, liability and equity account details plus one balance-summary row per currency, including unclosed accumulated earnings and balance difference.
+- [x] Preserve currency separation, escape spreadsheet-formula-leading untrusted text and return safe no-store CSV attachment headers.
+- [x] Enforce a 500-account hard cap with HTTP 422 rather than silently truncating; retain the complete JSON endpoint for larger reports.
+- [x] Add API tests and update the balance-sheet, accounting-reports and AR-aging API contracts.
+- [x] All three required CI jobs passed on exact PR head `fd15b603d19d2dcf7ccfea24c1d5bf083f71c16e` in CI run [49104348073](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104348073); test job reported 522 passed and Ruff passed. Merged as commit `51c2873cf156f6449b2e4ff4f6a502fa3f06195d`.
+- [ ] Tenant branding, scheduled delivery and statutory/tax compliance remain separate milestones.
