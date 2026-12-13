@@ -373,7 +373,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         writer = csv.writer(output)
         writer.writerow([
             "Record Type", "Account ID", "Account Code", "Account Name",
-            "Account Type", "Currency", "Method", "Date From", "Date To",
+            "Account Type", "Currency", "Basis", "Date From", "Date To",
             "Debit Total", "Credit Total", "Reported Amount", "Revenue",
             "Expense", "Net Income",
         ])
@@ -389,7 +389,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             writer.writerow(safe_cell(value) for value in [
                 "ACCOUNT", account["account_id"], account["code"],
                 account["name"], account["account_type"], account["currency"],
-                "accrual", report["date_from"], report["date_to"],
+                "posted_journal_activity", report["date_from"], report["date_to"],
                 account["debit_total"], account["credit_total"],
                 account["reported_amount"], "", "", "",
             ])
@@ -397,7 +397,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         for totals in report["currency_totals"]:
             writer.writerow(safe_cell(value) for value in [
                 "CURRENCY_TOTAL", "", "", "", "", totals["currency"],
-                "accrual", report["date_from"], report["date_to"], "", "", "",
+                "posted_journal_activity", report["date_from"], report["date_to"], "", "", "",
                 totals["revenue"], totals["expense"], totals["net_income"],
             ])
 
@@ -461,7 +461,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         writer = csv.writer(output)
         writer.writerow([
             "Record Type", "Account ID", "Account Code", "Account Name",
-            "Currency", "Method", "Date From", "Date To", "Opening Cash",
+            "Currency", "Basis", "Date From", "Date To", "Opening Cash",
             "Operating Cash Flow", "Investing Cash Flow", "Financing Cash Flow",
             "Unclassified Cash Flow", "Unclassified Cash Movement",
             "Net Change in Cash", "Closing Cash", "Ledger Closing Cash",
