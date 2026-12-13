@@ -337,3 +337,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - [x] All three required CI jobs passed on exact PR head `e8732d1321a49b5ee299ee33f11bb95f12cb6443` in CI run [49104884101](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104884101); test job reported 528 passed and Ruff passed. Merged as commit `552f5e85bd73dfa0e74f0b143294d72eb67f1b8a`.
 - [ ] PDF/XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
+
+
+### Trial Balance CSV Export v1 (merged PR #73, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/trial-balance.csv` using the existing tenant-local as-of calculation and `billing:read` authorization.
+- [x] Export every account, including zero-activity accounts, with account type, active status, debit/credit totals and normal-balance amount.
+- [x] Add one summary row per currency with debit total, credit total and difference; preserve currency separation and do not perform FX conversion.
+- [x] Escape spreadsheet-formula-leading untrusted account text, return safe no-store CSV headers and enforce a 500-account hard cap with HTTP 422 rather than silently truncating.
+- [x] Add API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- [x] All three required CI jobs passed on exact PR head `85e5af4755384f7d60cc3cdc96d581854b48a670` in CI run [49105147856](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105147856); test job reported 531 passed and Ruff passed. Merged as commit `127783b027ec2c4d95906113602238581c1a9d87`.
+- [ ] PDF/XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
