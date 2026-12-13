@@ -317,3 +317,14 @@ Last updated: 2026-12-11
 - API contract: `docs/CASH_FLOW_STATEMENT_API_V1.md`. Accounting report export coverage is updated in `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `74ac15b7345a9b6b7a295976eeba43057bcec370` in CI run [49104617361](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104617361); 525 tests passed and Ruff passed.
 - The export is read-only and does not claim statutory/tax compliance.
+
+
+## Merged milestone: Income Statement CSV Export v1 (PR #71)
+- Merged to `main` as commit `552f5e85bd73dfa0e74f0b143294d72eb67f1b8a`.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/income-statement.csv` using the existing income-statement service and authenticated `billing:read` authorization.
+- Exports revenue/expense account detail and per-currency revenue, expense and net-income summaries from posted/reversed journal history using tenant-local inclusive date boundaries.
+- Preserves currency separation, escapes spreadsheet-formula-leading untrusted account text and returns safe no-store CSV attachment headers.
+- Enforces a 500-account hard cap with HTTP 422 rather than silently truncating; the JSON endpoint remains available for full larger reports.
+- API contract: `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `e8732d1321a49b5ee299ee33f11bb95f12cb6443` in CI run [49104884101](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104884101); 528 tests passed and Ruff passed.
+- This is a management report export and does not claim statutory/tax compliance.
