@@ -29,6 +29,16 @@ Returns all tenant chart-of-accounts entries, including accounts with zero activ
 
 Returns revenue and expense account activity for the inclusive date range and net income by currency.
 
+CSV export:
+
+`GET /operator/reports/accounting/income-statement.csv?date_from=2026-01-01&date_to=2026-12-31`
+
+- Reuses the same tenant-local posted/reversed journal calculation and exports revenue/expense account detail plus one summary row per currency.
+- Currency summary rows include revenue, expense and net income. Currencies are never combined and no FX conversion is performed.
+- The export is capped at 500 accounts. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the full report.
+- Untrusted account names are escaped against spreadsheet formula injection. CSV responses use safe attachment, no-store and nosniff headers.
+- The export is read-only and does not claim statutory/tax compliance.
+
 ### Cash flow statement
 
 `GET /operator/reports/accounting/cash-flow-statement?date_from=2026-12-01&date_to=2026-12-31`
