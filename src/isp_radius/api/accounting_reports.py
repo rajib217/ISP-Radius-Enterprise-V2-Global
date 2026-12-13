@@ -639,6 +639,83 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
+    @router.get("/operator/reports/accounting/accounts/{account_id}/ledger.csv")
+    def general_ledger_csv(
+        account_id: str,
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_general_ledger(
+                connection,
+                tenant_id=principal.tenant_id,
+                account_id=account_id,
+                date_from=date_from,
+                date_to=date_to,
+                limit=500,
+                offset=0,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Account not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if report["total"] > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="General ledger exceeds the 500-line CSV limit; use the paginated JSON endpoint",
+            )
+
+        account = report["account"]
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow([
+            "Record Type", "Account ID", "Account Code", "Account Name",
+            "Account Type", "Currency", "Date From", "Date To", "Timezone",
+            "Journal Entry ID", "Reference", "Description", "Effective At",
+            "Journal Line ID", "Line Number", "Side", "Amount", "Memo",
+            "Running Balance", "Opening Balance", "Closing Balance",
+            "Total Lines",
+        ])
+
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
+                    return "'" + value
+            return value
+
+        writer.writerow(safe_cell(value) for value in [
+            "REPORT", account["account_id"], account["code"], account["name"],
+            account["account_type"], account["currency"], report["date_from"],
+            report["date_to"], report["timezone"], "", "", "", "", "", "", "",
+            "", "", "", report["opening_balance"], report["closing_balance"],
+            report["total"],
+        ])
+
+        for item in report["items"]:
+            writer.writerow(safe_cell(value) for value in [
+                "TRANSACTION", account["account_id"], account["code"],
+                account["name"], account["account_type"], account["currency"],
+                report["date_from"], report["date_to"], report["timezone"],
+                item["journal_entry_id"], item["reference"], item["description"],
+                item["effective_at"], item["journal_line_id"],
+                item["line_number"], item["side"], item["amount"], item["memo"],
+                item["running_balance"], "", "", "",
+            ])
+
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="general-ledger-{account["code"]}-{date_from.isoformat()}-to-{date_to.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @router.get("/operator/reports/accounting/accounts/{account_id}/ledger")
     def general_ledger(
         account_id: str,
