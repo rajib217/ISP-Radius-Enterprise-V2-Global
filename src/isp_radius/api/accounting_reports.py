@@ -710,7 +710,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             content=output.getvalue(),
             media_type="text/csv; charset=utf-8",
             headers={
-                "Content-Disposition": f'attachment; filename="general-ledger-{account["code"]}-{date_from.isoformat()}-to-{date_to.isoformat()}.csv"',
+                "Content-Disposition": f'attachment; filename="general-ledger-{account["account_id"]}-{date_from.isoformat()}-to-{date_to.isoformat()}.csv"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
