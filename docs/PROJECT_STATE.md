@@ -284,3 +284,14 @@ Last updated: 2026-12-11
 - Enforces a 500-invoice hard limit with HTTP 422 rather than silently truncating. Spreadsheet-formula-leading untrusted text is escaped; CSV uses safe attachment, no-store and nosniff headers.
 - API contract: `docs/AR_AGING_REPORT_API_V1.md`. The export does not modify financial records.
 - All three required CI jobs passed on exact PR head `d29689252fe3d80f6359c77ffe878d267dbd6acf` in CI run [49003139647](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49003139647).
+
+
+## Merged milestone: Accounts Receivable Aging PDF Export v1 (PR #65)
+- Merged to `main` as commit `c46126b17dbaf0d19f20abd6ac71550324a38612`.
+- Adds deterministic multi-page A4 landscape PDF rendering for the existing historical as-of accounts-receivable aging report.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/accounts-receivable-aging.pdf` using authenticated `billing:read` authorization.
+- Includes invoice-level outstanding details and per-currency aging summaries. Currencies are not combined and no FX conversion is performed.
+- Enforces a 500-invoice hard cap with HTTP 422 rather than silently truncating; escapes untrusted text and returns safe PDF attachment headers with no-store caching.
+- Renderer/API tests and the API contract are maintained in `docs/AR_AGING_REPORT_API_V1.md`.
+- All three required CI jobs passed on exact PR head `e04c2b5b99583e716e10d81ee19199775972ad39` in CI run [49004391857](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49004391857).
+- This is a management report only. Tenant branding, scheduled delivery and statutory/tax compliance are not included.
