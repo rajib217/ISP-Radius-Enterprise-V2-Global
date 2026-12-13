@@ -328,3 +328,14 @@ Last updated: 2026-12-11
 - API contract: `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `e8732d1321a49b5ee299ee33f11bb95f12cb6443` in CI run [49104884101](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104884101); 528 tests passed and Ruff passed.
 - This is a management report export and does not claim statutory/tax compliance.
+
+
+## Merged milestone: Trial Balance CSV Export v1 (PR #73)
+- Merged to `main` as commit `127783b027ec2c4d95906113602238581c1a9d87`.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/trial-balance.csv` using the existing tenant-local as-of trial-balance service and authenticated `billing:read` authorization.
+- Exports every chart-of-accounts row, including zero-activity accounts, with account type, active status, debit/credit totals and normal-balance amount.
+- Adds per-currency summary rows with debit total, credit total and difference. Currencies are not combined and no FX conversion is performed.
+- Escapes spreadsheet-formula-leading untrusted account text, returns safe no-store CSV attachment headers and enforces a 500-account hard cap with HTTP 422 rather than silent truncation.
+- API contract: `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `85e5af4755384f7d60cc3cdc96d581854b48a670` in CI run [49105147856](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105147856); 531 tests passed and Ruff passed.
+- This is a management report export and does not claim statutory/tax compliance.
