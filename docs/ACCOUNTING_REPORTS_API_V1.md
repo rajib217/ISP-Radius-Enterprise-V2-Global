@@ -23,6 +23,17 @@ All routes require an authenticated operator with `billing:read`. Tenant identit
 
 Returns all tenant chart-of-accounts entries, including accounts with zero activity, and their cumulative debit/credit totals and normal-side balances through the end of the requested date.
 
+CSV export:
+
+`GET /operator/reports/accounting/trial-balance.csv?as_of=2026-12-31`
+
+- Reuses the same tenant-local as-of trial-balance calculation and exports every account row plus one summary row per currency.
+- Account rows include account type, active status, debit/credit totals and normal-balance amount. Currency summary rows include debit total, credit total and their difference.
+- Currencies are never combined and no FX conversion is performed.
+- The export is capped at 500 accounts. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the full report.
+- Untrusted account names are escaped against spreadsheet formula injection. CSV responses use safe attachment, no-store and nosniff headers.
+- The export is read-only and does not claim statutory/tax compliance.
+
 ### Income statement
 
 `GET /operator/reports/accounting/income-statement?date_from=2026-01-01&date_to=2026-12-31`
