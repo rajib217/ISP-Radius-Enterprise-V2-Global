@@ -1,4 +1,5 @@
 """PDF rendering for bounded, currency-separated financial statements."""
+
 from __future__ import annotations
 
 from io import BytesIO
