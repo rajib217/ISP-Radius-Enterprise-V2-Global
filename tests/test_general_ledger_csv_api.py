@@ -101,7 +101,7 @@ def test_general_ledger_csv_exports_report_and_transaction_rows_safely(monkeypat
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["content-disposition"] == (
-        'attachment; filename="general-ledger-1000-2026-12-01-to-2026-12-31.csv"'
+        f'attachment; filename="general-ledger-{account_id}-2026-12-01-to-2026-12-31.csv"'
     )
     rows = list(csv.reader(StringIO(response.text)))
     assert rows[0][0:6] == [
