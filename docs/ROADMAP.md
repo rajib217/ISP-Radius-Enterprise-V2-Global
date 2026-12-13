@@ -317,3 +317,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add API tests and update the balance-sheet, accounting-reports and AR-aging API contracts.
 - [x] All three required CI jobs passed on exact PR head `fd15b603d19d2dcf7ccfea24c1d5bf083f71c16e` in CI run [49104348073](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104348073); test job reported 522 passed and Ruff passed. Merged as commit `51c2873cf156f6449b2e4ff4f6a502fa3f06195d`.
 - [ ] Tenant branding, scheduled delivery and statutory/tax compliance remain separate milestones.
+
+
+### Cash Flow Statement CSV Export v1 (merged PR #69, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/cash-flow-statement.csv` using the existing direct-method calculation and `billing:read` authorization.
+- [x] Export cash-equivalent account metadata and one summary row per currency, including opening/closing cash, operating/investing/financing flows, signed and gross unclassified movement, reconciliation and classification completeness.
+- [x] Preserve currency separation, escape spreadsheet-formula-leading untrusted account text and return safe no-store CSV headers.
+- [x] Enforce a 500-account hard cap with HTTP 422 rather than silently truncating; retain the JSON endpoint for full reports.
+- [x] Add API tests and update `docs/CASH_FLOW_STATEMENT_API_V1.md` and `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- [x] All three required CI jobs passed on exact PR head `74ac15b7345a9b6b7a295976eeba43057bcec370` in CI run [49104617361](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104617361); test job reported 525 passed and Ruff passed. Merged as commit `308ce0badd4059fbfa6ced1b4b095c2d3e82940c`.
+- [ ] PDF/XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
