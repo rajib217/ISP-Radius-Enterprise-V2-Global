@@ -365,6 +365,82 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
+    @router.get("/operator/reports/accounting/cash-flow-statement.csv")
+    def cash_flow_statement_csv(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_cash_flow_statement(
+                connection,
+                tenant_id=principal.tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["cash_accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Cash-flow report exceeds the 500-account CSV limit; use the JSON endpoint",
+            )
+
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow([
+            "Record Type", "Account ID", "Account Code", "Account Name",
+            "Currency", "Method", "Date From", "Date To", "Opening Cash",
+            "Operating Cash Flow", "Investing Cash Flow", "Financing Cash Flow",
+            "Unclassified Cash Flow", "Unclassified Cash Movement",
+            "Net Change in Cash", "Closing Cash", "Ledger Closing Cash",
+            "Reconciliation Difference", "Is Reconciled",
+            "Classification Complete",
+        ])
+
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
+                    return "'" + value
+            return value
+
+        for account in report["cash_accounts"]:
+            writer.writerow(safe_cell(value) for value in [
+                "CASH_ACCOUNT", account["account_id"], account["code"],
+                account["name"], account["currency"], report["method"],
+                report["date_from"], report["date_to"], "", "", "", "", "",
+                "", "", "", "", "", "", "",
+            ])
+
+        for totals in report["currency_totals"]:
+            writer.writerow(safe_cell(value) for value in [
+                "CURRENCY_TOTAL", "", "", "", totals["currency"],
+                report["method"], report["date_from"], report["date_to"],
+                totals["opening_cash"], totals["operating_cash_flow"],
+                totals["investing_cash_flow"], totals["financing_cash_flow"],
+                totals["unclassified_cash_flow"],
+                totals["unclassified_cash_movement"],
+                totals["net_change_in_cash"], totals["closing_cash"],
+                totals["ledger_closing_cash"],
+                totals["reconciliation_difference"], totals["is_reconciled"],
+                totals["classification_complete"],
+            ])
+
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="cash-flow-statement-{date_from.isoformat()}-to-{date_to.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @router.get("/operator/reports/accounting/cash-flow-statement")
     def cash_flow_statement(
         date_from: date,

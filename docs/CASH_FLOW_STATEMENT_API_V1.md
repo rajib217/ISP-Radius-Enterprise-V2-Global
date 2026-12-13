@@ -1,6 +1,6 @@
 # Cash Flow Statement API v1
 
-Status: implementation under review on `feature/cash-flow-statement-v1`.
+Status: direct-method report and account-classification APIs are implemented on `main`; bounded CSV export is under review on the current feature branch.
 
 ## Scope
 
@@ -79,3 +79,16 @@ A report can be fully reconciled while `classification_complete=false`. In that 
 - Closing journals between revenue/expense and retained earnings do not affect cash flow because they contain no cash-equivalent account movement.
 - Cash-flow account classifications are configuration metadata; they do not change journal entries or the general ledger.
 - PDF/XLSX/CSV export, indirect-method reporting, budgets, forecasts, tax/VAT and consolidated FX reporting remain separate milestones.
+
+
+## CSV export
+
+`GET /operator/reports/accounting/cash-flow-statement.csv?date_from=2026-12-01&date_to=2026-12-31`
+
+- Requires the same authenticated operator session and `billing:read` permission as the JSON report; tenant identity is derived from the session.
+- Reuses the direct-method cash-flow report calculation and exports configured cash-equivalent account metadata plus one summary row per currency.
+- Currency summary rows include opening cash, operating/investing/financing flows, signed and gross unclassified movement, net change, calculated and ledger closing cash, reconciliation difference, reconciliation status and classification completeness.
+- Currencies are never combined and no FX conversion is performed.
+- The export is capped at 500 cash-equivalent accounts. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the full report.
+- Uses UTF-8 CSV, safe attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Untrusted account text that could be interpreted as a spreadsheet formula is escaped.
+- Export is read-only and does not modify journal entries, cash-flow classifications or account balances.

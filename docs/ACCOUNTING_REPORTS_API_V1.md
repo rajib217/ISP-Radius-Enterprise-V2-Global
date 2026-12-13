@@ -69,7 +69,7 @@ The read-only journal list and detail endpoints are documented in `docs/LEDGER_J
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
-- PDF/CSV/XLSX exports and scheduled delivery for the remaining accounting reports; AR aging JSON/CSV/PDF exports are implemented, and balance-sheet CSV export is implemented as a separate bounded endpoint.
+- PDF/CSV/XLSX exports and scheduled delivery for the remaining accounting reports; AR aging JSON/CSV/PDF, balance-sheet CSV and cash-flow CSV exports are implemented as separate bounded endpoints.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These exclusions are separate milestones and must not be inferred from the six read-only accounting reports in this API scope.
