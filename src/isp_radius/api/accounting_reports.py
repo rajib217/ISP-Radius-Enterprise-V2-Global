@@ -118,6 +118,68 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             },
         )
 
+    @router.get("/operator/reports/accounting/trial-balance.csv")
+    def trial_balance_csv(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_trial_balance(
+                connection, tenant_id=principal.tenant_id, as_of=as_of
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Trial balance exceeds the 500-account CSV limit; use the JSON endpoint",
+            )
+
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow([
+            "Record Type", "Account ID", "Account Code", "Account Name",
+            "Account Type", "Currency", "Active", "Debit Total",
+            "Credit Total", "Normal Balance", "Currency Debit Total",
+            "Currency Credit Total", "Debit/Credit Difference",
+        ])
+
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
+                    return "'" + value
+            return value
+
+        for account in report["accounts"]:
+            writer.writerow(safe_cell(value) for value in [
+                "ACCOUNT", account["account_id"], account["code"],
+                account["name"], account["account_type"], account["currency"],
+                account["is_active"], account["debit_total"],
+                account["credit_total"], account["normal_balance"], "", "", "",
+            ])
+
+        for totals in report["currency_totals"]:
+            writer.writerow(safe_cell(value) for value in [
+                "CURRENCY_TOTAL", "", "", "", "", totals["currency"], "",
+                "", "", "", totals["debit_total"], totals["credit_total"],
+                totals["difference"],
+            ])
+
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="trial-balance-{as_of.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @router.get("/operator/reports/accounting/trial-balance")
     def trial_balance(
         as_of: date,
