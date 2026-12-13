@@ -297,3 +297,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Enforce a 500-invoice hard cap with HTTP 422 rather than silently truncating; escape spreadsheet-formula-leading untrusted text and return safe no-store CSV headers.
 - [x] Add API tests for CSV content, tenant derivation, formula-injection protection, missing tenant and export cap; update `docs/AR_AGING_REPORT_API_V1.md`.
 - [x] All three required CI jobs passed on exact PR head `d29689252fe3d80f6359c77ffe878d267dbd6acf` in CI run [49003139647](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49003139647); merged as commit `4c258c172e1263891114ce47d59f32414deb3912`.
+
+
+### Accounts Receivable Aging PDF Export v1 (merged PR #65, CI green)
+- [x] Add deterministic multi-page A4 landscape PDF export from the existing historical as-of AR aging report.
+- [x] Add tenant-scoped `GET /operator/reports/accounting/accounts-receivable-aging.pdf` with `billing:read` authorization.
+- [x] Include invoice-level outstanding details and per-currency aging summaries; never combine currencies or perform FX conversion.
+- [x] Enforce the 500-invoice hard cap with HTTP 422 rather than silently truncating; escape untrusted text and return safe no-store PDF headers.
+- [x] Add renderer/API tests and document the endpoint in `docs/AR_AGING_REPORT_API_V1.md`.
+- [x] All three required CI jobs passed on exact PR head `e04c2b5b99583e716e10d81ee19199775972ad39` in CI run [49004391857](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49004391857); merged as commit `c46126b17dbaf0d19f20abd6ac71550324a38612`.
+- [ ] Tenant branding, scheduled delivery and statutory/tax compliance remain separate milestones.
