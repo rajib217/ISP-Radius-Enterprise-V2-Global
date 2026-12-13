@@ -217,7 +217,7 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
                 detail="Aging report exceeds the 500-invoice CSV limit; use the paginated JSON endpoint or narrow the report",
             )
         output = StringIO(newline="")
-        writer = csv.writer(output, lineterminator="\r\n")
+        writer = csv.writer(output)
         writer.writerow([
             "Invoice ID", "Subscriber ID", "Invoice Number", "Customer Name",
             "Customer Username", "Issue Date", "Due Date", "Currency",
@@ -226,8 +226,8 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         ])
         def safe_cell(value):
             if isinstance(value, str):
-                probe = value.lstrip(" \t\r\n")
-                if probe.startswith(("=", "+", "-", "@", "\t", "\r")):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
                     return "'" + value
             return value
 
@@ -246,6 +246,82 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="ar-aging-{as_of.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @router.get("/operator/reports/accounting/balance-sheet.csv")
+    def balance_sheet_csv(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_balance_sheet(
+                connection, tenant_id=principal.tenant_id, as_of=as_of
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        account_count = sum(
+            len(report[section])
+            for section in ("assets", "liabilities", "equity_accounts")
+        )
+        if account_count > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Balance sheet exceeds the 500-account CSV limit; narrow the report or use the JSON endpoint",
+            )
+
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow([
+            "Record Type", "Section", "Account ID", "Account Code",
+            "Account Name", "Currency", "Active", "Debit Total",
+            "Credit Total", "Normal Balance", "Assets", "Liabilities",
+            "Equity Accounts", "Unclosed Accumulated Earnings",
+            "Total Equity", "Total Liabilities and Equity",
+            "Balance Difference", "Balanced",
+        ])
+
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
+                    return "'" + value
+            return value
+
+        for section, label in (
+            ("assets", "ASSETS"),
+            ("liabilities", "LIABILITIES"),
+            ("equity_accounts", "EQUITY"),
+        ):
+            for account in report[section]:
+                writer.writerow(safe_cell(value) for value in [
+                    "ACCOUNT", label, account["account_id"], account["code"],
+                    account["name"], account["currency"], account["is_active"],
+                    account["debit_total"], account["credit_total"],
+                    account["normal_balance"], "", "", "", "", "", "", "", "",
+                ])
+
+        for totals in report["currency_totals"]:
+            writer.writerow(safe_cell(value) for value in [
+                "CURRENCY_TOTAL", "", "", "", "", totals["currency"], "", "",
+                "", "", totals["assets"], totals["liabilities"],
+                totals["equity_accounts"],
+                totals["unclosed_accumulated_earnings"], totals["total_equity"],
+                totals["total_liabilities_and_equity"],
+                totals["balance_difference"], totals["is_balanced"],
+            ])
+
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="balance-sheet-{as_of.isoformat()}.csv"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },

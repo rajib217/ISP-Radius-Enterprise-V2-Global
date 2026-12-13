@@ -1,6 +1,6 @@
 # Accounts Receivable Aging Report API v1
 
-Status: implemented; JSON report and bounded CSV export are available on `main`. PDF export is implemented on the current feature branch.
+Status: implemented on `main`; JSON report, bounded CSV export and bounded PDF export are available.
 
 ## Endpoint
 
@@ -38,7 +38,7 @@ The response includes:
 - `currency_totals`: invoice count, total outstanding and aging bucket totals for each currency. Currency amounts are never added together.
 - `limit` and `offset`.
 
-Pagination is bounded to `limit=1..500` and `offset=0..1000000`. Monetary values use PostgreSQL NUMERIC/Decimal and are serialized as decimal strings. No FX conversion, collection workflow, write action, PDF export or scheduled delivery is included.
+Pagination is bounded to `limit=1..500` and `offset=0..1000000`. Monetary values use PostgreSQL NUMERIC/Decimal and are serialized as decimal strings. No FX conversion, collection workflow, write action or scheduled delivery is included.
 
 
 ## CSV export
