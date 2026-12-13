@@ -347,3 +347,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - [x] All three required CI jobs passed on exact PR head `85e5af4755384f7d60cc3cdc96d581854b48a670` in CI run [49105147856](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105147856); test job reported 531 passed and Ruff passed. Merged as commit `127783b027ec2c4d95906113602238581c1a9d87`.
 - [ ] PDF/XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
+
+
+### General Ledger CSV Export v1 (merged PR #75, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.csv` using the existing general-ledger calculation and `billing:read` authorization.
+- [x] Export a report summary row and all transaction rows with journal references/descriptions, effective timestamps, line side/amount, memo and running balance.
+- [x] Include opening/closing balances and total line count; preserve tenant-local inclusive date boundaries and normal-side balance semantics.
+- [x] Escape spreadsheet-formula-leading untrusted text, use a UUID-based safe filename and return no-store/nosniff CSV headers.
+- [x] Enforce a 500-journal-line hard cap with HTTP 422 rather than silently truncating; retain paginated JSON for larger ledgers.
+- [x] Add API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- [x] All three required CI jobs passed on exact PR head `c3cdfe53b794edd235a8daf782e574155724c5a3` in CI run [49105630407](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105630407); test job reported 534 passed and Ruff passed. Merged as commit `b1bf0dc231e81eab38d95fcc4dcbd185162abc13`.
+- [ ] PDF/XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
