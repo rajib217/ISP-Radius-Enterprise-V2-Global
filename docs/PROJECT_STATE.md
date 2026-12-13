@@ -339,3 +339,15 @@ Last updated: 2026-12-11
 - API contract: `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `85e5af4755384f7d60cc3cdc96d581854b48a670` in CI run [49105147856](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105147856); 531 tests passed and Ruff passed.
 - This is a management report export and does not claim statutory/tax compliance.
+
+
+## Merged milestone: General Ledger CSV Export v1 (PR #75)
+- Merged to `main` as commit `b1bf0dc231e81eab38d95fcc4dcbd185162abc13`.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.csv` using the existing general-ledger service and authenticated `billing:read` authorization.
+- Exports a report summary row and every transaction line with journal reference/description, effective timestamp, side/amount, memo and running balance.
+- Includes opening/closing balances and total line count; preserves tenant-local inclusive date boundaries and normal-side balance semantics.
+- Escapes spreadsheet-formula-leading untrusted text, uses a UUID-based safe attachment filename and returns no-store/nosniff headers.
+- Enforces a 500-journal-line hard cap with HTTP 422 rather than silent truncation; the paginated JSON endpoint remains available for larger ledgers.
+- API contract: `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `c3cdfe53b794edd235a8daf782e574155724c5a3` in CI run [49105630407](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105630407); 534 tests passed and Ruff passed.
+- This is a management report export and does not claim statutory/tax compliance.
