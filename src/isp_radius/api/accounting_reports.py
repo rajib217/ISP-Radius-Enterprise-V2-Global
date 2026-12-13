@@ -226,8 +226,8 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         ])
         def safe_cell(value):
             if isinstance(value, str):
-                probe = value.lstrip(" \t\r\n")
-                if probe.startswith(("=", "+", "-", "@", "\t", "\r")):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
                     return "'" + value
             return value
 
@@ -289,8 +289,8 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
 
         def safe_cell(value):
             if isinstance(value, str):
-                probe = value.lstrip(" \\t\\r\\n")
-                if probe.startswith(("=", "+", "-", "@", "\\t", "\\r")):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
                     return "'" + value
             return value
 
