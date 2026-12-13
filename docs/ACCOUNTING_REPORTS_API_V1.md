@@ -44,6 +44,17 @@ CSV export:
 
 `GET /operator/reports/accounting/income-statement.csv?date_from=2026-01-01&date_to=2026-12-31`
 
+PDF export:
+
+`GET /operator/reports/accounting/income-statement.pdf?date_from=2026-01-01&date_to=2026-12-31`
+
+- Produces an A4 landscape PDF with a separate revenue/expense/net-income summary for each currency and detailed revenue/expense account activity.
+- Includes the inclusive date range, tenant timezone, debit/credit totals and reported account amounts.
+- Reuses the same tenant-local posted/reversed journal calculation and authenticated `billing:read` authorization.
+- The export is capped at 500 accounts. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the full report.
+- Responses use an attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- The PDF is a read-only management report and does not claim statutory/tax compliance.
+
 - Reuses the same tenant-local posted/reversed journal calculation and exports revenue/expense account detail plus one summary row per currency.
 - Currency summary rows include revenue, expense and net income. Currencies are never combined and no FX conversion is performed.
 - The export is capped at 500 accounts. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the full report.
