@@ -42,3 +42,15 @@ This is an operational management report, not a claim of statutory balance-sheet
 
 ## Fiscal-period closing entries
 When a period is closed with `close_income_statement=true`, the configured retained-earnings account receives the net operating result for each currency. The closing journal is included in the immutable period-end trial-balance snapshot. The balance sheet then reports zero unclosed accumulated earnings for that closed period while showing the amount in equity. If the close option is not enabled, the existing cumulative unclosed-earnings calculation remains in effect. See `docs/FISCAL_PERIOD_API_V1.md`.
+
+
+## CSV export
+
+`GET /operator/reports/accounting/balance-sheet.csv?as_of=2026-12-31`
+
+- Requires the same authenticated operator session and `billing:read` permission; tenant identity is derived from the session.
+- Exports asset, liability and equity account rows, followed by one summary row per currency containing assets, liabilities, posted equity, unclosed accumulated earnings, total equity, total liabilities/equity and balance difference.
+- Currency summaries remain separate. No FX conversion or cross-currency aggregation is performed.
+- The export is capped at 500 account rows. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the complete report.
+- Uses UTF-8 CSV, safe attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Untrusted text that could be interpreted as spreadsheet formulas is escaped.
+- Export is read-only and does not post journals or modify account balances.
