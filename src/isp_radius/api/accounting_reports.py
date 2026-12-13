@@ -344,6 +344,73 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
 
+    @router.get("/operator/reports/accounting/income-statement.csv")
+    def income_statement_csv(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_income_statement(
+                connection,
+                tenant_id=principal.tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Income statement exceeds the 500-account CSV limit; use the JSON endpoint",
+            )
+
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow([
+            "Record Type", "Account ID", "Account Code", "Account Name",
+            "Account Type", "Currency", "Method", "Date From", "Date To",
+            "Debit Total", "Credit Total", "Reported Amount", "Revenue",
+            "Expense", "Net Income",
+        ])
+
+        def safe_cell(value):
+            if isinstance(value, str):
+                probe = value.lstrip()
+                if probe.startswith(("=", "+", "-", "@")):
+                    return "'" + value
+            return value
+
+        for account in report["accounts"]:
+            writer.writerow(safe_cell(value) for value in [
+                "ACCOUNT", account["account_id"], account["code"],
+                account["name"], account["account_type"], account["currency"],
+                "accrual", report["date_from"], report["date_to"],
+                account["debit_total"], account["credit_total"],
+                account["reported_amount"], "", "", "",
+            ])
+
+        for totals in report["currency_totals"]:
+            writer.writerow(safe_cell(value) for value in [
+                "CURRENCY_TOTAL", "", "", "", "", totals["currency"],
+                "accrual", report["date_from"], report["date_to"], "", "", "",
+                totals["revenue"], totals["expense"], totals["net_income"],
+            ])
+
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="income-statement-{date_from.isoformat()}-to-{date_to.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @router.get("/operator/reports/accounting/income-statement")
     def income_statement(
         date_from: date,
