@@ -70,6 +70,16 @@ Returns account metadata, opening balance before the date range, paginated journ
 
 Pagination bounds are `limit=1..500` and `offset=0..1000000`.
 
+CSV export:
+
+`GET /operator/reports/accounting/accounts/{account_id}/ledger.csv?date_from=2026-12-01&date_to=2026-12-31`
+
+- Reuses the same tenant-scoped general-ledger calculation and exports a report summary row plus every transaction line, including journal reference/description, effective timestamp, line side/amount, memo and running balance.
+- Includes opening balance, closing balance and total line count. Tenant-local inclusive date boundaries and normal-side balance semantics are unchanged.
+- The export is capped at 500 journal lines. Larger reports return HTTP 422 rather than silently truncating; use the paginated JSON endpoint for larger ledgers.
+- Untrusted account/journal text is escaped against spreadsheet formula injection. CSV responses use a UUID-based safe attachment filename, no-store and nosniff headers.
+- The export is read-only and does not claim statutory/tax compliance.
+
 ## Accounting semantics
 
 - Only journal entries in `posted` or `reversed` states contribute. Draft journals never contribute.
