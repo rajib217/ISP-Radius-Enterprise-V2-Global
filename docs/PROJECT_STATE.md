@@ -306,3 +306,14 @@ Last updated: 2026-12-11
 - API contract: `docs/BALANCE_SHEET_REPORT_API_V1.md`. Accounting report and AR-aging contract status corrections are included.
 - All three required CI jobs passed on exact PR head `fd15b603d19d2dcf7ccfea24c1d5bf083f71c16e` in CI run [49104348073](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104348073); 522 tests passed and Ruff passed.
 - This export is read-only and does not claim statutory/tax compliance.
+
+
+## Merged milestone: Cash Flow Statement CSV Export v1 (PR #69)
+- Merged to `main` as commit `308ce0badd4059fbfa6ced1b4b095c2d3e82940c`.
+- Adds read-only tenant-scoped `GET /operator/reports/accounting/cash-flow-statement.csv` using the existing direct-method cash-flow service and authenticated `billing:read` authorization.
+- Exports configured cash-equivalent account metadata and per-currency summary rows with opening cash, operating/investing/financing flows, signed and gross unclassified movement, net change, calculated and ledger closing cash, reconciliation difference, reconciliation status and classification completeness.
+- Preserves currency separation, escapes spreadsheet-formula-leading untrusted account text and returns safe no-store CSV attachment headers.
+- Enforces a 500-cash-account hard cap with HTTP 422 rather than silently truncating; the JSON endpoint remains available for complete larger reports.
+- API contract: `docs/CASH_FLOW_STATEMENT_API_V1.md`. Accounting report export coverage is updated in `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `74ac15b7345a9b6b7a295976eeba43057bcec370` in CI run [49104617361](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49104617361); 525 tests passed and Ruff passed.
+- The export is read-only and does not claim statutory/tax compliance.
