@@ -429,3 +429,13 @@ Last updated: 2026-12-11
 - Enforces a 500-outstanding-invoice hard cap with HTTP 422 rather than silent truncation. Responses use safe XLSX attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
 - Renderer/API tests added; `docs/AR_AGING_REPORT_API_V1.md` and `docs/ACCOUNTING_REPORTS_API_V1.md` updated.
 - Read-only management report; no FX conversion or statutory/fiscal compliance claim.
+
+
+## Merged milestone: General Ledger PDF Export v1 (PR #83)
+- Merged to `main` as commit `90f06e54f317b807e3b6382b0a0366f3b0872482`.
+- Tested PR head: `a88a9380e0456d5e1e9aecc5544f363e31c7059a`; all three required CI jobs passed: main test suite, FreeRADIUS REST integration and Ubuntu 24.04 RADIUS package validation.
+- Adds deterministic A4 landscape PDF output through tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.pdf`, protected by authenticated `billing:read` authorization.
+- Uses the existing general-ledger calculation and presents account identity/type/currency, tenant timezone, opening/closing normal-side balances, journal effective timestamps, references, descriptions, line number, debit/credit side, amount, memo and running balance.
+- Preserves tenant-local inclusive date boundaries and posted/reversed journal basis. Enforces a 500-line hard cap with HTTP 422 instead of silently truncating; response uses attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Renderer/API tests cover tenant scope, response headers, missing accounts, invalid date ranges, empty activity and export limits. `docs/ACCOUNTING_REPORTS_API_V1.md` updated in the feature PR.
+- Read-only management report; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
