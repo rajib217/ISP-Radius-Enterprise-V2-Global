@@ -432,3 +432,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Enforce a 500-outstanding-invoice hard cap with HTTP 422; add renderer/API tests and update AR Aging and Accounting Reports API contracts.
 - All three required CI jobs passed on exact PR head `7a0fb40d0413951bc4af0b35ada593ee2c724a04` in run [49806132060](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49806132060).
 - Read-only management report; no FX conversion or statutory/fiscal compliance claim.
+
+
+### General Ledger PDF Export v1 (merged PR #83, CI green)
+- [x] Add deterministic A4 landscape PDF rendering for one tenant-owned account ledger, including account identity/type/currency, tenant timezone, opening and closing normal-side balances, journal activity and running balances.
+- [x] Add tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.pdf` with authenticated `billing:read` authorization.
+- [x] Enforce a 500-journal-line hard cap with HTTP 422 rather than silent truncation; use safe attachment, no-store and nosniff response headers.
+- [x] Cover renderer/API behavior, tenant scope, missing accounts, invalid ranges, empty activity and export limits in tests. Update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- [x] All three required CI jobs passed on merged PR head `a88a9380e0456d5e1e9aecc5544f363e31c7059a`: test suite, FreeRADIUS REST integration and Ubuntu 24.04 RADIUS package validation.
+- Merged as commit `90f06e54f317b807e3b6382b0a0366f3b0872482`. This is a read-only management report with no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
