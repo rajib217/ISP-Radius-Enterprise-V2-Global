@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -32,7 +32,7 @@ def _report():
                 "journal_entry_id": str(uuid4()),
                 "reference": "PAY-001",
                 "description": "Subscriber payment",
-                "effective_at": datetime(2026, 12, 2, 10, tzinfo=timezone.utc),
+                "effective_at": datetime(2026, 12, 2, 10, tzinfo=UTC),
                 "journal_line_id": str(uuid4()),
                 "line_number": 1,
                 "side": "debit",
@@ -44,7 +44,7 @@ def _report():
                 "journal_entry_id": str(uuid4()),
                 "reference": "REF-001",
                 "description": "Bank fee",
-                "effective_at": datetime(2026, 12, 3, 10, tzinfo=timezone.utc),
+                "effective_at": datetime(2026, 12, 3, 10, tzinfo=UTC),
                 "journal_line_id": str(uuid4()),
                 "line_number": 2,
                 "side": "credit",
