@@ -31,6 +31,7 @@ from isp_radius.billing.reports import (
     get_trial_balance,
 )
 from isp_radius.billing.subscriber_statement_pdf import render_subscriber_statement_pdf
+from isp_radius.billing.trial_balance_xlsx import render_trial_balance_xlsx
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
@@ -213,6 +214,37 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="trial-balance-{as_of.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @router.get("/operator/reports/accounting/trial-balance.xlsx")
+    def trial_balance_xlsx(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_trial_balance(
+                connection, tenant_id=principal.tenant_id, as_of=as_of
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Trial balance exceeds the 500-account XLSX limit; use the JSON endpoint",
+            )
+
+        return Response(
+            content=render_trial_balance_xlsx(report),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="trial-balance-{as_of.isoformat()}.xlsx"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
