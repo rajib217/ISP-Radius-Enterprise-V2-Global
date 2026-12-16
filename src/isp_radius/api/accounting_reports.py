@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.financial_statement_pdf import (
     render_balance_sheet_pdf,
+    render_cash_flow_statement_pdf,
     render_income_statement_pdf,
     render_trial_balance_pdf,
 )
@@ -599,6 +600,41 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             raise HTTPException(status_code=404, detail="Tenant not found") from None
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/reports/accounting/cash-flow-statement.pdf")
+    def cash_flow_statement_pdf(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_cash_flow_statement(
+                connection,
+                tenant_id=principal.tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["cash_accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Cash-flow report exceeds the 500-account PDF limit; use the JSON endpoint",
+            )
+
+        return Response(
+            content=render_cash_flow_statement_pdf(report),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="cash-flow-statement-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/operator/reports/accounting/cash-flow-statement.csv")
     def cash_flow_statement_csv(
