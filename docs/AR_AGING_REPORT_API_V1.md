@@ -61,3 +61,17 @@ Pagination is bounded to `limit=1..500` and `offset=0..1000000`. Monetary values
 - PDF export is capped at 500 outstanding invoices. Larger reports return HTTP 422 instead of silently truncating; narrow the as-of report or use the paginated JSON endpoint.
 - Uses a deterministic server-side renderer, escapes untrusted text, and returns `application/pdf` with attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
 - The endpoint is read-only and preserves currency separation. It does not perform FX conversion or claim statutory/fiscal compliance.
+
+
+## XLSX export
+
+`GET /operator/reports/accounting/accounts-receivable-aging.xlsx?as_of=2026-12-31`
+
+- Requires the same authenticated operator session and `billing:read` permission; tenant identity is derived from the session.
+- Produces Report Info, Invoices and Currency Aging worksheets using the same historical as-of receivables calculation.
+- Invoice details include customer/subscriber snapshots, issue/due dates, invoice total, debit/credit notes, allocated and reversed payments, outstanding amount, days overdue and aging bucket.
+- Currency Aging includes invoice count, total outstanding and current/1-30/31-60/61-90/91+ day totals separately for each currency.
+- Monetary amounts are numeric Excel cells with four-decimal display precision. Formula-leading untrusted text is stored as literal text.
+- Export is capped at 500 outstanding invoices and returns HTTP 422 rather than silently truncating. Use the paginated JSON endpoint or narrow the as-of report for larger results.
+- Uses an XLSX attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
+- Read-only management export. No FX conversion or statutory/fiscal compliance claim.
