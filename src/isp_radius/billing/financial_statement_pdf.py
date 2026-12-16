@@ -273,3 +273,77 @@ def render_trial_balance_pdf(report: dict[str, object]) -> bytes:
     ])
     document.build(story)
     return buffer.getvalue()
+
+
+def render_cash_flow_statement_pdf(report: dict[str, object]) -> bytes:
+    """Render direct-method cash flows and reconciliation per currency."""
+    buffer = BytesIO()
+    date_from, date_to = report["date_from"], report["date_to"]
+    document = _document(buffer, f"Cash Flow Statement {date_from} to {date_to}")
+    styles = _styles()
+    story = [
+        Paragraph("CASH FLOW STATEMENT", styles["title"]),
+        Paragraph(
+            f"Period: {escape(_value(date_from))} to {escape(_value(date_to))} · "
+            f"Tenant timezone: {escape(_value(report['timezone']))} · "
+            f"Method: {escape(_value(report['method']))}",
+            styles["meta"],
+        ),
+    ]
+
+    for totals in report["currency_totals"]:
+        currency = escape(_value(totals["currency"]))
+        story.append(
+            Paragraph(
+                f"Currency summary: {currency}",
+                getSampleStyleSheet()["Heading3"],
+            )
+        )
+        headers = [
+            "Opening cash", "Operating", "Investing", "Financing",
+            "Unclassified", "Net change", "Closing cash",
+            "Ledger closing", "Difference", "Reconciled",
+        ]
+        values = [
+            totals["opening_cash"], totals["operating_cash_flow"],
+            totals["investing_cash_flow"], totals["financing_cash_flow"],
+            totals["unclassified_cash_flow"], totals["net_change_in_cash"],
+            totals["closing_cash"], totals["ledger_closing_cash"],
+            totals["reconciliation_difference"], totals["is_reconciled"],
+        ]
+        summary = [[_cell(value, styles) for value in headers]]
+        summary.append([_cell(value, styles, right=True) for value in values])
+        story.extend([
+            _table(summary, [23, 23, 23, 23, 23, 23, 23, 23, 23, 18]),
+            Spacer(1, 3 * mm),
+            Paragraph(
+                "Classification complete: "
+                + escape(_value(totals["classification_complete"]))
+                + " · Unclassified cash movement: "
+                + escape(_value(totals["unclassified_cash_movement"])),
+                styles["meta"],
+            ),
+        ])
+
+    headers = ["Code", "Cash-equivalent account", "Currency"]
+    data = [[Paragraph(escape(value), styles["header"]) for value in headers]]
+    for account in report["cash_accounts"]:
+        data.append([
+            _cell(account["code"], styles),
+            _cell(account["name"], styles),
+            _cell(account["currency"], styles),
+        ])
+    story.extend([
+        Paragraph("Cash-equivalent accounts included", getSampleStyleSheet()["Heading2"]),
+        _table(data, [30, 110, 30]),
+        Spacer(1, 3 * mm),
+        Paragraph(
+            "This report uses posted and reversed journal entries and the "
+            "effective-dated cash-flow account classifications configured for "
+            "the tenant. Currency totals are kept separate; no FX conversion "
+            "or cross-currency aggregation is performed.",
+            styles["meta"],
+        ),
+    ])
+    document.build(story)
+    return buffer.getvalue()
