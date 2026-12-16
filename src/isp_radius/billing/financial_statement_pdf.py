@@ -1,6 +1,6 @@
 """PDF rendering for bounded, currency-separated financial statements."""
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 from io import BytesIO
 from xml.sax.saxutils import escape
