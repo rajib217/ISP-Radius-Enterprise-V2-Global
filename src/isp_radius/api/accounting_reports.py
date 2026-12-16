@@ -19,6 +19,7 @@ from isp_radius.billing.financial_statement_pdf import (
     render_income_statement_pdf,
     render_trial_balance_pdf,
 )
+from isp_radius.billing.general_ledger_xlsx import render_general_ledger_xlsx
 from isp_radius.billing.reports import (
     get_ar_aging_report,
     get_balance_sheet,
@@ -31,7 +32,6 @@ from isp_radius.billing.reports import (
     get_trial_balance,
 )
 from isp_radius.billing.subscriber_statement_pdf import render_subscriber_statement_pdf
-from isp_radius.billing.general_ledger_xlsx import render_general_ledger_xlsx
 from isp_radius.billing.trial_balance_xlsx import render_trial_balance_xlsx
 from isp_radius.security.operator_auth import OperatorPrincipal
 
