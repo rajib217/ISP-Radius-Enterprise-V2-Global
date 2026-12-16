@@ -351,3 +351,16 @@ Last updated: 2026-12-11
 - API contract: `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `c3cdfe53b794edd235a8daf782e574155724c5a3` in CI run [49105630407](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105630407); 534 tests passed and Ruff passed.
 - This is a management report export and does not claim statutory/tax compliance.
+
+
+## Merged milestone: Balance Sheet and Income Statement PDF Export v1 (PR #77)
+- Merged to `main` on 2026-12-16 as commit `2e1b779a453d04f7518d27a65dcf321f9c47c612`.
+- Adds deterministic A4 landscape PDF exports for the tenant-scoped balance sheet and income statement reports.
+- Endpoints: `GET /operator/reports/accounting/balance-sheet.pdf` and `GET /operator/reports/accounting/income-statement.pdf`; both require authenticated `billing:read` authorization and derive tenant scope from the operator session.
+- Reuses the established report calculations, preserving tenant-local as-of/inclusive date semantics and posted/reversed journal history.
+- Account details and summary totals remain separated by currency. No FX conversion or cross-currency aggregation is performed.
+- A 500-account hard cap returns HTTP 422 rather than silently truncating; JSON report endpoints remain available for larger reports.
+- PDF responses use safe attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Rendering is read-only and does not mutate financial records.
+- API contracts and renderer/API tests were updated in the feature PR.
+- All three required CI jobs passed on exact PR head `273f6bf431aca8653d30bea4d25fe1a1c6bd4e09` in CI run [49786411787](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49786411787).
+- The exports are management reports and do not claim statutory/tax compliance. XLSX exports, scheduled delivery and tenant branding remain separate milestones.
