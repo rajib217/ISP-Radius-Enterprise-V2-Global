@@ -11,7 +11,6 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 
-from isp_radius.billing.trial_balance_xlsx import render_trial_balance_xlsx
 
 from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.financial_statement_pdf import (
@@ -33,6 +32,7 @@ from isp_radius.billing.reports import (
     get_trial_balance,
 )
 from isp_radius.billing.subscriber_statement_pdf import render_subscriber_statement_pdf
+from isp_radius.billing.trial_balance_xlsx import render_trial_balance_xlsx
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
