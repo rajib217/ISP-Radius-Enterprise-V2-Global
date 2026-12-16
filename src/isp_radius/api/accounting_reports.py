@@ -15,6 +15,7 @@ from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.financial_statement_pdf import (
     render_balance_sheet_pdf,
     render_income_statement_pdf,
+    render_trial_balance_pdf,
 )
 from isp_radius.billing.reports import (
     get_ar_aging_report,
@@ -117,6 +118,37 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             media_type="application/pdf",
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @router.get("/operator/reports/accounting/trial-balance.pdf")
+    def trial_balance_pdf(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_trial_balance(
+                connection, tenant_id=principal.tenant_id, as_of=as_of
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Trial balance exceeds the 500-account PDF limit; use the JSON endpoint",
+            )
+
+        return Response(
+            content=render_trial_balance_pdf(report),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="trial-balance-{as_of.isoformat()}.pdf"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
