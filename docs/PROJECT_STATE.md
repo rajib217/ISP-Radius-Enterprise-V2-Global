@@ -406,3 +406,14 @@ Last updated: 2026-12-11
 - Monetary values are numeric Excel cells with four-decimal display precision. Currency totals remain separate and formula-leading untrusted text is stored as literal text.
 - Enforces a 500-account hard cap with HTTP 422 rather than silent truncation. Responses use an XLSX attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Workbook/API tests added; `docs/ACCOUNTING_REPORTS_API_V1.md` updated. Read-only management export, not a statutory/tax compliance claim.
+
+
+## Merged milestone: General Ledger XLSX Export v1 (PR #87)
+- Merged to `main` on 2026-12-16 as commit `5121bbe731df37115e290a468cda06963f070d1f`.
+- Tested PR head: `6fcaecaf78cf96732be507c1d9b684e1ffcb0cfe`; all three required CI jobs passed in run [49805506127](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49805506127).
+- Adds tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.xlsx`, protected by authenticated `billing:read` authorization.
+- Workbook contains Report Info, Summary and Transactions worksheets. It includes account identity/type/currency, tenant timezone, inclusive date range, opening/closing balances, total line count, journal references/descriptions, effective timestamps, side, amount, memo and running balance.
+- Monetary values are numeric Excel cells with four-decimal display precision. Formula-leading untrusted text is stored as literal text.
+- Enforces a 500-journal-line hard cap with HTTP 422 rather than silent truncation. Responses use safe XLSX attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
+- Renderer/API tests cover tenant scope, safe headers, missing account, invalid range, empty activity and export cap. `docs/ACCOUNTING_REPORTS_API_V1.md` updated.
+- Read-only management report; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
