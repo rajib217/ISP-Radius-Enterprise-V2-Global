@@ -389,3 +389,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Enforce a 500-cash-account hard cap with HTTP 422 rather than silent truncation; use safe PDF attachment headers and no-store/nosniff protections.
 - [x] Renderer/API tests and `docs/ACCOUNTING_REPORTS_API_V1.md` updated. All three required CI jobs passed on exact PR head `1034b26ea2637f96d600c1cb318a3f7f3342f92a` in CI run [49791733667](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49791733667).
 - The export is a read-only management report and does not claim statutory/tax compliance.
+
+
+### General Ledger PDF Export v1 (merged PR #83, CI green)
+- [x] Add deterministic A4 landscape PDF rendering for a single account's general ledger.
+- [x] Add tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.pdf` with authenticated `billing:read` authorization.
+- [x] Include account code/name/type/currency, tenant timezone, opening/closing normal-side balances, journal activity and running balances.
+- [x] Preserve posted/reversed journal basis and tenant-local inclusive date range; no currency conversion or cross-currency aggregation.
+- [x] Enforce a 500-journal-line hard cap with HTTP 422 rather than silent truncation; use safe PDF attachment headers.
+- [x] Add renderer/API tests for tenant scope, safe headers, missing account, invalid date range, empty activity and the export cap. Update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `a88a9380e0456d5e1e9aecc5544f363e31c7059a` in run [49803382956](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49803382956).
+- The export is a read-only management report, not a statutory/tax compliance claim.
