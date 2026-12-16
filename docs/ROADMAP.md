@@ -411,3 +411,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add workbook/API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `59a7e9f3fdbfc32601d8330ba3995c4d5c39da9c` in run [49804582259](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49804582259).
 - The export is a read-only management report, not a statutory/tax compliance claim.
+
+
+### General Ledger XLSX Export v1 (merged PR #87, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.xlsx` with authenticated `billing:read` authorization.
+- [x] Produce Report Info, Summary and Transactions worksheets with account metadata, date range, timezone, opening/closing balances, total lines and journal activity with running balances.
+- [x] Use numeric monetary cells with four-decimal display precision and store formula-leading untrusted text as literal strings.
+- [x] Enforce a 500-journal-line hard cap with HTTP 422 rather than silent truncation; return safe XLSX attachment/no-store/nosniff headers.
+- [x] Add renderer/API tests for tenant scope, safe headers, missing account, invalid range, empty activity and export cap; update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `6fcaecaf78cf96732be507c1d9b684e1ffcb0cfe` in run [49805506127](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49805506127).
+- Read-only management report; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
