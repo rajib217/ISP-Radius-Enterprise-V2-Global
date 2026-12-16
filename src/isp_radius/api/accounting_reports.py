@@ -32,6 +32,7 @@ from isp_radius.billing.reports import (
 )
 from isp_radius.billing.subscriber_statement_pdf import render_subscriber_statement_pdf
 from isp_radius.billing.trial_balance_xlsx import render_trial_balance_xlsx
+from isp_radius.billing.general_ledger_xlsx import render_general_ledger_xlsx
 from isp_radius.security.operator_auth import OperatorPrincipal
 
 
@@ -926,6 +927,46 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="general-ledger-{account["account_id"]}-{date_from.isoformat()}-to-{date_to.isoformat()}.csv"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @router.get("/operator/reports/accounting/accounts/{account_id}/ledger.xlsx")
+    def general_ledger_xlsx(
+        account_id: str,
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_general_ledger(
+                connection,
+                tenant_id=principal.tenant_id,
+                account_id=account_id,
+                date_from=date_from,
+                date_to=date_to,
+                limit=500,
+                offset=0,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Account not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if report["total"] > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="General ledger exceeds the 500-line XLSX limit; use the paginated JSON endpoint",
+            )
+
+        account = report["account"]
+        return Response(
+            content=render_general_ledger_xlsx(report),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="general-ledger-{account["account_id"]}-{date_from.isoformat()}-to-{date_to.isoformat()}.xlsx"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
