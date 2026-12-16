@@ -364,3 +364,14 @@ Last updated: 2026-12-11
 - API contracts and renderer/API tests were updated in the feature PR.
 - All three required CI jobs passed on exact PR head `273f6bf431aca8653d30bea4d25fe1a1c6bd4e09` in CI run [49786411787](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49786411787).
 - The exports are management reports and do not claim statutory/tax compliance. XLSX exports, scheduled delivery and tenant branding remain separate milestones.
+
+
+## Merged milestone: Trial Balance PDF Export v1 (PR #79)
+- Merged to `main` on 2026-12-16 as commit `7706e34642233d41effc4c380bb752ccee2239df`.
+- Adds tenant-scoped `GET /operator/reports/accounting/trial-balance.pdf` with authenticated `billing:read` authorization and tenant scope derived from the operator session.
+- Renders the existing tenant-local as-of trial-balance result as an A4 landscape PDF, including zero-activity accounts, account type, active status, debit/credit totals and normal-balance amounts.
+- Provides debit, credit and difference summaries separately for each currency. No FX conversion or cross-currency aggregation is performed.
+- A 500-account hard cap returns HTTP 422 rather than silently truncating; JSON remains available for larger reports.
+- Uses safe PDF attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Read-only management report, not a statutory/tax compliance claim.
+- Renderer, API, tenant-scope, missing-tenant and cap tests added; accounting report API contract updated.
+- All required CI jobs passed on exact PR head `009bc3f91d8cc7fe84393457118ba3da88beb7d2` in run [49787064598](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49787064598).
