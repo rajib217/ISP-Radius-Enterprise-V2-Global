@@ -417,3 +417,15 @@ Last updated: 2026-12-11
 - Enforces a 500-journal-line hard cap with HTTP 422 rather than silent truncation. Responses use safe XLSX attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
 - Renderer/API tests cover tenant scope, safe headers, missing account, invalid range, empty activity and export cap. `docs/ACCOUNTING_REPORTS_API_V1.md` updated.
 - Read-only management report; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
+
+
+## Merged milestone: Accounts Receivable Aging XLSX Export v1 (PR #89)
+- Merged to `main` on 2026-12-16 as commit `4a37c95c16b4705706e4cd9ba6d78fde8cab514c`.
+- Tested PR head: `7a0fb40d0413951bc4af0b35ada593ee2c724a04`; all three required CI jobs passed in run [49806132060](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49806132060).
+- Adds tenant-scoped `GET /operator/reports/accounting/accounts-receivable-aging.xlsx`, protected by authenticated `billing:read` authorization.
+- Workbook contains Report Info, Invoices and Currency Aging worksheets. Invoice detail includes customer/subscriber snapshots, issue/due dates, invoice total, debit notes, credit notes, allocations/reversals, outstanding amount, days overdue and aging bucket.
+- Currency Aging includes invoice count, total outstanding and current/1-30/31-60/61-90/91+ day balances separately per currency.
+- Monetary values are numeric Excel cells with four-decimal display precision. Formula-leading untrusted text is stored literally.
+- Enforces a 500-outstanding-invoice hard cap with HTTP 422 rather than silent truncation. Responses use safe XLSX attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
+- Renderer/API tests added; `docs/AR_AGING_REPORT_API_V1.md` and `docs/ACCOUNTING_REPORTS_API_V1.md` updated.
+- Read-only management report; no FX conversion or statutory/fiscal compliance claim.
