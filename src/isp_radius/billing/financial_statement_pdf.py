@@ -213,3 +213,63 @@ def render_income_statement_pdf(report: dict[str, object]) -> bytes:
     ])
     document.build(story)
     return buffer.getvalue()
+
+
+def render_trial_balance_pdf(report: dict[str, object]) -> bytes:
+    """Render all chart-of-accounts balances and per-currency debit/credit totals."""
+    buffer = BytesIO()
+    as_of = report["as_of"]
+    document = _document(buffer, f"Trial Balance {as_of}")
+    styles = _styles()
+    story = [
+        Paragraph("TRIAL BALANCE", styles["title"]),
+        Paragraph(
+            f"As of {escape(_value(as_of))} · Tenant timezone: "
+            f"{escape(_value(report['timezone']))} · Basis: posted/reversed journals",
+            styles["meta"],
+        ),
+    ]
+
+    for totals in report["currency_totals"]:
+        currency = escape(_value(totals["currency"]))
+        story.append(
+            Paragraph(
+                f"Currency summary: {currency}",
+                getSampleStyleSheet()["Heading3"],
+            )
+        )
+        headers = ["Debit total", "Credit total", "Difference"]
+        values = [
+            totals["debit_total"],
+            totals["credit_total"],
+            totals["difference"],
+        ]
+        summary = [[_cell(value, styles) for value in headers]]
+        summary.append([_cell(value, styles, right=True) for value in values])
+        story.extend([
+            _table(summary, [55, 55, 55]),
+            Spacer(1, 4 * mm),
+        ])
+
+    headers = [
+        "Code", "Account name", "Type", "Currency", "Active",
+        "Debit total", "Credit total", "Normal balance",
+    ]
+    data = [[Paragraph(escape(value), styles["header"]) for value in headers]]
+    for account in report["accounts"]:
+        data.append([
+            _cell(account["code"], styles),
+            _cell(account["name"], styles),
+            _cell(account["account_type"], styles),
+            _cell(account["currency"], styles),
+            _cell(account["is_active"], styles),
+            _cell(account["debit_total"], styles, right=True),
+            _cell(account["credit_total"], styles, right=True),
+            _cell(account["normal_balance"], styles, right=True),
+        ])
+    story.extend([
+        Paragraph("Account balances", getSampleStyleSheet()["Heading2"]),
+        _table(data, [20, 76, 24, 18, 16, 32, 32, 32]),
+    ])
+    document.build(story)
+    return buffer.getvalue()
