@@ -358,3 +358,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - [x] All three required CI jobs passed on exact PR head `c3cdfe53b794edd235a8daf782e574155724c5a3` in CI run [49105630407](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49105630407); test job reported 534 passed and Ruff passed. Merged as commit `b1bf0dc231e81eab38d95fcc4dcbd185162abc13`.
 - [ ] PDF/XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
+
+
+### Balance Sheet and Income Statement PDF Export v1 (merged PR #77, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/balance-sheet.pdf` and `GET /operator/reports/accounting/income-statement.pdf` using authenticated `billing:read` authorization.
+- [x] Render deterministic A4 landscape PDFs with account-level detail and per-currency financial summaries.
+- [x] Preserve tenant-local as-of/inclusive date semantics and posted/reversed journal history; do not combine currencies or perform FX conversion.
+- [x] Enforce a 500-account hard cap with HTTP 422 rather than silently truncating; keep JSON report endpoints available for larger reports.
+- [x] Return safe PDF attachment headers with no-store and nosniff protections; exports are read-only.
+- [x] Update accounting report API contracts and add renderer/API tests.
+- [x] All three required CI jobs passed on exact PR head `273f6bf431aca8653d30bea4d25fe1a1c6bd4e09` in CI run [49786411787](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49786411787). Merged as commit `2e1b779a453d04f7518d27a65dcf321f9c47c612`.
+- [ ] XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
