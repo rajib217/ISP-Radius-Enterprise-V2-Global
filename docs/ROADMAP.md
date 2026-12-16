@@ -400,3 +400,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add renderer/API tests for tenant scope, safe headers, missing account, invalid date range, empty activity and the export cap. Update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `a88a9380e0456d5e1e9aecc5544f363e31c7059a` in run [49803382956](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49803382956).
 - The export is a read-only management report, not a statutory/tax compliance claim.
+
+
+### Trial Balance XLSX Export v1 (merged PR #85, CI green)
+- [x] Add OpenPyXL as a runtime dependency for native Excel workbook generation.
+- [x] Add tenant-scoped `GET /operator/reports/accounting/trial-balance.xlsx` with authenticated `billing:read` authorization.
+- [x] Produce Report Info, Accounts and Currency Totals worksheets, with frozen headers, filters, readable column widths and numeric monetary cells.
+- [x] Preserve currency separation and escape formula-leading untrusted text as literal cell values.
+- [x] Enforce a 500-account hard cap with HTTP 422 rather than silent truncation; use safe XLSX attachment/no-store/nosniff headers.
+- [x] Add workbook/API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `59a7e9f3fdbfc32601d8330ba3995c4d5c39da9c` in run [49804582259](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49804582259).
+- The export is a read-only management report, not a statutory/tax compliance claim.

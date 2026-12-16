@@ -396,3 +396,13 @@ Last updated: 2026-12-11
 - Enforces a 500-journal-line hard cap with HTTP 422 rather than silent truncation. Uses safe attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Renderer/API tests cover successful rendering, tenant scoping, safe headers, missing account, invalid date range, empty activity and the export cap. `docs/ACCOUNTING_REPORTS_API_V1.md` updated.
 - This is a read-only management report, not a statutory/tax compliance claim.
+
+
+## Merged milestone: Trial Balance XLSX Export v1 (PR #85)
+- Merged to `main` on 2026-12-16 as commit `128a90d820317c0d2f60cc872a050fad400af852`.
+- Tested PR head: `59a7e9f3fdbfc32601d8330ba3995c4d5c39da9c`; all three required CI jobs passed in run [49804582259](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49804582259).
+- Adds tenant-scoped `GET /operator/reports/accounting/trial-balance.xlsx`, protected by authenticated `billing:read` authorization.
+- Uses OpenPyXL to create Report Info, Accounts and Currency Totals worksheets. Includes account type/status, currency, debit/credit totals and normal-balance values, including zero-activity accounts.
+- Monetary values are numeric Excel cells with four-decimal display precision. Currency totals remain separate and formula-leading untrusted text is stored as literal text.
+- Enforces a 500-account hard cap with HTTP 422 rather than silent truncation. Responses use an XLSX attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Workbook/API tests added; `docs/ACCOUNTING_REPORTS_API_V1.md` updated. Read-only management export, not a statutory/tax compliance claim.
