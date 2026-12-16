@@ -379,3 +379,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add safe attachment headers, renderer/API/tenant-scope/cap tests and update API contract documentation.
 - [x] All required CI jobs passed on exact PR head `009bc3f91d8cc7fe84393457118ba3da88beb7d2` in run [49787064598](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49787064598). Merged as commit `7706e34642233d41effc4c380bb752ccee2239df`.
 - [ ] XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
+
+
+### Cash Flow Statement PDF Export v1 (merged PR #81, CI green)
+- [x] Add deterministic A4 landscape PDF rendering for the direct-method cash flow statement.
+- [x] Add tenant-scoped `GET /operator/reports/accounting/cash-flow-statement.pdf` with authenticated `billing:read` authorization.
+- [x] Include opening/closing cash, operating/investing/financing activity, unclassified movements, net change and ledger reconciliation details separately by currency.
+- [x] Include configured effective-dated cash-equivalent accounts and explicitly document posted/reversed journal basis; no FX conversion or cross-currency aggregation.
+- [x] Enforce a 500-cash-account hard cap with HTTP 422 rather than silent truncation; use safe PDF attachment headers and no-store/nosniff protections.
+- [x] Renderer/API tests and `docs/ACCOUNTING_REPORTS_API_V1.md` updated. All three required CI jobs passed on exact PR head `1034b26ea2637f96d600c1cb318a3f7f3342f92a` in CI run [49791733667](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49791733667).
+- The export is a read-only management report and does not claim statutory/tax compliance.
