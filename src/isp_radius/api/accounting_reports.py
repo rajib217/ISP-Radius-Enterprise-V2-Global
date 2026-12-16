@@ -13,6 +13,11 @@ from fastapi.responses import JSONResponse, Response
 
 from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.ar_aging_xlsx import render_ar_aging_xlsx
+from isp_radius.billing.financial_statement_xlsx import (
+    render_balance_sheet_xlsx,
+    render_cash_flow_statement_xlsx,
+    render_income_statement_xlsx,
+)
 from isp_radius.billing.financial_statement_pdf import (
     render_balance_sheet_pdf,
     render_cash_flow_statement_pdf,
@@ -453,6 +458,41 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             },
         )
 
+    @router.get("/operator/reports/accounting/balance-sheet.xlsx")
+    def balance_sheet_xlsx(
+        as_of: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_balance_sheet(
+                connection, tenant_id=principal.tenant_id, as_of=as_of
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        account_count = sum(
+            len(report[section])
+            for section in ("assets", "liabilities", "equity_accounts")
+        )
+        if account_count > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Balance sheet exceeds the 500-account XLSX limit; use the JSON endpoint",
+            )
+
+        return Response(
+            content=render_balance_sheet_xlsx(report),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="balance-sheet-{as_of.isoformat()}.xlsx"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @router.get("/operator/reports/accounting/balance-sheet.csv")
     def balance_sheet_csv(
         as_of: date,
@@ -581,6 +621,41 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             },
         )
 
+    @router.get("/operator/reports/accounting/income-statement.xlsx")
+    def income_statement_xlsx(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_income_statement(
+                connection,
+                tenant_id=principal.tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Income statement exceeds the 500-account XLSX limit; use the JSON endpoint",
+            )
+
+        return Response(
+            content=render_income_statement_xlsx(report),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="income-statement-{date_from.isoformat()}-to-{date_to.isoformat()}.xlsx"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @router.get("/operator/reports/accounting/income-statement.csv")
     def income_statement_csv(
         date_from: date,
@@ -699,6 +774,41 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             media_type="application/pdf",
             headers={
                 "Content-Disposition": f'attachment; filename="cash-flow-statement-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @router.get("/operator/reports/accounting/cash-flow-statement.xlsx")
+    def cash_flow_statement_xlsx(
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_cash_flow_statement(
+                connection,
+                tenant_id=principal.tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Tenant not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if len(report["cash_accounts"]) > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="Cash-flow report exceeds the 500-account XLSX limit; use the JSON endpoint",
+            )
+
+        return Response(
+            content=render_cash_flow_statement_xlsx(report),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="cash-flow-statement-{date_from.isoformat()}-to-{date_to.isoformat()}.xlsx"',
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
