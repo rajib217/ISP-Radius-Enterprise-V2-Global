@@ -421,3 +421,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add renderer/API tests for tenant scope, safe headers, missing account, invalid range, empty activity and export cap; update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `6fcaecaf78cf96732be507c1d9b684e1ffcb0cfe` in run [49805506127](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49805506127).
 - Read-only management report; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
+
+
+### Accounts Receivable Aging XLSX Export v1 (merged PR #89, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/accounts-receivable-aging.xlsx` with authenticated `billing:read` authorization.
+- [x] Produce Report Info, Invoices and Currency Aging worksheets from the existing historical as-of aging calculation.
+- [x] Include invoice/customer snapshots, dates, invoice/debit/credit/allocation/reversal amounts, outstanding amount, days overdue and aging bucket.
+- [x] Include invoice counts, outstanding balances and current/1-30/31-60/61-90/91+ day totals separately per currency.
+- [x] Use numeric monetary cells with four-decimal display precision, formula-injection-safe literal text and safe attachment/no-store/nosniff headers.
+- [x] Enforce a 500-outstanding-invoice hard cap with HTTP 422; add renderer/API tests and update AR Aging and Accounting Reports API contracts.
+- All three required CI jobs passed on exact PR head `7a0fb40d0413951bc4af0b35ada593ee2c724a04` in run [49806132060](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49806132060).
+- Read-only management report; no FX conversion or statutory/fiscal compliance claim.
