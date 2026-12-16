@@ -385,3 +385,14 @@ Last updated: 2026-12-11
 - Lists configured effective-dated cash-equivalent accounts and documents posted/reversed journal history. No FX conversion or cross-currency aggregation.
 - Enforces a 500-cash-account hard cap with HTTP 422 rather than silently truncating. PDF response uses safe attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Renderer/API tests and `docs/ACCOUNTING_REPORTS_API_V1.md` were updated. This is a read-only management report, not a statutory/tax compliance claim.
+
+
+## Merged milestone: General Ledger PDF Export v1 (PR #83)
+- Merged to `main` on 2026-12-16 as commit `90f06e54f317b807e3b6382b0a0366f3b0872482`.
+- Tested PR head: `a88a9380e0456d5e1e9aecc5544f363e31c7059a`; all three required CI jobs passed in run [49803382956](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49803382956).
+- Adds tenant-scoped `GET /operator/reports/accounting/accounts/{account_id}/ledger.pdf`, protected by authenticated `billing:read` authorization.
+- A4 landscape output includes account identity/type/currency, tenant timezone, opening/closing normal-side balances, and journal activity with effective timestamp, reference, description, line number, side, amount, memo and running balance.
+- Uses the existing general-ledger service and its tenant-local inclusive date range. Posted/reversed journal basis is preserved; currencies are not combined and no FX conversion is performed.
+- Enforces a 500-journal-line hard cap with HTTP 422 rather than silent truncation. Uses safe attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Renderer/API tests cover successful rendering, tenant scoping, safe headers, missing account, invalid date range, empty activity and the export cap. `docs/ACCOUNTING_REPORTS_API_V1.md` updated.
+- This is a read-only management report, not a statutory/tax compliance claim.
