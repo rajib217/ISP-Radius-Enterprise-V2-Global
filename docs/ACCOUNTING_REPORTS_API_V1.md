@@ -110,6 +110,17 @@ Returns opening and closing cash, operating/investing/financing net cash flows, 
 
 Returns issued invoices with positive outstanding receivables as of the tenant-local date, including current, 1-30, 31-60, 61-90 and 91+ day overdue buckets. Balances include debit/credit notes, payment allocations and allocation reversals recorded by the cutoff. Currency totals remain separate. See `docs/AR_AGING_REPORT_API_V1.md`.
 
+
+XLSX export:
+
+`GET /operator/reports/accounting/accounts-receivable-aging.xlsx?as_of=2026-12-31`
+
+- Produces Report Info, Invoices and Currency Aging worksheets from the same historical as-of receivables calculation.
+- Includes invoice/customer snapshots, issue and due dates, debit/credit notes, allocations and reversals, outstanding amount, days overdue and aging bucket.
+- Currency Aging contains invoice count, total outstanding and each aging bucket separately per currency. Monetary values are numeric Excel cells with four-decimal display precision; untrusted formula-leading text is stored literally.
+- Enforces a 500-outstanding-invoice hard cap with HTTP 422; use the paginated JSON endpoint or narrow the as-of report for larger results.
+- Requires authenticated `billing:read`; responses use safe XLSX attachment, no-store and nosniff headers. Read-only report with no FX conversion or statutory/fiscal compliance claim. See `docs/AR_AGING_REPORT_API_V1.md`.
+
 ### General ledger
 
 `GET /operator/reports/accounting/accounts/{account_id}/ledger?date_from=2026-12-01&date_to=2026-12-31&limit=100&offset=0`
@@ -171,7 +182,7 @@ The read-only journal list and detail endpoints are documented in `docs/LEDGER_J
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
-- XLSX exports and scheduled delivery for remaining accounting reports; trial-balance JSON/CSV/PDF/XLSX, AR aging JSON/CSV/PDF, balance-sheet JSON/CSV/PDF, income-statement JSON/CSV/PDF, cash-flow JSON/CSV/PDF and general-ledger JSON/CSV/PDF/XLSX exports are implemented as separate bounded endpoints.
+- XLSX exports and scheduled delivery for remaining accounting reports; trial-balance JSON/CSV/PDF/XLSX, AR aging JSON/CSV/PDF/XLSX, balance-sheet JSON/CSV/PDF, income-statement JSON/CSV/PDF, cash-flow JSON/CSV/PDF and general-ledger JSON/CSV/PDF/XLSX exports are implemented as separate bounded endpoints.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These exclusions are separate milestones and must not be inferred from the six read-only accounting reports in this API scope.
