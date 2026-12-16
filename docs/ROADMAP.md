@@ -369,3 +369,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Update accounting report API contracts and add renderer/API tests.
 - [x] All three required CI jobs passed on exact PR head `273f6bf431aca8653d30bea4d25fe1a1c6bd4e09` in CI run [49786411787](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49786411787). Merged as commit `2e1b779a453d04f7518d27a65dcf321f9c47c612`.
 - [ ] XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
+
+
+### Trial Balance PDF Export v1 (merged PR #79, CI green)
+- [x] Add tenant-scoped `GET /operator/reports/accounting/trial-balance.pdf` using authenticated `billing:read` authorization.
+- [x] Render A4 landscape PDF with account type, active status, debit/credit totals and normal-balance amounts, including zero-activity accounts.
+- [x] Include separate debit, credit and difference summaries per currency; no FX conversion or cross-currency aggregation.
+- [x] Preserve existing tenant-local as-of report calculation and enforce a 500-account hard cap with HTTP 422; JSON remains available for larger reports.
+- [x] Add safe attachment headers, renderer/API/tenant-scope/cap tests and update API contract documentation.
+- [x] All required CI jobs passed on exact PR head `009bc3f91d8cc7fe84393457118ba3da88beb7d2` in run [49787064598](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49787064598). Merged as commit `7706e34642233d41effc4c380bb752ccee2239df`.
+- [ ] XLSX exports, scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones.
