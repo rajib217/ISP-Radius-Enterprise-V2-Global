@@ -107,7 +107,7 @@ def test_general_ledger_pdf_endpoint_is_tenant_scoped_and_safe(monkeypatch):
     assert response.headers["content-type"] == "application/pdf"
     assert response.headers["content-disposition"] == (
         f'attachment; filename="general-ledger-{report["account"]["account_id"]}-'
-        "2026-12-01-to-2026-12-31.pdf"
+        '2026-12-01-to-2026-12-31.pdf"'
     )
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
