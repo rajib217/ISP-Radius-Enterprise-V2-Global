@@ -347,3 +347,78 @@ def render_cash_flow_statement_pdf(report: dict[str, object]) -> bytes:
     ])
     document.build(story)
     return buffer.getvalue()
+
+
+def render_general_ledger_pdf(report: dict[str, object]) -> bytes:
+    """Render a bounded account ledger with opening, running and closing balances."""
+    buffer = BytesIO()
+    account = report["account"]
+    date_from, date_to = report["date_from"], report["date_to"]
+    document = _document(
+        buffer,
+        f"General Ledger {account['code']} {date_from} to {date_to}",
+    )
+    styles = _styles()
+    normal_side = (
+        "debit" if account["account_type"] in {"asset", "expense"} else "credit"
+    )
+    story = [
+        Paragraph("GENERAL LEDGER", styles["title"]),
+        Paragraph(
+            f"Account: {escape(_value(account['code']))} · "
+            f"{escape(_value(account['name']))} · "
+            f"Type: {escape(_value(account['account_type']))} · "
+            f"Currency: {escape(_value(account['currency']))}",
+            styles["meta"],
+        ),
+        Paragraph(
+            f"Period: {escape(_value(date_from))} to {escape(_value(date_to))} · "
+            f"Tenant timezone: {escape(_value(report['timezone']))} · "
+            f"Normal balance side: {normal_side}",
+            styles["meta"],
+        ),
+    ]
+    summary_headers = ["Opening balance", "Closing balance", "Transaction lines"]
+    summary_values = [
+        report["opening_balance"], report["closing_balance"], report["total"],
+    ]
+    summary = [[_cell(value, styles) for value in summary_headers]]
+    summary.append([_cell(value, styles, right=True) for value in summary_values])
+    story.extend([
+        _table(summary, [55, 55, 55]),
+        Spacer(1, 4 * mm),
+        Paragraph("Journal activity", getSampleStyleSheet()["Heading2"]),
+    ])
+    headers = [
+        "Effective at", "Reference", "Description", "Line", "Side",
+        "Amount", "Memo", "Running balance",
+    ]
+    data = [[Paragraph(escape(value), styles["header"]) for value in headers]]
+    for item in report["items"]:
+        data.append([
+            _cell(item["effective_at"], styles),
+            _cell(item["reference"], styles),
+            _cell(item["description"], styles),
+            _cell(item["line_number"], styles, right=True),
+            _cell(item["side"], styles),
+            _cell(item["amount"], styles, right=True),
+            _cell(item["memo"], styles),
+            _cell(item["running_balance"], styles, right=True),
+        ])
+    if not report["items"]:
+        data.append([_cell("No journal activity in this period", styles), *[
+            _cell("", styles) for _ in range(7)
+        ]])
+    story.append(_table(data, [28, 24, 43, 12, 14, 22, 42, 25]))
+    story.extend([
+        Spacer(1, 4 * mm),
+        Paragraph(
+            "Read-only report based on posted and reversed journal entries. "
+            "Running balances use the account's normal-balance convention. "
+            "The report preserves the tenant-local inclusive date range and "
+            "does not combine currencies or perform FX conversion.",
+            styles["meta"],
+        ),
+    ])
+    document.build(story)
+    return buffer.getvalue()
