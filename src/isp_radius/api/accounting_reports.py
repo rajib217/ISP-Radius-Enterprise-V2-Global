@@ -15,6 +15,7 @@ from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.financial_statement_pdf import (
     render_balance_sheet_pdf,
     render_cash_flow_statement_pdf,
+    render_general_ledger_pdf,
     render_income_statement_pdf,
     render_trial_balance_pdf,
 )
@@ -780,6 +781,46 @@ def create_accounting_reports_router(*, database_dependency, require_permission)
             raise HTTPException(status_code=404, detail="Journal not found") from None
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    @router.get("/operator/reports/accounting/accounts/{account_id}/ledger.pdf")
+    def general_ledger_pdf(
+        account_id: str,
+        date_from: date,
+        date_to: date,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        try:
+            report = get_general_ledger(
+                connection,
+                tenant_id=principal.tenant_id,
+                account_id=account_id,
+                date_from=date_from,
+                date_to=date_to,
+                limit=500,
+                offset=0,
+            )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Account not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+
+        if report["total"] > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="General ledger exceeds the 500-line PDF limit; use the paginated JSON endpoint",
+            )
+
+        account = report["account"]
+        return Response(
+            content=render_general_ledger_pdf(report),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="general-ledger-{account["account_id"]}-{date_from.isoformat()}-to-{date_to.isoformat()}.pdf"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @router.get("/operator/reports/accounting/accounts/{account_id}/ledger.csv")
     def general_ledger_csv(
