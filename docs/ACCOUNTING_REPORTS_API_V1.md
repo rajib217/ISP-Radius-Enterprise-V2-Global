@@ -76,6 +76,20 @@ PDF export:
 
 `GET /operator/reports/accounting/cash-flow-statement?date_from=2026-12-01&date_to=2026-12-31`
 
+PDF export:
+
+`GET /operator/reports/accounting/cash-flow-statement.pdf?date_from=2026-12-01&date_to=2026-12-31`
+
+- Renders the existing direct-method cash-flow calculation for the inclusive tenant-local date range.
+- Includes opening cash, operating/investing/financing flows, unclassified amounts, net change, closing cash and reconciliation status separately for each currency.
+- Lists the configured effective-dated cash-equivalent accounts included in the report.
+- Preserves posted/reversed journal basis and classification completeness indicators. Currency totals are not combined and no FX conversion is performed.
+- Enforces a 500 cash-equivalent-account PDF cap with HTTP 422; use the JSON endpoint for larger reports.
+- Requires authenticated `billing:read`; responses use safe PDF attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Read-only management report; it does not claim statutory/tax compliance.
+
+
+
 Returns opening and closing cash, operating/investing/financing net cash flows, unclassified movement and reconciliation by currency. Account classification setup and effective-date behavior are documented in `docs/CASH_FLOW_STATEMENT_API_V1.md`.
 
 ### Accounts receivable aging
