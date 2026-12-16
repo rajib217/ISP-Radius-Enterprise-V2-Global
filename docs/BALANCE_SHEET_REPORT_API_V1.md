@@ -65,3 +65,15 @@ When a period is closed with `close_income_statement=true`, the configured retai
 - The export is capped at 500 account rows. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the complete report.
 - Uses UTF-8 CSV, safe attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Untrusted text that could be interpreted as spreadsheet formulas is escaped.
 - Export is read-only and does not post journals or modify account balances.
+
+
+## XLSX export
+
+`GET /operator/reports/accounting/balance-sheet.xlsx?as_of=2026-12-31`
+
+- Produces Report Info, Assets, Liabilities, Equity and Currency Summary worksheets.
+- Account worksheets include account code/name, currency, active status, debit/credit totals and normal balance.
+- Currency Summary includes assets, liabilities, posted equity accounts, unclosed accumulated earnings, total equity, total liabilities/equity, balance difference and per-currency balanced status.
+- Monetary values are numeric Excel cells with four-decimal display precision. Formula-leading untrusted text is stored as literal text.
+- The export is capped at 500 account rows and returns HTTP 422 rather than silently truncating. Uses safe XLSX attachment, no-store and nosniff headers.
+- Read-only management report. No FX conversion or statutory/tax compliance claim.
