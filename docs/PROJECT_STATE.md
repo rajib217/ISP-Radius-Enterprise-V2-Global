@@ -375,3 +375,13 @@ Last updated: 2026-12-11
 - Uses safe PDF attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Read-only management report, not a statutory/tax compliance claim.
 - Renderer, API, tenant-scope, missing-tenant and cap tests added; accounting report API contract updated.
 - All required CI jobs passed on exact PR head `009bc3f91d8cc7fe84393457118ba3da88beb7d2` in run [49787064598](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49787064598).
+
+
+## Merged milestone: Cash Flow Statement PDF Export v1 (PR #81)
+- Merged to `main` on 2026-12-16 as commit `f8d86e2264b3a0a017b6acce0b8b47e71f27c785`.
+- Tested PR head: `1034b26ea2637f96d600c1cb318a3f7f3342f92a`; all three required CI jobs passed in run [49791733667](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49791733667).
+- Adds deterministic A4 landscape PDF output through tenant-scoped `GET /operator/reports/accounting/cash-flow-statement.pdf`, protected by authenticated `billing:read` authorization.
+- Reuses the existing direct-method cash-flow report service. The PDF presents opening cash, operating/investing/financing flows, unclassified movement, net change, calculated and ledger closing cash, reconciliation difference/status and classification completeness separately per currency.
+- Lists configured effective-dated cash-equivalent accounts and documents posted/reversed journal history. No FX conversion or cross-currency aggregation.
+- Enforces a 500-cash-account hard cap with HTTP 422 rather than silently truncating. PDF response uses safe attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Renderer/API tests and `docs/ACCOUNTING_REPORTS_API_V1.md` were updated. This is a read-only management report, not a statutory/tax compliance claim.
