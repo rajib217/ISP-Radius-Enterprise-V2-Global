@@ -45,6 +45,18 @@ PDF export:
 - Responses use an attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - The PDF is a read-only management report and does not claim statutory/tax compliance.
 
+XLSX export:
+
+`GET /operator/reports/accounting/trial-balance.xlsx?as_of=2026-12-31`
+
+- Produces a workbook with Report Info, Accounts and Currency Totals worksheets.
+- Includes every chart-of-accounts entry, including zero-activity accounts, with account type, active status, currency, debit/credit totals and normal-balance amount.
+- Currency totals remain separate; monetary values are numeric Excel cells with four-decimal display precision.
+- Untrusted text beginning with spreadsheet formula characters is stored as literal text, not executable formulas.
+- The export is capped at 500 accounts and returns HTTP 422 rather than silently truncating. The JSON endpoint remains available for larger reports.
+- Requires authenticated `billing:read`; responses use an XLSX attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- This is a read-only management report, not a statutory/tax compliance claim.
+
 ### Income statement
 
 `GET /operator/reports/accounting/income-statement?date_from=2026-01-01&date_to=2026-12-31`
@@ -147,7 +159,7 @@ The read-only journal list and detail endpoints are documented in `docs/LEDGER_J
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
-- XLSX exports and scheduled delivery for remaining accounting reports; AR aging JSON/CSV/PDF, trial-balance JSON/CSV/PDF, balance-sheet JSON/CSV/PDF, income-statement JSON/CSV/PDF, cash-flow JSON/CSV/PDF and general-ledger JSON/CSV/PDF exports are implemented as separate bounded endpoints.
+- XLSX exports and scheduled delivery for remaining accounting reports; trial-balance JSON/CSV/PDF/XLSX, AR aging JSON/CSV/PDF, balance-sheet JSON/CSV/PDF, income-statement JSON/CSV/PDF, cash-flow JSON/CSV/PDF and general-ledger JSON/CSV/PDF exports are implemented as separate bounded endpoints.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These exclusions are separate milestones and must not be inferred from the six read-only accounting reports in this API scope.
