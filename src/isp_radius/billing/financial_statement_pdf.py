@@ -1,0 +1,215 @@
+"""PDF rendering for bounded, currency-separated financial statements."""
+
+from __future__ import annotations  # noqa: I001
+
+from io import BytesIO
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    LongTable,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    TableStyle,
+)
+
+
+_NAVY = colors.HexColor("#183153")
+_MUTED = colors.HexColor("#526176")
+_GRID = colors.HexColor("#D7DEE8")
+_PALE = colors.HexColor("#F5F7FA")
+
+
+def _document(buffer: BytesIO, title: str) -> SimpleDocTemplate:
+    return SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        rightMargin=12 * mm,
+        leftMargin=12 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+        title=title,
+        author="ISP RADIUS Enterprise",
+    )
+
+
+def _styles():
+    styles = getSampleStyleSheet()
+    return {
+        "title": ParagraphStyle(
+            "FinancialTitle",
+            parent=styles["Title"],
+            alignment=TA_RIGHT,
+            textColor=_NAVY,
+            fontSize=16,
+            spaceAfter=2 * mm,
+        ),
+        "meta": ParagraphStyle(
+            "FinancialMeta",
+            parent=styles["Normal"],
+            textColor=_MUTED,
+            fontSize=8,
+            spaceAfter=5 * mm,
+        ),
+        "cell": ParagraphStyle(
+            "FinancialCell",
+            parent=styles["BodyText"],
+            fontSize=7,
+            leading=8.5,
+        ),
+        "right": ParagraphStyle(
+            "FinancialRight",
+            parent=styles["BodyText"],
+            fontSize=7,
+            leading=8.5,
+            alignment=TA_RIGHT,
+        ),
+        "header": ParagraphStyle(
+            "FinancialHeader",
+            parent=styles["BodyText"],
+            fontSize=7,
+            leading=8.5,
+            textColor=colors.white,
+            fontName="Helvetica-Bold",
+        ),
+    }
+
+
+def _value(item: object) -> str:
+    if item is None or item == "":
+        return ""
+    if hasattr(item, "isoformat"):
+        return item.isoformat()
+    return str(item)
+
+
+def _cell(item: object, styles, *, right: bool = False) -> Paragraph:
+    return Paragraph(
+        escape(_value(item)),
+        styles["right"] if right else styles["cell"],
+    )
+
+
+def _table(data, widths, *, repeat_rows: int = 1) -> LongTable:
+    table = LongTable(
+        data,
+        colWidths=[width * mm for width in widths],
+        repeatRows=repeat_rows,
+        hAlign="LEFT",
+    )
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), _NAVY),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, _PALE]),
+        ("GRID", (0, 0), (-1, -1), 0.3, _GRID),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return table
+
+
+def render_balance_sheet_pdf(report: dict[str, object]) -> bytes:
+    """Render balance-sheet accounts and per-currency balancing summaries."""
+    buffer = BytesIO()
+    as_of = report["as_of"]
+    document = _document(buffer, f"Balance Sheet {as_of}")
+    styles = _styles()
+    story = [
+        Paragraph("BALANCE SHEET", styles["title"]),
+        Paragraph(
+            f"As of {escape(_value(as_of))} · Tenant timezone: "
+            f"{escape(_value(report['timezone']))} · "
+            f"Unclosed earnings basis: {escape(_value(report['earnings_basis']))}",
+            styles["meta"],
+        ),
+    ]
+
+    for totals in report["currency_totals"]:
+        currency = escape(_value(totals["currency"]))
+        story.append(Paragraph(f"Currency summary: {currency}", getSampleStyleSheet()["Heading3"]))
+        headers = ["Assets", "Liabilities", "Equity accounts", "Unclosed earnings",
+                   "Total equity", "Liabilities + equity", "Difference", "Balanced"]
+        values = [
+            totals["assets"], totals["liabilities"], totals["equity_accounts"],
+            totals["unclosed_accumulated_earnings"], totals["total_equity"],
+            totals["total_liabilities_and_equity"], totals["balance_difference"],
+            totals["is_balanced"],
+        ]
+        summary = [[_cell(x, styles) for x in headers]]
+        summary.append([_cell(x, styles, right=True) for x in values])
+        story.extend([_table(summary, [30, 30, 30, 30, 25, 33, 25, 18]), Spacer(1, 4 * mm)])
+
+    headers = ["Section", "Code", "Account name", "Currency", "Active",
+               "Debit total", "Credit total", "Normal balance"]
+    data = [[Paragraph(escape(x), styles["header"]) for x in headers]]
+    for section, label in (
+        ("assets", "Assets"),
+        ("liabilities", "Liabilities"),
+        ("equity_accounts", "Equity"),
+    ):
+        for account in report[section]:
+            data.append([
+                _cell(label, styles), _cell(account["code"], styles),
+                _cell(account["name"], styles), _cell(account["currency"], styles),
+                _cell(account["is_active"], styles),
+                _cell(account["debit_total"], styles, right=True),
+                _cell(account["credit_total"], styles, right=True),
+                _cell(account["normal_balance"], styles, right=True),
+            ])
+    story.extend([
+        Paragraph("Balance sheet accounts", getSampleStyleSheet()["Heading2"]),
+        _table(data, [22, 18, 66, 18, 16, 32, 32, 32]),
+    ])
+    document.build(story)
+    return buffer.getvalue()
+
+
+def render_income_statement_pdf(report: dict[str, object]) -> bytes:
+    """Render income/expense accounts and per-currency net-income summaries."""
+    buffer = BytesIO()
+    date_from, date_to = report["date_from"], report["date_to"]
+    document = _document(buffer, f"Income Statement {date_from} to {date_to}")
+    styles = _styles()
+    story = [
+        Paragraph("INCOME STATEMENT", styles["title"]),
+        Paragraph(
+            f"Period: {escape(_value(date_from))} to {escape(_value(date_to))} · "
+            f"Tenant timezone: {escape(_value(report['timezone']))} · "
+            "Basis: posted journal activity",
+            styles["meta"],
+        ),
+    ]
+
+    for totals in report["currency_totals"]:
+        currency = escape(_value(totals["currency"]))
+        story.append(Paragraph(f"Currency summary: {currency}", getSampleStyleSheet()["Heading3"]))
+        headers = ["Revenue", "Expenses", "Net income"]
+        values = [totals["revenue"], totals["expense"], totals["net_income"]]
+        summary = [[_cell(x, styles) for x in headers]]
+        summary.append([_cell(x, styles, right=True) for x in values])
+        story.extend([_table(summary, [70, 70, 70]), Spacer(1, 4 * mm)])
+
+    headers = ["Code", "Account name", "Type", "Currency",
+               "Debit total", "Credit total", "Reported amount"]
+    data = [[Paragraph(escape(x), styles["header"]) for x in headers]]
+    for account in report["accounts"]:
+        data.append([
+            _cell(account["code"], styles), _cell(account["name"], styles),
+            _cell(account["account_type"], styles), _cell(account["currency"], styles),
+            _cell(account["debit_total"], styles, right=True),
+            _cell(account["credit_total"], styles, right=True),
+            _cell(account["reported_amount"], styles, right=True),
+        ])
+    story.extend([
+        Paragraph("Revenue and expense accounts", getSampleStyleSheet()["Heading2"]),
+        _table(data, [20, 78, 24, 18, 38, 38, 38]),
+    ])
+    document.build(story)
+    return buffer.getvalue()

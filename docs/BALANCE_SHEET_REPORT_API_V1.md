@@ -48,6 +48,17 @@ When a period is closed with `close_income_statement=true`, the configured retai
 
 `GET /operator/reports/accounting/balance-sheet.csv?as_of=2026-12-31`
 
+## PDF export
+
+`GET /operator/reports/accounting/balance-sheet.pdf?as_of=2026-12-31`
+
+- Produces an A4 landscape PDF with currency-separated balance summaries and account detail grouped into assets, liabilities and equity.
+- Displays debit/credit totals, normal balances, inactive status, unclosed accumulated earnings and per-currency balance differences.
+- Uses the same tenant-local as-of report service and authenticated `billing:read` permission as the JSON endpoint.
+- The export is capped at 500 account rows. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the complete report.
+- Responses use an attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- The PDF is a read-only management report, not a claim of statutory or tax compliance.
+
 - Requires the same authenticated operator session and `billing:read` permission; tenant identity is derived from the session.
 - Exports asset, liability and equity account rows, followed by one summary row per currency containing assets, liabilities, posted equity, unclosed accumulated earnings, total equity, total liabilities/equity and balance difference.
 - Currency summaries remain separate. No FX conversion or cross-currency aggregation is performed.
