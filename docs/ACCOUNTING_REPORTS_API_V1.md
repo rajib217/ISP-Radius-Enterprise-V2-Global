@@ -34,6 +34,17 @@ CSV export:
 - Untrusted account names are escaped against spreadsheet formula injection. CSV responses use safe attachment, no-store and nosniff headers.
 - The export is read-only and does not claim statutory/tax compliance.
 
+PDF export:
+
+`GET /operator/reports/accounting/trial-balance.pdf?as_of=2026-12-31`
+
+- Produces an A4 landscape PDF containing every chart-of-accounts entry, including zero-activity accounts, with account type, active status, debit/credit totals and normal-balance amount.
+- Includes a separate debit/credit/difference summary for each currency. Currencies are never combined and no FX conversion is performed.
+- Reuses the same tenant-local as-of report calculation and authenticated `billing:read` authorization.
+- The export is capped at 500 accounts. Larger reports return HTTP 422 rather than silently truncating; use the JSON endpoint for the full report.
+- Responses use an attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- The PDF is a read-only management report and does not claim statutory/tax compliance.
+
 ### Income statement
 
 `GET /operator/reports/accounting/income-statement?date_from=2026-01-01&date_to=2026-12-31`
@@ -111,7 +122,7 @@ The read-only journal list and detail endpoints are documented in `docs/LEDGER_J
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
-- PDF/CSV/XLSX exports and scheduled delivery for the remaining accounting reports; AR aging JSON/CSV/PDF, balance-sheet CSV and cash-flow CSV exports are implemented as separate bounded endpoints.
+- XLSX exports and scheduled delivery for remaining accounting reports; AR aging JSON/CSV/PDF, trial-balance JSON/CSV/PDF, balance-sheet JSON/CSV/PDF, income-statement JSON/CSV/PDF and cash-flow JSON/CSV exports are implemented as separate bounded endpoints.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These exclusions are separate milestones and must not be inferred from the six read-only accounting reports in this API scope.
