@@ -113,7 +113,7 @@ def test_balance_sheet_xlsx_renderer_has_account_sections_and_currency_summary()
     assert workbook.sheetnames == [
         "Report Info", "Assets", "Liabilities", "Equity", "Currency Summary"
     ]
-    assert workbook["Report Info"]["B3"].value == "Asia/Dhaka"
+    assert workbook["Report Info"]["B4"].value == "Asia/Dhaka"
     assert workbook["Report Info"]["B6"].value is False
     assets = workbook["Assets"]
     assert assets["C2"].value.startswith("'=HYPERLINK(")
