@@ -11,7 +11,6 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 
-
 from isp_radius.billing.ar_aging_pdf import render_ar_aging_pdf
 from isp_radius.billing.financial_statement_pdf import (
     render_balance_sheet_pdf,
