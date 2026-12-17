@@ -98,4 +98,53 @@ CREATE TRIGGER payment_gateway_accounts_identity_guard
 BEFORE UPDATE ON payment_gateway_accounts
 FOR EACH ROW EXECUTE FUNCTION guard_payment_gateway_account_identity();
 
+
+-- Bind each intent and event receipt to the exact merchant account, not only provider.
+ALTER TABLE payment_intents
+    ADD COLUMN gateway_account_key VARCHAR(64);
+
+ALTER TABLE payment_intents
+    ADD CONSTRAINT payment_intents_gateway_account_fk
+    FOREIGN KEY (tenant_id, provider, gateway_account_key)
+    REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
+    ON DELETE RESTRICT;
+
+ALTER TABLE payment_intents
+    ADD CONSTRAINT payment_intents_gateway_account_required
+    CHECK (gateway_account_key IS NOT NULL) NOT VALID;
+
+CREATE FUNCTION guard_payment_intent_gateway_account_immutable()
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+BEGIN
+    IF NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key THEN
+        RAISE EXCEPTION 'Payment intent gateway account is immutable';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER payment_intents_gateway_account_immutable
+BEFORE UPDATE ON payment_intents
+FOR EACH ROW EXECUTE FUNCTION guard_payment_intent_gateway_account_immutable();
+
+ALTER TABLE payment_gateway_events
+    ADD COLUMN gateway_account_key VARCHAR(64);
+
+ALTER TABLE payment_gateway_events
+    DROP CONSTRAINT IF EXISTS payment_gateway_events_tenant_id_provider_provider_event_id_key;
+
+ALTER TABLE payment_gateway_events
+    ADD CONSTRAINT payment_gateway_events_account_event_unique
+    UNIQUE (tenant_id, provider, gateway_account_key, provider_event_id);
+
+ALTER TABLE payment_gateway_events
+    ADD CONSTRAINT payment_gateway_events_gateway_account_fk
+    FOREIGN KEY (tenant_id, provider, gateway_account_key)
+    REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
+    ON DELETE RESTRICT;
+
+ALTER TABLE payment_gateway_events
+    ADD CONSTRAINT payment_gateway_events_gateway_account_required
+    CHECK (gateway_account_key IS NOT NULL) NOT VALID;
+
 COMMIT;
