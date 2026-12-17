@@ -1,7 +1,7 @@
 """Tenant-scoped persistence for encrypted payment gateway credentials."""
 from __future__ import annotations
 
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import psycopg
 
@@ -12,20 +12,15 @@ def _identity(*, tenant_id: str, actor_user_id: str, provider: str, account_key:
     return str(UUID(tenant_id)), str(UUID(actor_user_id)), provider, account_key
 
 
-def create_or_rotate_payment_gateway_credentials(
+def prepare_payment_gateway_credential_rotation(
     connection: psycopg.Connection,
     *,
     tenant_id: str,
     actor_user_id: str,
     provider: str,
     account_key: str,
-    encrypted: EncryptedGatewayCredentials,
-) -> dict[str, object]:
-    """Create an account or append a new immutable credential version atomically.
-
-    The caller owns the transaction. The global provider/account uniqueness constraint
-    prevents a routing alias from being claimed by a different tenant.
-    """
+) -> int:
+    """Lock or create an account row and reserve its next version in caller transaction."""
     tenant, actor, provider, account = _identity(
         tenant_id=tenant_id,
         actor_user_id=actor_user_id,
@@ -34,7 +29,7 @@ def create_or_rotate_payment_gateway_credentials(
     )
     row = connection.execute(
         """
-        SELECT active_credential_version, status
+        SELECT active_credential_version
           FROM payment_gateway_accounts
          WHERE tenant_id = %s AND provider = %s AND account_key = %s
          FOR UPDATE
@@ -51,13 +46,44 @@ def create_or_rotate_payment_gateway_credentials(
             """,
             (tenant, provider, account, actor, actor),
         )
-        next_version = 1
-    else:
-        current_version = row[0]
-        next_version = 1 if current_version is None else int(current_version) + 1
-        if next_version > 2_147_483_647:
-            raise ValueError("payment credential version limit reached")
+        return 1
+    next_version = 1 if row[0] is None else int(row[0]) + 1
+    if next_version > 2_147_483_647:
+        raise ValueError("payment credential version limit reached")
+    return next_version
 
+
+def create_or_rotate_payment_gateway_credentials(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    actor_user_id: str,
+    provider: str,
+    account_key: str,
+    credential_version: int,
+    encrypted: EncryptedGatewayCredentials,
+) -> dict[str, object]:
+    """Append an immutable credential version and atomically make it active."""
+    tenant, actor, provider, account = _identity(
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        provider=provider,
+        account_key=account_key,
+    )
+    row = connection.execute(
+        """
+        SELECT active_credential_version
+          FROM payment_gateway_accounts
+         WHERE tenant_id = %s AND provider = %s AND account_key = %s
+         FOR UPDATE
+        """,
+        (tenant, provider, account),
+    ).fetchone()
+    if row is None:
+        raise LookupError("payment gateway account rotation was not prepared")
+    expected_version = 1 if row[0] is None else int(row[0]) + 1
+    if credential_version != expected_version:
+        raise ValueError("payment credential version changed during rotation")
     connection.execute(
         """
         INSERT INTO payment_gateway_credential_versions (
@@ -66,7 +92,7 @@ def create_or_rotate_payment_gateway_credentials(
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
-            tenant, provider, account, next_version,
+            tenant, provider, account, credential_version,
             encrypted.ciphertext, encrypted.nonce, encrypted.wrapped_data_key,
             encrypted.key_version, actor,
         ),
@@ -80,12 +106,12 @@ def create_or_rotate_payment_gateway_credentials(
                updated_at = now()
          WHERE tenant_id = %s AND provider = %s AND account_key = %s
         """,
-        (next_version, actor, tenant, provider, account),
+        (credential_version, actor, tenant, provider, account),
     )
     return {
         "provider": provider,
         "account_key": account,
-        "credential_version": next_version,
+        "credential_version": credential_version,
         "status": "active",
     }
 
