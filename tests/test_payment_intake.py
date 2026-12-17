@@ -15,29 +15,56 @@ class _AcceptingVerifier:
         raise PaymentVerificationError("test verifier only")
 
 
-def test_verified_gateway_event_requires_timezone_and_digest():
-    with pytest.raises(ValueError, match="timezone-aware"):
-        VerifiedGatewayEvent(
-            event_id="event-1",
-            order_reference="order-1",
-            external_transaction_id="txn-1",
-            status="confirmed",
-            amount=Decimal("10.00"),
-            currency="BDT",
-            occurred_at=datetime(2026, 12, 5),
-            payload_digest="a" * 64,
-        )
-    with pytest.raises(ValueError, match="SHA-256"):
-        VerifiedGatewayEvent(
-            event_id="event-1",
-            order_reference="order-1",
-            external_transaction_id="txn-1",
-            status="confirmed",
-            amount=Decimal("10.00"),
-            currency="BDT",
-            occurred_at=datetime.now(UTC),
-            payload_digest="not-a-digest",
-        )
+def _event(**overrides):
+    values = {
+        "event_id": "event-1",
+        "order_reference": "order-1",
+        "external_transaction_id": "txn-1",
+        "status": "confirmed",
+        "amount": Decimal("10.00"),
+        "currency": "BDT",
+        "occurred_at": datetime.now(UTC),
+        "payload_digest": "a" * 64,
+    }
+    values.update(overrides)
+    return VerifiedGatewayEvent(**values)
+
+
+def test_verified_gateway_event_accepts_canonical_values():
+    event = _event()
+    assert event.status == "confirmed"
+    assert event.currency == "BDT"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("event_id", "", "event ID"),
+        ("event_id", " event-1", "event ID"),
+        ("order_reference", "order-1 ", "order reference"),
+        ("external_transaction_id", "x" * 161, "transaction ID"),
+        ("status", [], "status"),
+        ("status", "success", "status"),
+        ("amount", Decimal(0), "positive Decimal"),
+        ("amount", Decimal("NaN"), "positive Decimal"),
+        ("amount", 10.0, "positive Decimal"),
+        ("currency", "bdt", "currency"),
+        ("currency", "BD", "currency"),
+        ("occurred_at", "2026-12-05T10:00:00Z", "timezone-aware"),
+        ("occurred_at", datetime(2026, 12, 5), "timezone-aware"),
+        ("payload_digest", "not-a-digest", "SHA-256"),
+    ],
+)
+def test_verified_gateway_event_rejects_noncanonical_values(field, value, message):
+    with pytest.raises((TypeError, ValueError), match=message):
+        _event(**{field: value})
+
+
+def test_verified_gateway_event_rejects_oversized_identifiers():
+    with pytest.raises(ValueError, match="event ID"):
+        _event(event_id="e" * 129)
+    with pytest.raises(ValueError, match="order reference"):
+        _event(order_reference="o" * 129)
 
 
 def test_gateway_registry_binds_provider_to_server_owned_tenant():
@@ -50,32 +77,18 @@ def test_gateway_registry_binds_provider_to_server_owned_tenant():
     assert binding.tenant_id == tenant_id
     assert binding.verifier is verifier
     assert registry.resolve("unconfigured") is None
+    assert registry.resolve([]) is None
     with pytest.raises(ValueError, match="already registered"):
         registry.register(provider="testgateway", tenant_id=tenant_id, verifier=verifier)
     with pytest.raises(ValueError, match="lowercase provider slug"):
         registry.register(provider="TestGateway", tenant_id=tenant_id, verifier=verifier)
 
 
-def test_verified_gateway_event_rejects_invalid_status_and_amount():
-    with pytest.raises(ValueError, match="status"):
-        VerifiedGatewayEvent(
-            event_id="event-1",
-            order_reference="order-1",
-            external_transaction_id="txn-1",
-            status="success",
-            amount=Decimal(10),
-            currency="BDT",
-            occurred_at=datetime.now(UTC),
-            payload_digest="a" * 64,
-        )
-    with pytest.raises(ValueError, match="positive Decimal"):
-        VerifiedGatewayEvent(
-            event_id="event-1",
-            order_reference="order-1",
-            external_transaction_id="txn-1",
-            status="confirmed",
-            amount=Decimal(0),
-            currency="BDT",
-            occurred_at=datetime.now(UTC),
-            payload_digest="a" * 64,
+def test_gateway_registry_rejects_verifiers_without_contract():
+    registry = PaymentGatewayRegistry()
+    with pytest.raises(TypeError, match="verify_and_parse"):
+        registry.register(
+            provider="testgateway",
+            tenant_id="00000000-0000-4000-8000-000000000001",
+            verifier=object(),
         )
