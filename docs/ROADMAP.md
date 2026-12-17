@@ -470,4 +470,16 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Document exact-raw-body signature verification, authenticated timestamps, bounded replay windows, duplicate-key rejection, secret handling, required test vectors and provider release evidence.
 - [x] All three required CI jobs passed on exact PR head `bac16e4c9ee6a474e265f3e701c9632a140b7529` in CI run [50052309772](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50052309772).
 - Merged as commit `82d36d5800d563a6d9aee937dda1351a148b8912`.
-- Provider-neutral only: no SSLCommerz, bKash, Nagad, Stripe or other concrete gateway is certified. The registry currently supports one server-owned tenant binding per provider key per process; multi-tenant merchant credential routing remains a design gate.
+- Provider-neutral only: no SSLCommerz, bKash, Nagad, Stripe or other concrete gateway is certified. Tenant-scoped encrypted merchant-account routing is implemented in merged PR #99; concrete provider adapters, official signing tests and sandbox evidence remain separate release gates.
+
+
+### Tenant-Scoped Payment Gateway Credentials v1 (merged PR #99, CI green)
+- [x] Add tenant-owned provider/account aliases with global uniqueness and immutable tenant binding.
+- [x] Store flat provider credential bundles using AES-256-GCM envelope encryption and a dedicated AWS KMS encryption context. Store only ciphertext, nonce, wrapped data key and KMS key-version metadata.
+- [x] Add append-only credential versions, optimistic concurrency for rotation, atomic active-version switching, disable controls and reactivation only through a new version.
+- [x] Add operator credential create/rotate, metadata-list and disable APIs protected by `billing:gateway:manage`, CSRF/origin validation and immutable audit events. API responses and audit metadata never contain credential values.
+- [x] Route webhooks by `(provider, account_key)`; resolve tenant and active credential server-side, use server-registered verifier factories, and rate-limit by source/account.
+- [x] Bind payment intents, provider order references, event IDs and transaction IDs to the exact merchant account. The webhook body cannot choose tenant or credentials.
+- [x] All three required CI jobs passed on exact PR head `edb7b5e230f0c9604f6e20054ee4eae7268b84af` in run [50058285461](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50058285461). Unit/PostgreSQL integration tests and Ruff passed.
+- Merged as commit `0b9c0680411986c7eb2aa8ef4b5f20ca50092b52`; migration `0043_payment_gateway_credentials_v1.sql`.
+- Configure `PAYMENT_GATEWAY_KMS_KEY_ID`, AWS KMS permissions and the `aws-kms` optional dependency before enabling credential management. No concrete provider factory is registered or certified; provider-specific official signing/replay tests and sandbox interoperability evidence remain mandatory.
