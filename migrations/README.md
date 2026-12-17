@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0042 in filename order.
+- Apply every numbered migration from 0001 through 0043 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -242,3 +242,14 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - The worker generates the previous completed local calendar period and sends XLSX attachments over SMTP with STARTTLS. SMTP is at-least-once: a process crash after SMTP acceptance but before recording success can result in a duplicate email.
 - Schedule changes and delivery outcomes are recorded in append-only operator audit events. Delivery history is tenant-scoped and does not expose attachment contents.
 - Only three existing financial statement reports are supported in v1. CSV/PDF, arbitrary recipients, external destinations, cross-currency conversion and statutory/tax compliance are out of scope.
+
+
+## 0043: Tenant-scoped payment gateway credentials
+
+- Adds globally unique provider/account routing aliases bound immutably to one tenant.
+- Credential material is stored only as AES-256-GCM ciphertext, nonce, KMS-wrapped data key and KMS key-version metadata. Credential versions are append-only.
+- The active credential version pointer is updated atomically during rotation. Disabling an account prevents webhook resolution without deleting historical encrypted versions.
+- The management API requires the dedicated `billing:gateway:manage` permission, CSRF/origin validation and immutable audit events. API responses expose metadata only.
+- The payment credential KMS encryption context is separate from the operator TOTP context. Configure `PAYMENT_GATEWAY_KMS_KEY_ID` and least-privilege KMS permissions; install the `aws-kms` optional dependency.
+- Webhooks resolve `(provider, account_key)` to a server-owned tenant binding. The body cannot choose tenant or credentials. A server-registered provider factory receives decrypted credentials only in process memory.
+- No concrete provider adapter is registered or certified by this migration. Do not enable customer payment collection until provider-specific signing/replay tests and sandbox evidence are complete.
