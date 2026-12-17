@@ -576,6 +576,9 @@ def process_verified_gateway_event(
         return {"outcome": "rejected", "payment_intent_id": intent_id, "payment": None, "duplicate": False}
 
     now = datetime.now(UTC)
+    gateway_idempotency_digest = hashlib.sha256(
+        f"{provider}:{gateway_account_key}:{event.event_id}".encode()
+    ).hexdigest()
     payment = _post_confirmed_payment(
         connection,
         tenant_id=tenant_id,
@@ -592,7 +595,7 @@ def process_verified_gateway_event(
         payer_name=None,
         received_at=occurred_at,
         confirmed_at=now,
-        idempotency_key=f"gateway:{provider}:{gateway_account_key}:{event.event_id}",
+        idempotency_key=f"gateway:{gateway_idempotency_digest}",
         request_digest=event.payload_digest,
         created_by=None,
         payment_intent_id=intent_id,
