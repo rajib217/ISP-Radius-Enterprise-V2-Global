@@ -272,4 +272,48 @@ def create_accounting_report_schedule_router(
             )
         return {"id": normalized, "deleted": True}
 
+    @router.get("/operator/report-schedules/accounting/deliveries")
+    def list_deliveries(
+        limit: int = 50,
+        offset: int = 0,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+    ):
+        if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+            raise HTTPException(status_code=422, detail="Invalid delivery pagination")
+        rows = connection.execute(
+            """SELECT delivery.id, delivery.schedule_id, delivery.report_type,
+                      delivery.scheduled_for, delivery.date_from, delivery.date_to,
+                      delivery.as_of, delivery.status, delivery.attempts,
+                      delivery.delivered_at, delivery.last_error_code,
+                      recipient.email
+                 FROM accounting_report_deliveries delivery
+                 JOIN operator_users recipient ON recipient.id = delivery.recipient_user_id
+                WHERE delivery.tenant_id = %s
+                ORDER BY delivery.scheduled_for DESC, delivery.id DESC
+                LIMIT %s OFFSET %s""",
+            (principal.tenant_id, limit, offset),
+        ).fetchall()
+        return {
+            "items": [
+                {
+                    "id": str(row[0]),
+                    "schedule_id": str(row[1]),
+                    "report_type": row[2],
+                    "scheduled_for": row[3].isoformat(),
+                    "date_from": row[4].isoformat() if row[4] else None,
+                    "date_to": row[5].isoformat() if row[5] else None,
+                    "as_of": row[6].isoformat() if row[6] else None,
+                    "status": row[7],
+                    "attempts": row[8],
+                    "delivered_at": row[9].isoformat() if row[9] else None,
+                    "last_error_code": row[10],
+                    "recipient_email": row[11],
+                }
+                for row in rows
+            ],
+            "limit": limit,
+            "offset": offset,
+        }
+
     return router
