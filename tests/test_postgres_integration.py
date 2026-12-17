@@ -102,6 +102,7 @@ def test_all_migrations_and_accounting_session_lifecycle():
         # Gateway credentials are encrypted, tenant-bound, versioned and append-only.
         from isp_radius.persistence.payment_gateway_credentials_repository import (
             create_or_rotate_payment_gateway_credentials,
+            disable_payment_gateway_account,
             get_next_payment_gateway_credential_version,
             resolve_active_payment_gateway_credential,
         )
