@@ -283,6 +283,7 @@ def create_payment_intent(
     created_by: str,
     idempotency_key: str,
     provider: str,
+    gateway_account_key: str,
     provider_order_reference: str,
     amount: Decimal,
     currency: str,
@@ -297,6 +298,20 @@ def create_payment_intent(
     now = datetime.now(UTC)
     if not isinstance(provider, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", provider):
         raise ValueError("provider key must be a lowercase provider slug")
+    if not isinstance(gateway_account_key, str) or not re.fullmatch(
+        r"[a-z0-9][a-z0-9_-]{7,63}", gateway_account_key
+    ):
+        raise ValueError("gateway account key is invalid")
+    account = connection.execute(
+        """
+        SELECT 1 FROM payment_gateway_accounts
+         WHERE tenant_id = %s AND provider = %s AND account_key = %s
+           AND status = 'active'
+        """,
+        (tenant_id, provider, gateway_account_key),
+    ).fetchone()
+    if account is None:
+        raise ValueError("payment gateway account is not active for this tenant")
     if not isinstance(provider_order_reference, str):
         raise TypeError("provider order reference must be a string")
     provider_order_reference = provider_order_reference.strip()
@@ -308,7 +323,8 @@ def create_payment_intent(
         raise ValueError("idempotency_key must contain 8 to 128 characters")
     payload = {
         "tenant_id": tenant_id, "subscriber_id": subscriber_id, "created_by": created_by,
-        "provider": provider, "provider_order_reference": provider_order_reference,
+        "provider": provider, "gateway_account_key": gateway_account_key,
+        "provider_order_reference": provider_order_reference,
         "amount": str(amount), "currency": currency, "expires_at": expires_at.isoformat(),
     }
     digest = _digest(payload)
@@ -351,13 +367,15 @@ def create_payment_intent(
     connection.execute(
         """
         INSERT INTO payment_intents (
-            id, tenant_id, subscriber_id, provider, provider_order_reference,
-            amount, currency, expires_at, idempotency_key, request_digest, created_by
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            id, tenant_id, subscriber_id, provider, gateway_account_key,
+            provider_order_reference, amount, currency, expires_at,
+            idempotency_key, request_digest, created_by
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
-            intent_id, tenant_id, subscriber_id, provider, provider_order_reference,
-            amount, currency, expires_at, idempotency_key, digest, created_by,
+            intent_id, tenant_id, subscriber_id, provider, gateway_account_key,
+            provider_order_reference, amount, currency, expires_at,
+            idempotency_key, digest, created_by,
         ),
     )
     return get_payment_intent(connection, tenant_id=tenant_id, intent_id=intent_id)
@@ -368,6 +386,7 @@ def _insert_gateway_event(
     *,
     tenant_id: str,
     provider: str,
+    gateway_account_key: str,
     event: VerifiedGatewayEvent,
     outcome: str,
     intent_id: str | None = None,
@@ -376,13 +395,13 @@ def _insert_gateway_event(
     connection.execute(
         """
         INSERT INTO payment_gateway_events (
-            id, tenant_id, provider, provider_event_id, payload_digest,
-            event_type, outcome, payment_intent_id, payment_id
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            id, tenant_id, provider, gateway_account_key, provider_event_id,
+            payload_digest, event_type, outcome, payment_intent_id, payment_id
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
-            str(uuid4()), tenant_id, provider, event.event_id, event.payload_digest,
-            event.status, outcome, intent_id, payment_id,
+            str(uuid4()), tenant_id, provider, gateway_account_key,
+            event.event_id, event.payload_digest, event.status, outcome, intent_id, payment_id,
         ),
     )
 
@@ -392,27 +411,34 @@ def process_verified_gateway_event(
     *,
     tenant_id: str,
     provider: str,
+    gateway_account_key: str,
     event: VerifiedGatewayEvent,
 ) -> dict[str, object]:
-    """Process an already signature-verified provider event exactly once."""
+    """Process an already signature-verified provider event for one merchant account."""
+
     tenant_id = str(UUID(tenant_id))
     if not isinstance(provider, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", provider):
         raise ValueError("provider key must be a lowercase provider slug")
+    if not isinstance(gateway_account_key, str) or not re.fullmatch(
+        r"[a-z0-9][a-z0-9_-]{7,63}", gateway_account_key
+    ):
+        raise ValueError("gateway account key is invalid")
     amount, currency = _money(event.amount), _currency(event.currency)
     occurred_at = _aware(event.occurred_at, "provider event timestamp")
     if occurred_at > datetime.now(UTC) + timedelta(minutes=5):
         raise ValueError("provider event timestamp is too far in the future")
     connection.execute(
         "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-        (f"gateway-event:{tenant_id}:{provider}:{event.event_id}",),
+        (f"gateway-event:{tenant_id}:{provider}:{gateway_account_key}:{event.event_id}",),
     )
     existing_event = connection.execute(
         """
         SELECT payload_digest, outcome, payment_intent_id, payment_id
           FROM payment_gateway_events
-         WHERE tenant_id = %s AND provider = %s AND provider_event_id = %s
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND provider_event_id = %s
         """,
-        (tenant_id, provider, event.event_id),
+        (tenant_id, provider, gateway_account_key, event.event_id),
     ).fetchone()
     if existing_event is not None:
         if existing_event[0] != event.payload_digest:
@@ -433,14 +459,16 @@ def process_verified_gateway_event(
         SELECT id, subscriber_id, amount, currency, status, expires_at, created_at,
                payment_id
           FROM payment_intents
-         WHERE tenant_id = %s AND provider = %s AND provider_order_reference = %s
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND provider_order_reference = %s
          FOR UPDATE
         """,
-        (tenant_id, provider, event.order_reference),
+        (tenant_id, provider, gateway_account_key, event.order_reference),
     ).fetchone()
     if intent is None:
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome="rejected",
         )
         return {"outcome": "rejected", "payment_intent_id": None, "payment": None, "duplicate": False}
@@ -466,7 +494,8 @@ def process_verified_gateway_event(
                 connection, tenant_id=tenant_id, payment_id=str(prior_payment[0])
             )
             _insert_gateway_event(
-                connection, tenant_id=tenant_id, provider=provider, event=event,
+                connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
                 outcome="confirmed", intent_id=intent_id, payment_id=str(prior_payment[0]),
             )
             return {
@@ -474,14 +503,16 @@ def process_verified_gateway_event(
                 "payment": payment, "duplicate": True,
             }
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome="rejected", intent_id=intent_id,
         )
         return {"outcome": "rejected", "payment_intent_id": intent_id, "payment": None, "duplicate": False}
 
     if intent[4] != "pending":
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome="rejected", intent_id=intent_id,
         )
         return {"outcome": "rejected", "payment_intent_id": intent_id, "payment": None, "duplicate": False}
@@ -495,7 +526,8 @@ def process_verified_gateway_event(
         rejection = "provider event timestamp is outside the payment intent validity window"
     if rejection is not None:
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome="rejected", intent_id=intent_id,
         )
         return {
@@ -505,7 +537,8 @@ def process_verified_gateway_event(
 
     if event.status == "pending":
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome="pending", intent_id=intent_id,
         )
         return {"outcome": "pending", "payment_intent_id": intent_id, "payment": None, "duplicate": False}
@@ -515,7 +548,8 @@ def process_verified_gateway_event(
             (event.status, tenant_id, intent_id),
         )
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome=event.status, intent_id=intent_id,
         )
         return {
@@ -532,7 +566,8 @@ def process_verified_gateway_event(
     ).fetchone()
     if reused_transaction is not None:
         _insert_gateway_event(
-            connection, tenant_id=tenant_id, provider=provider, event=event,
+            connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
             outcome="rejected", intent_id=intent_id,
         )
         return {"outcome": "rejected", "payment_intent_id": intent_id, "payment": None, "duplicate": False}
@@ -567,7 +602,8 @@ def process_verified_gateway_event(
         (now, payment["id"], tenant_id, intent_id),
     )
     _insert_gateway_event(
-        connection, tenant_id=tenant_id, provider=provider, event=event,
+        connection, tenant_id=tenant_id, provider=provider,
+            gateway_account_key=gateway_account_key, event=event,
         outcome="confirmed", intent_id=intent_id, payment_id=str(payment["id"]),
     )
     return {
@@ -608,7 +644,7 @@ def get_payment_intent(
     tenant_id, intent_id = str(UUID(tenant_id)), str(UUID(intent_id))
     row = connection.execute(
         """
-        SELECT id, subscriber_id, provider, provider_order_reference, amount,
+        SELECT id, subscriber_id, provider, gateway_account_key, provider_order_reference, amount,
                currency, status, expires_at, created_at, confirmed_at, payment_id
           FROM payment_intents
          WHERE tenant_id = %s AND id = %s
@@ -618,8 +654,8 @@ def get_payment_intent(
     if row is None:
         raise LookupError("payment intent not found in the active tenant")
     keys = (
-        "id", "subscriber_id", "provider", "provider_order_reference", "amount",
-        "currency", "status", "expires_at", "created_at", "confirmed_at", "payment_id",
+        "id", "subscriber_id", "provider", "gateway_account_key", "provider_order_reference",
+        "amount", "currency", "status", "expires_at", "created_at", "confirmed_at", "payment_id",
     )
     return dict(zip(keys, row))
 
