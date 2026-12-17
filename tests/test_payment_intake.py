@@ -45,7 +45,7 @@ def test_verified_gateway_event_accepts_canonical_values():
         ("external_transaction_id", "x" * 161, "transaction ID"),
         ("status", [], "status"),
         ("status", "success", "status"),
-        ("amount", Decimal("0"), "positive Decimal"),
+        ("amount", Decimal(0), "positive Decimal"),
         ("amount", Decimal("NaN"), "positive Decimal"),
         ("amount", 10.0, "positive Decimal"),
         ("currency", "bdt", "currency"),
