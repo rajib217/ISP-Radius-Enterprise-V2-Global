@@ -109,22 +109,22 @@ ALTER TABLE payment_intents
     REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
     ON DELETE RESTRICT;
 
-ALTER TABLE payment_intents
-    ADD CONSTRAINT payment_intents_gateway_account_required
-    CHECK (gateway_account_key IS NOT NULL) NOT VALID;
-
 CREATE FUNCTION guard_payment_intent_gateway_account_immutable()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-    IF NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key THEN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.gateway_account_key IS NULL THEN
+            RAISE EXCEPTION 'New payment intents require a gateway account binding';
+        END IF;
+    ELSIF NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key THEN
         RAISE EXCEPTION 'Payment intent gateway account is immutable';
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER payment_intents_gateway_account_immutable
-BEFORE UPDATE ON payment_intents
+BEFORE INSERT OR UPDATE ON payment_intents
 FOR EACH ROW EXECUTE FUNCTION guard_payment_intent_gateway_account_immutable();
 
 ALTER TABLE payment_gateway_events
