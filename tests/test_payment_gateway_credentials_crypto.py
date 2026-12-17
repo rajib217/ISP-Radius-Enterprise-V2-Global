@@ -137,3 +137,38 @@ def test_gateway_credentials_rejects_invalid_identity():
             credential_version=True,
             key_provider=_KeyProvider(),
         )
+
+
+def test_payment_credential_kms_provider_uses_separate_encryption_context():
+    from isp_radius.security.aws_kms import AwsKmsPaymentCredentialKeyProvider
+
+    class _KmsClient:
+        def __init__(self):
+            self.generate_args = None
+            self.decrypt_args = None
+
+        def generate_data_key(self, **kwargs):
+            self.generate_args = kwargs
+            return {
+                "Plaintext": b"k" * 32,
+                "CiphertextBlob": b"wrapped",
+                "KeyId": "arn:aws:kms:region:account:key/payment",
+            }
+
+        def decrypt(self, **kwargs):
+            self.decrypt_args = kwargs
+            return {"Plaintext": b"k" * 32}
+
+    client = _KmsClient()
+    kms = AwsKmsPaymentCredentialKeyProvider(client, key_id="payment-key")
+    plaintext, wrapped, key_version = kms.generate_data_key()
+    assert (plaintext, wrapped) == (b"k" * 32, b"wrapped")
+    assert client.generate_args["EncryptionContext"] == {
+        "application": "isp-radius-enterprise",
+        "purpose": "payment-gateway-credentials",
+        "schema": "v1",
+    }
+    assert kms.decrypt_data_key(
+        wrapped_key=wrapped, key_version=key_version
+    ) == b"k" * 32
+    assert client.decrypt_args["EncryptionContext"]["purpose"] == "payment-gateway-credentials"
