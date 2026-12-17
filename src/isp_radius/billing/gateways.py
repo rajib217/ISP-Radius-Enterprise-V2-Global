@@ -116,3 +116,65 @@ class PaymentGatewayRegistry:
 
 
 payment_gateway_registry = PaymentGatewayRegistry()
+
+
+class PaymentGatewayVerifierFactory(Protocol):
+    """Server-owned adapter factory for one provider's tenant-specific credentials."""
+
+    def create_verifier(
+        self,
+        *,
+        credentials: dict[str, str],
+        tenant_id: str,
+        provider: str,
+        account_key: str,
+        credential_version: int,
+    ) -> PaymentGatewayVerifier: ...
+
+
+class PaymentGatewayAdapterFactoryRegistry:
+    """Provider code registry; tenants can supply credentials, never executable adapters."""
+
+    def __init__(self) -> None:
+        self._factories: dict[str, PaymentGatewayVerifierFactory] = {}
+
+    def register(self, *, provider: str, factory: PaymentGatewayVerifierFactory) -> None:
+        if not isinstance(provider, str) or not re.fullmatch(
+            r"[a-z0-9][a-z0-9._-]{1,63}", provider
+        ):
+            raise ValueError("provider key must be a lowercase provider slug")
+        if not callable(getattr(factory, "create_verifier", None)):
+            raise TypeError("gateway factory must implement create_verifier")
+        if provider in self._factories:
+            raise ValueError("payment gateway factory is already registered")
+        self._factories[provider] = factory
+
+    def has_factory(self, provider: str) -> bool:
+        """Return whether server code registered a verifier factory for this provider."""
+        return isinstance(provider, str) and provider in self._factories
+
+    def create_verifier(
+        self,
+        *,
+        provider: str,
+        credentials: dict[str, str],
+        tenant_id: str,
+        account_key: str,
+        credential_version: int,
+    ) -> PaymentGatewayVerifier | None:
+        factory = self._factories.get(provider)
+        if factory is None:
+            return None
+        verifier = factory.create_verifier(
+            credentials=credentials,
+            tenant_id=tenant_id,
+            provider=provider,
+            account_key=account_key,
+            credential_version=credential_version,
+        )
+        if not callable(getattr(verifier, "verify_and_parse", None)):
+            raise TypeError("gateway factory returned an invalid verifier")
+        return verifier
+
+
+payment_gateway_adapter_factories = PaymentGatewayAdapterFactoryRegistry()

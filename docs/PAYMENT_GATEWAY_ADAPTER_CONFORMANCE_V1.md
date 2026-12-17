@@ -18,7 +18,7 @@ A provider adapter implements `PaymentGatewayVerifier.verify_and_parse` and rece
 
 The shared event validates bounded, non-empty, trimmed event/order/transaction identifiers, one of the canonical statuses (`pending`, `confirmed`, `failed`, `cancelled`), a finite positive Decimal amount, uppercase three-letter currency, timezone-aware occurrence time and a lowercase 64-character SHA-256 body digest.
 
-The payment processor independently checks the event against the server-created intent: tenant binding, provider, order reference, exact amount/currency, expiry, event identity and transaction reuse. Signature validity alone never authorizes a ledger posting.
+The payment processor independently checks the event against the server-created intent: tenant binding, provider, exact gateway account alias, order reference, exact amount/currency, expiry, event identity and account-scoped transaction reuse. Signature validity alone never authorizes a ledger posting.
 
 ## Required adapter test vectors
 
@@ -41,6 +41,6 @@ Tests must prove that invalid authenticity/replay cases do not reach payment pro
 
 A provider is not marked supported until its official signing documentation/version is recorded, the adapter test vectors pass, credential rotation and failure behavior are documented, and sandbox interoperability evidence is attached to the provider-specific implementation PR. Live production support additionally requires an operator-approved rollout and monitoring/reconciliation procedure.
 
-The current registry is a server-owned provider-to-tenant binding and currently permits one binding per provider key in a process. Multi-tenant credential routing for the same provider must be designed explicitly before onboarding multiple tenant-specific merchant accounts. Do not route a webhook to a tenant using an untrusted body field.
+Tenant-scoped account routing resolves `(provider, account_key)` to one immutable tenant binding and one active encrypted credential version. The account key is a public routing alias, not an authentication secret. Credential values are envelope-encrypted with AES-256-GCM using a fresh KMS-wrapped data key per version; authenticated data binds tenant, provider, account alias and version. Credential versions are append-only, rotation is atomic, and disabled accounts fail closed. A server-owned provider factory must create the verifier from the decrypted credential bundle. Never route a webhook to a tenant using an untrusted body field, and never log or return credential values.
 
 No provider-specific adapter or sandbox result is claimed by this milestone.

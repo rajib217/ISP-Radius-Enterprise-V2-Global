@@ -49,17 +49,27 @@ The payment is confirmed immediately because an authorized operator is recording
 
 This creates a tenant-bound amount/currency/order reference for a configured provider. The provider adapter or external checkout workflow must supply a unique `provider_order_reference`. The current milestone does not create a hosted checkout session.
 
-Required fields: `subscriber_id`, `provider`, `provider_order_reference`, decimal-string `amount`, uppercase `currency`, and timezone-aware `expires_at`. The intent expires within seven days. The provider must already be registered in the server-owned gateway registry for the active tenant.
+Required fields: `subscriber_id`, `provider`, `gateway_account_key`, `provider_order_reference`, decimal-string `amount`, uppercase `currency`, and timezone-aware `expires_at`. The intent is immutably bound to the selected tenant-owned provider account, and webhook processing must match that exact account alias. The intent expires within seven days. The tenant must configure a gateway account using the credential-management API below. A provider-specific verifier factory must also be registered by server-side application code.
+
+## Gateway account credentials
+
+- `POST /operator/payment-gateway-accounts`: create or rotate an account. Body fields are `provider`, `account_key`, and a flat `credentials` object containing provider-specific string values.
+- `GET /operator/payment-gateway-accounts`: list tenant-owned account metadata. Secret values, ciphertext and KMS-wrapped keys are never returned.
+- `DELETE /operator/payment-gateway-accounts/{provider}/{account_key}`: disable an account without deleting its credential history.
+
+All credential-management routes require `billing:gateway:manage`, an MFA-verified operator session, CSRF and origin validation. Credential values are envelope-encrypted with AES-256-GCM and a dedicated payment-credential KMS context. Each rotation creates a new immutable version and atomically switches the active version. Configure `PAYMENT_GATEWAY_KMS_KEY_ID`, AWS KMS permissions and the `aws-kms` optional dependency before enabling this workflow.
 
 ## Gateway webhook
 
-`POST /webhooks/payments/{provider}`
+`POST /webhooks/payments/{provider}/{account_key}`
 
 Required headers:
 - `X-Gateway-Signature`
 - `X-Gateway-Timestamp`
 
-This endpoint does not use browser cookies or CSRF. The provider path is resolved through a server-owned registry binding that fixes the tenant and verifier. A provider adapter must validate its own signature, timestamp/replay window and provider-specific payload format before returning a canonical verified event. Do not assume every provider uses the same HMAC scheme.
+This endpoint does not use browser cookies or CSRF. The provider/account alias is resolved against the server-owned credential table, which fixes the tenant and active credential version before signature verification. The request body and query string can never select a tenant or credential. A provider-specific verifier factory must be registered by server-side application code and validate its own signature, authenticated timestamp/replay window and payload format before returning a canonical verified event. Do not assume every provider uses the same HMAC scheme.
+
+Unknown or disabled aliases fail closed. A credential record alone does not enable a provider: without a server-registered verifier factory, the webhook returns service unavailable. No concrete provider is certified by this generic routing layer.
 
 The canonical event contains provider event ID, order reference, external transaction ID, status, amount, currency, provider event timestamp and SHA-256 payload digest. Raw webhook bodies and signature secrets are never persisted.
 
@@ -76,7 +86,7 @@ A retry with the same provider event ID and payload digest returns the original 
 - `GET /operator/payments`: tenant-scoped list with optional `subscriber_id` and `channel`; `limit` is 1 to 100 and `offset` is bounded.
 - `GET /operator/payments/{payment_id}`: tenant-scoped payment detail.
 
-All operator endpoints use the existing MFA-verified session and centralized RBAC. Manual/intent mutations use `billing:write`; reads use `billing:read`. Webhook callbacks use only the configured provider verifier and server-side tenant binding.
+All operator endpoints use the existing MFA-verified session and centralized RBAC. Manual/intent mutations use `billing:write`; reads use `billing:read`. Webhook callbacks use the active encrypted account binding and server-registered provider verifier factory.
 
 ## Deliberate v1 exclusions
 

@@ -24,6 +24,7 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     }),
     "billing": frozenset({
         "mfa:self", "billing:read", "billing:write", "invoices:read", "payments:write",
+        "billing:gateway:manage",
     }),
     "support": frozenset({
         "mfa:self", "sessions:read", "subscribers:read", "tickets:write",

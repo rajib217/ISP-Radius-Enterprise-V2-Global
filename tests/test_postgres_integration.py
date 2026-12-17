@@ -98,6 +98,143 @@ def test_all_migrations_and_accounting_session_lifecycle():
             """,
             (tenant_id, operator_id),
         )
+
+        # Gateway credentials are encrypted, tenant-bound, versioned and append-only.
+        from isp_radius.persistence.payment_gateway_credentials_repository import (
+            create_or_rotate_payment_gateway_credentials,
+            get_next_payment_gateway_credential_version,
+            resolve_active_payment_gateway_credential,
+        )
+        from isp_radius.security.payment_gateway_credentials import (
+            decrypt_gateway_credentials,
+            encrypt_gateway_credentials,
+        )
+
+        class _PaymentCredentialKeyProvider:
+            def generate_data_key(self):
+                return b"g" * 32, b"wrapped-gateway-key", "test-kms-version"
+
+            def decrypt_data_key(self, *, wrapped_key, key_version):
+                assert wrapped_key == b"wrapped-gateway-key"
+                assert key_version == "test-kms-version"
+                return b"g" * 32
+
+        gateway_key_provider = _PaymentCredentialKeyProvider()
+        with connection.transaction():
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant",
+            )
+        encrypted_credentials = encrypt_gateway_credentials(
+            {"merchant_id": "integration-merchant", "secret_key": "test-secret"},
+            tenant_id=tenant_id, provider="testgateway",
+            account_key="integration-merchant", credential_version=version,
+            key_provider=gateway_key_provider,
+        )
+        with connection.transaction():
+            gateway_account = create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+                credential_version=version, encrypted=encrypted_credentials,
+            )
+        assert gateway_account["credential_version"] == 1
+        active_gateway_credential = resolve_active_payment_gateway_credential(
+            connection, provider="testgateway", account_key="integration-merchant",
+        )
+        assert active_gateway_credential is not None
+        assert decrypt_gateway_credentials(
+            active_gateway_credential["encrypted"],
+            tenant_id=active_gateway_credential["tenant_id"],
+            provider=active_gateway_credential["provider"],
+            account_key=active_gateway_credential["account_key"],
+            credential_version=active_gateway_credential["credential_version"],
+            key_provider=gateway_key_provider,
+        ) == {"merchant_id": "integration-merchant", "secret_key": "test-secret"}
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                """
+                UPDATE payment_gateway_credential_versions
+                   SET kms_key_version = 'tampered'
+                 WHERE tenant_id = %s AND provider = 'testgateway'
+                   AND account_key = 'integration-merchant'
+                """,
+                (tenant_id,),
+            )
+        with connection.transaction():
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant",
+            )
+        encrypted_credentials = encrypt_gateway_credentials(
+            {"merchant_id": "integration-merchant", "secret_key": "rotated-secret"},
+            tenant_id=tenant_id, provider="testgateway",
+            account_key="integration-merchant", credential_version=version,
+            key_provider=gateway_key_provider,
+        )
+        with connection.transaction():
+            rotated_account = create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+                credential_version=version, encrypted=encrypted_credentials,
+            )
+        assert rotated_account["credential_version"] == 2
+        with connection.transaction():
+            second_account_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant-two",
+            )
+        second_account_encrypted = encrypt_gateway_credentials(
+            {"merchant_id": "integration-merchant-two", "secret_key": "second-secret"},
+            tenant_id=tenant_id, provider="testgateway",
+            account_key="integration-merchant-two",
+            credential_version=second_account_version,
+            key_provider=gateway_key_provider,
+        )
+        with connection.transaction():
+            create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant-two",
+                credential_version=second_account_version, encrypted=second_account_encrypted,
+            )
+        tenant_two = str(uuid4())
+        operator_two = str(uuid4())
+        connection.execute(
+            """
+            INSERT INTO tenants (id, name, slug, default_currency, timezone)
+            VALUES (%s, 'Second Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+            """,
+            (tenant_two, f"it-{tenant_two[:8]}"),
+        )
+        connection.execute(
+            "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+            (
+                operator_two, f"operator-{tenant_two[:8]}@example.test",
+                hash_subscriber_password("operator-test-password-two"),
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+            VALUES (%s, %s, 'billing')
+            """,
+            (tenant_two, operator_two),
+        )
+        with pytest.raises(psycopg.errors.UniqueViolation), connection.transaction():
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_two, provider="testgateway",
+                account_key="integration-merchant",
+            )
+            other_tenant_ciphertext = encrypt_gateway_credentials(
+                {"merchant_id": "other-merchant", "secret_key": "other-secret"},
+                tenant_id=tenant_two, provider="testgateway",
+                account_key="integration-merchant", credential_version=version,
+                key_provider=gateway_key_provider,
+            )
+            create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_two, actor_user_id=operator_two,
+                provider="testgateway", account_key="integration-merchant",
+                credential_version=version, encrypted=other_tenant_ciphertext,
+            )
         connection.execute(
             """
             INSERT INTO operator_sessions (
@@ -1583,11 +1720,29 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
         process_verified_gateway_event,
         record_manual_payment,
     )
+    from isp_radius.persistence.payment_gateway_credentials_repository import (
+        create_or_rotate_payment_gateway_credentials,
+        disable_payment_gateway_account,
+        get_next_payment_gateway_credential_version,
+        resolve_active_payment_gateway_credential,
+    )
+    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     settlement_id, credit_id = str(uuid4()), str(uuid4())
+
+    class _PaymentCredentialKeyProvider:
+        def generate_data_key(self):
+            return b"z" * 32, b"wrapped-reenable-key", "test-kms-version"
+
+        def decrypt_data_key(self, *, wrapped_key, key_version):
+            assert wrapped_key == b"wrapped-reenable-key"
+            assert key_version == "test-kms-version"
+            return b"z" * 32
+
+    gateway_key_provider = _PaymentCredentialKeyProvider()
     try:
         with connection.transaction():
             connection.execute(
@@ -1727,6 +1882,67 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             ).fetchone()
             assert manual_journal == ("posted",)
 
+            connection.execute(
+                """
+                INSERT INTO payment_gateway_accounts (
+                    tenant_id, provider, account_key, active_credential_version,
+                    status, created_by, updated_by
+                ) VALUES (%s, 'testgateway', 'integration-merchant', NULL,
+                          'disabled', %s, %s)
+                """,
+                (tenant_id, operator_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_gateway_credential_versions (
+                    tenant_id, provider, account_key, credential_version,
+                    ciphertext, nonce, wrapped_data_key, kms_key_version, created_by
+                ) VALUES (%s, 'testgateway', 'integration-merchant', 1,
+                          %s, %s, %s, 'test-kms-version', %s)
+                """,
+                (tenant_id, b"x" * 17, b"n" * 12, b"wrapped-key", operator_id),
+            )
+            connection.execute(
+                """
+                UPDATE payment_gateway_accounts
+                   SET active_credential_version = 1, status = 'active',
+                       updated_by = %s, updated_at = now()
+                 WHERE tenant_id = %s AND provider = 'testgateway'
+                   AND account_key = 'integration-merchant'
+                """,
+                (operator_id, tenant_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_gateway_accounts (
+                    tenant_id, provider, account_key, active_credential_version,
+                    status, created_by, updated_by
+                ) VALUES (%s, 'testgateway', 'integration-merchant-two', NULL,
+                          'disabled', %s, %s)
+                """,
+                (tenant_id, operator_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_gateway_credential_versions (
+                    tenant_id, provider, account_key, credential_version,
+                    ciphertext, nonce, wrapped_data_key, kms_key_version, created_by
+                ) VALUES (%s, 'testgateway', 'integration-merchant-two', 1,
+                          %s, %s, %s, 'test-kms-version', %s)
+                """,
+                (tenant_id, b"y" * 17, b"m" * 12, b"wrapped-key-two", operator_id),
+            )
+            connection.execute(
+                """
+                UPDATE payment_gateway_accounts
+                   SET active_credential_version = 1, status = 'active',
+                       updated_by = %s, updated_at = now()
+                 WHERE tenant_id = %s AND provider = 'testgateway'
+                   AND account_key = 'integration-merchant-two'
+                """,
+                (operator_id, tenant_id),
+            )
+
             expiry = datetime.now(UTC) + timedelta(minutes=10)
             intent = create_payment_intent(
                 connection,
@@ -1735,6 +1951,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 created_by=operator_id,
                 idempotency_key="payment-intent-integration-001",
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 provider_order_reference="ORDER-1001",
                 amount=Decimal("300.0000"),
                 currency="BDT",
@@ -1749,6 +1966,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     created_by=operator_id,
                     idempotency_key="payment-intent-integration-duplicate",
                     provider="testgateway",
+                    gateway_account_key="integration-merchant",
                     provider_order_reference="ORDER-1001",
                     amount=Decimal("300.0000"),
                     currency="BDT",
@@ -1765,13 +1983,30 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 occurred_at=event_time,
                 payload_digest="a" * 64,
             )
+            wrong_account_event = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant-two",
+                event=VerifiedGatewayEvent(
+                    event_id="event-1001-wrong-account",
+                    order_reference="ORDER-1001",
+                    external_transaction_id="GW-TXN-1001",
+                    status="confirmed",
+                    amount=Decimal("300.0000"),
+                    currency="BDT",
+                    occurred_at=event_time,
+                    payload_digest="e" * 64,
+                ),
+            )
+            assert wrong_account_event["outcome"] == "rejected"
             result = process_verified_gateway_event(
-                connection, tenant_id=tenant_id, provider="testgateway", event=event
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant", event=event
             )
             assert result["outcome"] == "confirmed"
             assert result["payment"]["payment_number"] == "PAY-2026-000002"
             duplicate = process_verified_gateway_event(
-                connection, tenant_id=tenant_id, provider="testgateway", event=event
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant", event=event
             )
             assert duplicate["duplicate"] is True
             assert str(duplicate["payment"]["id"]) == str(result["payment"]["id"])
@@ -1780,6 +2015,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     connection,
                     tenant_id=tenant_id,
                     provider="testgateway",
+                    gateway_account_key="integration-merchant",
                     event=VerifiedGatewayEvent(
                         event_id="event-1001",
                         order_reference="ORDER-1001",
@@ -1803,10 +2039,44 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 payload_digest="b" * 64,
             )
             retry_result = process_verified_gateway_event(
-                connection, tenant_id=tenant_id, provider="testgateway", event=second_event
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant", event=second_event
             )
             assert retry_result["outcome"] == "confirmed"
             assert retry_result["duplicate"] is True
+            assert result["payment"]["gateway_account_key"] == "integration-merchant"
+
+            create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="payment-intent-second-account",
+                provider="testgateway",
+                gateway_account_key="integration-merchant-two",
+                provider_order_reference="ORDER-1001",
+                amount=Decimal("75.0000"),
+                currency="BDT",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+            second_account_event = VerifiedGatewayEvent(
+                event_id="event-1001",
+                order_reference="ORDER-1001",
+                external_transaction_id="GW-TXN-1001",
+                status="confirmed",
+                amount=Decimal("75.0000"),
+                currency="BDT",
+                occurred_at=datetime.now(UTC),
+                payload_digest="7" * 64,
+            )
+            second_account_result = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant-two",
+                event=second_account_event,
+            )
+            assert second_account_result["outcome"] == "confirmed"
+            assert second_account_result["payment"]["payment_number"] == "PAY-2026-000003"
+            assert second_account_result["payment"]["gateway_account_key"] == "integration-merchant-two"
 
             confirmed_intent = get_payment_intent(
                 connection, tenant_id=tenant_id, intent_id=str(intent["id"])
@@ -1821,6 +2091,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 created_by=operator_id,
                 idempotency_key="payment-intent-integration-002",
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 provider_order_reference="ORDER-1002",
                 amount=Decimal("100.0000"),
                 currency="BDT",
@@ -1830,6 +2101,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 connection,
                 tenant_id=tenant_id,
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 event=VerifiedGatewayEvent(
                     event_id="event-1002",
                     order_reference="ORDER-1002",
@@ -1853,6 +2125,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 created_by=operator_id,
                 idempotency_key="payment-intent-integration-003",
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 provider_order_reference="ORDER-1003",
                 amount=Decimal("50.0000"),
                 currency="BDT",
@@ -1862,6 +2135,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 connection,
                 tenant_id=tenant_id,
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 event=VerifiedGatewayEvent(
                     event_id="event-1003",
                     order_reference="ORDER-1003",
@@ -1879,8 +2153,34 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             )["status"] == "failed"
 
             payments = list_payments(connection, tenant_id=tenant_id, limit=10, offset=0)
-            assert payments["total"] == 2
-            assert len(payments["items"]) == 2
+            assert payments["total"] == 3
+            assert len(payments["items"]) == 3
+            with connection.transaction():
+                assert disable_payment_gateway_account(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="testgateway", account_key="integration-merchant",
+                )
+            assert resolve_active_payment_gateway_credential(
+                connection, provider="testgateway", account_key="integration-merchant",
+            ) is None
+            with connection.transaction():
+                reenable_version = get_next_payment_gateway_credential_version(
+                    connection, tenant_id=tenant_id, provider="testgateway",
+                    account_key="integration-merchant",
+                )
+            reenabled_credentials = encrypt_gateway_credentials(
+                {"merchant_id": "integration-merchant", "secret_key": "reenabled-secret"},
+                tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant", credential_version=reenable_version,
+                key_provider=gateway_key_provider,
+            )
+            with connection.transaction():
+                reenabled_account = create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="testgateway", account_key="integration-merchant",
+                    credential_version=reenable_version, encrypted=reenabled_credentials,
+                )
+            assert reenabled_account["credential_version"] == 2
 
         with pytest.raises(LookupError, match="not found"):
             get_payment(connection, tenant_id=str(uuid4()), payment_id=str(manual["id"]))

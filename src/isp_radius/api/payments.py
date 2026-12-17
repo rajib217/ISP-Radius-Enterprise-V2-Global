@@ -1,6 +1,7 @@
 """Authenticated operator payment intake and verified gateway webhook routes."""
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from isp_radius.billing.gateways import (
-    PaymentGatewayRegistry,
+    PaymentGatewayAdapterFactoryRegistry,
     PaymentVerificationError,
 )
 from isp_radius.billing.payments import (
@@ -21,7 +22,12 @@ from isp_radius.billing.payments import (
     process_verified_gateway_event,
     record_manual_payment,
 )
+from isp_radius.persistence.operator_repository import consume_api_rate_limit
+from isp_radius.persistence.payment_gateway_credentials_repository import (
+    resolve_active_payment_gateway_credential,
+)
 from isp_radius.security.operator_auth import OperatorPrincipal
+from isp_radius.security.payment_gateway_credentials import decrypt_gateway_credentials
 
 
 def _decimal(value: object, field: str) -> Decimal:
@@ -60,6 +66,34 @@ def _payload(body: bytes) -> dict[str, object]:
     return payload
 
 
+def _enforce_gateway_webhook_rate_limit(
+    connection: psycopg.Connection, *, request: Request, provider: str, account_key: str
+) -> None:
+    """Apply shared source and account limits without persisting raw IPs or secrets."""
+    remote_ip = request.client.host if request.client else "unknown"
+    buckets = (
+        ("gateway-webhook-source", remote_ip, 300, 60),
+        ("gateway-webhook-account", f"{provider}:{account_key}", 1200, 60),
+    )
+    for bucket, identity, limit, window_seconds in buckets:
+        key_hash = hashlib.sha256(
+            f"api-rate-limit:{bucket}:{identity}".encode()
+        ).hexdigest()
+        with connection.transaction():
+            allowed, _remaining, retry_after = consume_api_rate_limit(
+                connection,
+                key_hash=key_hash,
+                limit=limit,
+                window_seconds=window_seconds,
+            )
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+
 def _response(value: object) -> JSONResponse:
     def encode(item):
         if isinstance(item, Decimal):
@@ -83,7 +117,8 @@ def create_payment_router(
     require_permission,
     csrf_guard,
     origin_guard,
-    gateway_registry: PaymentGatewayRegistry,
+    gateway_factory_registry: PaymentGatewayAdapterFactoryRegistry | None = None,
+    credential_key_provider_factory=None,
 ) -> APIRouter:
     router = APIRouter()
     database_injection = Depends(database_dependency)
@@ -159,9 +194,16 @@ def create_payment_router(
         try:
             subscriber_id = str(UUID(payload.get("subscriber_id")))
             provider = payload.get("provider")
-            binding = gateway_registry.resolve(provider) if isinstance(provider, str) else None
-            if binding is None or binding.tenant_id != principal.tenant_id:
-                raise HTTPException(status_code=422, detail="Payment provider is not configured for this tenant")
+            gateway_account_key = payload.get("gateway_account_key")
+            if (
+                gateway_factory_registry is None
+                or not isinstance(provider, str)
+                or not gateway_factory_registry.has_factory(provider)
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Payment provider adapter is not configured",
+                )
             with connection.transaction():
                 intent = create_payment_intent(
                     connection,
@@ -170,6 +212,7 @@ def create_payment_router(
                     created_by=principal.user_id,
                     idempotency_key=idempotency_key,
                     provider=provider,
+                    gateway_account_key=gateway_account_key,
                     provider_order_reference=payload.get("provider_order_reference"),
                     amount=_decimal(payload.get("amount"), "amount"),
                     currency=payload.get("currency"),
@@ -182,13 +225,15 @@ def create_payment_router(
                         target_type, target_id, correlation_id, metadata
                     ) VALUES (%s, %s, %s, 'operator', 'billing.payment_intent.created',
                               'payment_intent', %s, %s,
-                              jsonb_build_object('provider', %s))
+                              jsonb_build_object(
+                                  'provider', %s, 'gateway_account_key', %s
+                              ))
                     """,
                     (
                         str(uuid4()), principal.tenant_id, principal.user_id,
                         str(intent["id"]),
                         request.headers.get("X-Request-ID", "")[:128] or None,
-                        provider,
+                        provider, gateway_account_key,
                     ),
                 )
         except HTTPException:
@@ -232,32 +277,74 @@ def create_payment_router(
         except (ValueError, LookupError):
             raise HTTPException(status_code=404, detail="Payment not found") from None
 
-    @router.post("/webhooks/payments/{provider}")
-    async def receive_gateway_event(
+    @router.post("/webhooks/payments/{provider}/{account_key}")
+    async def receive_tenant_gateway_event(
         provider: str,
+        account_key: str,
         request: Request,
         connection: psycopg.Connection = database_injection,
         signature: str | None = Header(default=None, alias="X-Gateway-Signature"),
         timestamp: str | None = Header(default=None, alias="X-Gateway-Timestamp"),
     ):
-        binding = gateway_registry.resolve(provider)
-        if binding is None:
-            raise HTTPException(status_code=404, detail="Payment provider is not configured")
+        _enforce_gateway_webhook_rate_limit(
+            connection, request=request, provider=provider, account_key=account_key,
+        )
         if not signature or not timestamp:
             raise HTTPException(status_code=401, detail="Gateway signature headers are required")
         raw_body = await request.body()
         if len(raw_body) > 32_768:
             raise HTTPException(status_code=413, detail="Webhook body too large")
+        account = resolve_active_payment_gateway_credential(
+            connection, provider=provider, account_key=account_key,
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Payment gateway account is not configured")
+        if (
+            gateway_factory_registry is None
+            or not gateway_factory_registry.has_factory(provider)
+        ):
+            raise HTTPException(status_code=503, detail="Payment gateway adapter is unavailable")
         try:
-            event = binding.verifier.verify_and_parse(
+            if credential_key_provider_factory is not None:
+                key_provider = credential_key_provider_factory()
+            else:
+                from isp_radius.security.aws_kms import payment_gateway_credential_key_provider
+
+                key_provider = payment_gateway_credential_key_provider()
+            credentials = decrypt_gateway_credentials(
+                account["encrypted"],
+                tenant_id=account["tenant_id"],
+                provider=account["provider"],
+                account_key=account["account_key"],
+                credential_version=account["credential_version"],
+                key_provider=key_provider,
+            )
+            verifier = gateway_factory_registry.create_verifier(
+                provider=provider,
+                credentials=credentials,
+                tenant_id=account["tenant_id"],
+                account_key=account_key,
+                credential_version=account["credential_version"],
+            )
+        except Exception:  # noqa: BLE001 - never expose credential or KMS details.
+            raise HTTPException(
+                status_code=503, detail="Payment gateway verification service unavailable"
+            ) from None
+        if verifier is None:
+            raise HTTPException(status_code=503, detail="Payment gateway adapter is unavailable")
+        try:
+            event = verifier.verify_and_parse(
                 raw_body=raw_body, signature=signature, timestamp=timestamp
             )
         except (PaymentVerificationError, ValueError):
-            raise HTTPException(status_code=401, detail="Gateway signature verification failed") from None
+            raise HTTPException(
+                status_code=401, detail="Gateway signature verification failed"
+            ) from None
         try:
             with connection.transaction():
                 result = process_verified_gateway_event(
-                    connection, tenant_id=binding.tenant_id, provider=provider, event=event
+                    connection, tenant_id=account["tenant_id"], provider=provider,
+                    gateway_account_key=account_key, event=event
                 )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
