@@ -349,14 +349,15 @@ def create_payment_intent(
         )
     connection.execute(
         "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-        (f"payment-order:{tenant_id}:{provider}:{provider_order_reference}",),
+        (f"payment-order:{tenant_id}:{provider}:{gateway_account_key}:{provider_order_reference}",),
     )
     order_exists = connection.execute(
         """
         SELECT 1 FROM payment_intents
-         WHERE tenant_id = %s AND provider = %s AND provider_order_reference = %s
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND provider_order_reference = %s
         """,
-        (tenant_id, provider, provider_order_reference),
+        (tenant_id, provider, gateway_account_key, provider_order_reference),
     ).fetchone()
     if order_exists is not None:
         raise ValueError("provider order reference has already been registered")
