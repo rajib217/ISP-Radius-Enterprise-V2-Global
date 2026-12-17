@@ -425,6 +425,16 @@ def process_verified_gateway_event(
         r"[a-z0-9][a-z0-9_-]{7,63}", gateway_account_key
     ):
         raise ValueError("gateway account key is invalid")
+    active_account = connection.execute(
+        """
+        SELECT 1 FROM payment_gateway_accounts
+         WHERE tenant_id = %s AND provider = %s AND account_key = %s
+           AND status = 'active'
+        """,
+        (tenant_id, provider, gateway_account_key),
+    ).fetchone()
+    if active_account is None:
+        raise ValueError("payment gateway account is not active for this tenant")
     amount, currency = _money(event.amount), _currency(event.currency)
     occurred_at = _aware(event.occurred_at, "provider event timestamp")
     if occurred_at > datetime.now(UTC) + timedelta(minutes=5):
