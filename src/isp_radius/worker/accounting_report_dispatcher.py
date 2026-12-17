@@ -202,7 +202,8 @@ class AccountingReportDeliveryWorker:
                  JOIN operator_tenant_memberships membership
                    ON membership.user_id = user_record.id
                 WHERE user_record.id = %s AND user_record.status = 'active'
-                  AND membership.tenant_id = %s AND membership.status = 'active'""",
+                  AND membership.tenant_id = %s AND membership.status = 'active'
+                  AND membership.role IN ('owner', 'admin', 'billing', 'viewer')""",
             (recipient_user_id, tenant_id),
         ).fetchone()
         if recipient is None or not recipient[0]:
@@ -267,14 +268,15 @@ class AccountingReportDeliveryWorker:
             with self.pool.connection() as connection:
                 recipient, content, filename, subject = self._render(connection, row)
             self._send(recipient, content, filename, subject)
-        except PermanentDeliveryError as exc:
+        except (PermanentDeliveryError, ValueError, LookupError) as exc:
+            reason = str(exc)[:80] or "report_configuration_invalid"
             with self.pool.connection() as connection, connection.transaction():
                 _finish_delivery(
                     connection, delivery_id=str(delivery_id), lease_token=str(lease),
-                    outcome="dead_letter", error=str(exc),
+                    outcome="dead_letter", error=reason,
                 )
             self.deliveries.labels(outcome="dead_letter").inc()
-            self.errors.labels(reason=str(exc)).inc()
+            self.errors.labels(reason=reason).inc()
             return
         except (smtplib.SMTPRecipientsRefused, smtplib.SMTPResponseException) as exc:
             code = (
