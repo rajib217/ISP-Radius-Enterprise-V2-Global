@@ -2076,6 +2076,32 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             payments = list_payments(connection, tenant_id=tenant_id, limit=10, offset=0)
             assert payments["total"] == 3
             assert len(payments["items"]) == 3
+            with connection.transaction():
+                assert disable_payment_gateway_account(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="testgateway", account_key="integration-merchant",
+                )
+            assert resolve_active_payment_gateway_credential(
+                connection, provider="testgateway", account_key="integration-merchant",
+            ) is None
+            with connection.transaction():
+                reenable_version = get_next_payment_gateway_credential_version(
+                    connection, tenant_id=tenant_id, provider="testgateway",
+                    account_key="integration-merchant",
+                )
+            reenabled_credentials = encrypt_gateway_credentials(
+                {"merchant_id": "integration-merchant", "secret_key": "reenabled-secret"},
+                tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant", credential_version=reenable_version,
+                key_provider=gateway_key_provider,
+            )
+            with connection.transaction():
+                reenabled_account = create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="testgateway", account_key="integration-merchant",
+                    credential_version=reenable_version, encrypted=reenabled_credentials,
+                )
+            assert reenabled_account["credential_version"] == 3
 
         with pytest.raises(LookupError, match="not found"):
             get_payment(connection, tenant_id=str(uuid4()), payment_id=str(manual["id"]))
