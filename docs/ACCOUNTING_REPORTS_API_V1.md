@@ -57,6 +57,17 @@ XLSX export:
 - Requires authenticated `billing:read`; responses use an XLSX attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - This is a read-only management report, not a statutory/tax compliance claim.
 
+XLSX export:
+
+`GET /operator/reports/accounting/balance-sheet.xlsx?as_of=2026-12-31`
+
+- Produces Report Info, Accounts and Currency Totals worksheets with assets, liabilities and equity account detail.
+- Includes the as-of date, tenant timezone, earnings basis, balance status, debit/credit totals and normal balances.
+- Currency totals include assets, liabilities, equity accounts, unclosed accumulated earnings, total equity, total liabilities/equity and balance difference.
+- Monetary values are numeric Excel cells with four-decimal display precision. Untrusted formula-leading text is stored as literal text.
+- Enforces a 500-account hard cap with HTTP 422 rather than silently truncating; requires authenticated `billing:read` and returns safe XLSX attachment/no-store/nosniff headers.
+- Read-only management report; no FX conversion or statutory/tax compliance claim.
+
 ### Income statement
 
 `GET /operator/reports/accounting/income-statement?date_from=2026-01-01&date_to=2026-12-31`
@@ -84,6 +95,16 @@ PDF export:
 - Untrusted account names are escaped against spreadsheet formula injection. CSV responses use safe attachment, no-store and nosniff headers.
 - The export is read-only and does not claim statutory/tax compliance.
 
+XLSX export:
+
+`GET /operator/reports/accounting/income-statement.xlsx?date_from=2026-01-01&date_to=2026-12-31`
+
+- Produces Report Info, Accounts and Currency Totals worksheets with revenue/expense account detail and net income by currency.
+- Includes debit/credit totals and reported amounts; monetary values are numeric Excel cells with four-decimal display precision.
+- Currency totals are separate and never converted or combined. Untrusted formula-leading text is stored as literal text.
+- Enforces a 500-account hard cap with HTTP 422 rather than silently truncating; requires authenticated `billing:read` and returns safe XLSX attachment/no-store/nosniff headers.
+- Read-only management report; no FX conversion or statutory/tax compliance claim.
+
 ### Cash flow statement
 
 `GET /operator/reports/accounting/cash-flow-statement?date_from=2026-12-01&date_to=2026-12-31`
@@ -103,6 +124,17 @@ PDF export:
 
 
 Returns opening and closing cash, operating/investing/financing net cash flows, unclassified movement and reconciliation by currency. Account classification setup and effective-date behavior are documented in `docs/CASH_FLOW_STATEMENT_API_V1.md`.
+
+XLSX export:
+
+`GET /operator/reports/accounting/cash-flow-statement.xlsx?date_from=2026-12-01&date_to=2026-12-31`
+
+- Produces Report Info, Cash Accounts and Currency Totals worksheets using the existing direct-method report.
+- Includes opening cash, operating/investing/financing flows, unclassified flow and movement, net change, closing and ledger closing cash, reconciliation difference/status and classification completeness.
+- Cash-equivalent accounts retain their currency identity. Each currency is summarized separately with no FX conversion.
+- Monetary values are numeric Excel cells with four-decimal display precision. Untrusted formula-leading text is stored as literal text.
+- Enforces a 500-cash-account hard cap with HTTP 422 rather than silently truncating; requires authenticated `billing:read` and returns safe XLSX attachment/no-store/nosniff headers.
+- Read-only management report; no statutory/tax compliance claim.
 
 ### Accounts receivable aging
 
@@ -182,7 +214,7 @@ The read-only journal list and detail endpoints are documented in `docs/LEDGER_J
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
-- XLSX exports and scheduled delivery for remaining accounting reports; trial-balance JSON/CSV/PDF/XLSX, AR aging JSON/CSV/PDF/XLSX, balance-sheet JSON/CSV/PDF, income-statement JSON/CSV/PDF, cash-flow JSON/CSV/PDF and general-ledger JSON/CSV/PDF/XLSX exports are implemented as separate bounded endpoints.
+- Scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones; all six accounting report families now have bounded JSON/CSV/PDF/XLSX exports where applicable.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These exclusions are separate milestones and must not be inferred from the six read-only accounting reports in this API scope.
