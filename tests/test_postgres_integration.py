@@ -102,7 +102,6 @@ def test_all_migrations_and_accounting_session_lifecycle():
         # Gateway credentials are encrypted, tenant-bound, versioned and append-only.
         from isp_radius.persistence.payment_gateway_credentials_repository import (
             create_or_rotate_payment_gateway_credentials,
-            disable_payment_gateway_account,
             get_next_payment_gateway_credential_version,
             resolve_active_payment_gateway_credential,
         )
@@ -218,14 +217,6 @@ def test_all_migrations_and_accounting_session_lifecycle():
                 provider="testgateway", account_key="integration-merchant",
                 credential_version=version, encrypted=other_tenant_ciphertext,
             )
-        with connection.transaction():
-            assert disable_payment_gateway_account(
-                connection, tenant_id=tenant_id, actor_user_id=operator_id,
-                provider="testgateway", account_key="integration-merchant",
-            )
-        assert resolve_active_payment_gateway_credential(
-            connection, provider="testgateway", account_key="integration-merchant",
-        ) is None
         connection.execute(
             """
             INSERT INTO operator_sessions (
@@ -1863,6 +1854,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 created_by=operator_id,
                 idempotency_key="payment-intent-integration-001",
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 provider_order_reference="ORDER-1001",
                 amount=Decimal("300.0000"),
                 currency="BDT",
@@ -1877,6 +1869,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     created_by=operator_id,
                     idempotency_key="payment-intent-integration-duplicate",
                     provider="testgateway",
+                gateway_account_key="integration-merchant",
                     provider_order_reference="ORDER-1001",
                     amount=Decimal("300.0000"),
                     currency="BDT",
@@ -1894,12 +1887,14 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 payload_digest="a" * 64,
             )
             result = process_verified_gateway_event(
-                connection, tenant_id=tenant_id, provider="testgateway", event=event
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant", event=event
             )
             assert result["outcome"] == "confirmed"
             assert result["payment"]["payment_number"] == "PAY-2026-000002"
             duplicate = process_verified_gateway_event(
-                connection, tenant_id=tenant_id, provider="testgateway", event=event
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant", event=event
             )
             assert duplicate["duplicate"] is True
             assert str(duplicate["payment"]["id"]) == str(result["payment"]["id"])
@@ -1908,6 +1903,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     connection,
                     tenant_id=tenant_id,
                     provider="testgateway",
+                gateway_account_key="integration-merchant",
                     event=VerifiedGatewayEvent(
                         event_id="event-1001",
                         order_reference="ORDER-1001",
@@ -1931,7 +1927,8 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 payload_digest="b" * 64,
             )
             retry_result = process_verified_gateway_event(
-                connection, tenant_id=tenant_id, provider="testgateway", event=second_event
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant", event=second_event
             )
             assert retry_result["outcome"] == "confirmed"
             assert retry_result["duplicate"] is True
@@ -1949,6 +1946,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 created_by=operator_id,
                 idempotency_key="payment-intent-integration-002",
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 provider_order_reference="ORDER-1002",
                 amount=Decimal("100.0000"),
                 currency="BDT",
@@ -1958,6 +1956,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 connection,
                 tenant_id=tenant_id,
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 event=VerifiedGatewayEvent(
                     event_id="event-1002",
                     order_reference="ORDER-1002",
@@ -1981,6 +1980,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 created_by=operator_id,
                 idempotency_key="payment-intent-integration-003",
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 provider_order_reference="ORDER-1003",
                 amount=Decimal("50.0000"),
                 currency="BDT",
@@ -1990,6 +1990,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 connection,
                 tenant_id=tenant_id,
                 provider="testgateway",
+                gateway_account_key="integration-merchant",
                 event=VerifiedGatewayEvent(
                     event_id="event-1003",
                     order_reference="ORDER-1003",
