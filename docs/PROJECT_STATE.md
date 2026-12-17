@@ -462,3 +462,12 @@ Last updated: 2026-12-11
 - Deployment: `deploy/systemd/isp-radius-accounting-report-worker.service`; metrics bind to localhost port 9110. Prometheus scrape and alert rules are included.
 - Tests cover timezone-aware recurrence, previous daily/weekly/monthly periods, schedule validation and tenant-scoped API behavior.
 - Scope exclusions: arbitrary external recipients, CSV/PDF delivery, FX conversion and statutory/tax compliance.
+
+
+## Merged milestone: Payment Gateway Adapter Conformance v1 (PR #97)
+- Merged to `main` on 2026-12-17 as commit `82d36d5800d563a6d9aee937dda1351a148b8912`.
+- Tested PR head: `bac16e4c9ee6a474e265f3e701c9632a140b7529`; all three required CI jobs passed in run [50052309772](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50052309772): test suite, FreeRADIUS REST integration and Ubuntu 24.04 RADIUS package compatibility.
+- Canonical `VerifiedGatewayEvent` validation now enforces bounded, non-empty, trimmed event/order/transaction identifiers, canonical statuses, finite positive Decimal amount, uppercase three-letter currency, timezone-aware occurrence timestamp and lowercase SHA-256 digest.
+- The verifier contract and `docs/PAYMENT_GATEWAY_ADAPTER_CONFORMANCE_V1.md` require signature verification over exact raw bytes, authenticated signed timestamps, bounded replay windows, strict payload parsing, duplicate-key rejection where relevant, constant-time MAC comparison, server-side secret handling and sanitized deterministic test vectors.
+- Payment processing must still validate the event against the server-created intent, tenant/provider binding, order, exact amount/currency, expiry, event identity and transaction reuse. Signature validity alone never authorizes ledger posting.
+- Provider-neutral only. No concrete provider is certified and no sandbox interoperability is claimed. Current registry supports one server-owned tenant binding per provider key per process; multi-tenant merchant credential routing must be designed before onboarding multiple tenant-specific merchant accounts.
