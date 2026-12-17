@@ -291,12 +291,18 @@ def create_payment_router(
         )
         if not signature or not timestamp:
             raise HTTPException(status_code=401, detail="Gateway signature headers are required")
+        raw_body = await request.body()
+        if len(raw_body) > 32_768:
+            raise HTTPException(status_code=413, detail="Webhook body too large")
         account = resolve_active_payment_gateway_credential(
             connection, provider=provider, account_key=account_key,
         )
         if account is None:
             raise HTTPException(status_code=404, detail="Payment gateway account is not configured")
-        if gateway_factory_registry is None:
+        if (
+            gateway_factory_registry is None
+            or not gateway_factory_registry.has_factory(provider)
+        ):
             raise HTTPException(status_code=503, detail="Payment gateway adapter is unavailable")
         try:
             if credential_key_provider_factory is not None:
@@ -326,9 +332,6 @@ def create_payment_router(
             ) from None
         if verifier is None:
             raise HTTPException(status_code=503, detail="Payment gateway adapter is unavailable")
-        raw_body = await request.body()
-        if len(raw_body) > 32_768:
-            raise HTTPException(status_code=413, detail="Webhook body too large")
         try:
             event = verifier.verify_and_parse(
                 raw_body=raw_body, signature=signature, timestamp=timestamp
