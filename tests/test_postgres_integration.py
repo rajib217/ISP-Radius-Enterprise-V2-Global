@@ -98,6 +98,84 @@ def test_all_migrations_and_accounting_session_lifecycle():
             """,
             (tenant_id, operator_id),
         )
+
+        # Gateway credentials are encrypted, tenant-bound, versioned and append-only.
+        from isp_radius.persistence.payment_gateway_credentials_repository import (
+            create_or_rotate_payment_gateway_credentials,
+            prepare_payment_gateway_credential_rotation,
+            resolve_active_payment_gateway_credential,
+        )
+        from isp_radius.security.payment_gateway_credentials import (
+            decrypt_gateway_credentials,
+            encrypt_gateway_credentials,
+        )
+
+        class _PaymentCredentialKeyProvider:
+            def generate_data_key(self):
+                return b"g" * 32, b"wrapped-gateway-key", "test-kms-version"
+
+            def decrypt_data_key(self, *, wrapped_key, key_version):
+                assert wrapped_key == b"wrapped-gateway-key"
+                assert key_version == "test-kms-version"
+                return b"g" * 32
+
+        gateway_key_provider = _PaymentCredentialKeyProvider()
+        with connection.transaction():
+            version = prepare_payment_gateway_credential_rotation(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+            )
+            encrypted_credentials = encrypt_gateway_credentials(
+                {"merchant_id": "integration-merchant", "secret_key": "test-secret"},
+                tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant", credential_version=version,
+                key_provider=gateway_key_provider,
+            )
+            gateway_account = create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+                credential_version=version, encrypted=encrypted_credentials,
+            )
+        assert gateway_account["credential_version"] == 1
+        active_gateway_credential = resolve_active_payment_gateway_credential(
+            connection, provider="testgateway", account_key="integration-merchant",
+        )
+        assert active_gateway_credential is not None
+        assert decrypt_gateway_credentials(
+            active_gateway_credential["encrypted"],
+            tenant_id=active_gateway_credential["tenant_id"],
+            provider=active_gateway_credential["provider"],
+            account_key=active_gateway_credential["account_key"],
+            credential_version=active_gateway_credential["credential_version"],
+            key_provider=gateway_key_provider,
+        ) == {"merchant_id": "integration-merchant", "secret_key": "test-secret"}
+        with pytest.raises(psycopg.errors.RaiseException), connection.transaction():
+            connection.execute(
+                """
+                UPDATE payment_gateway_credential_versions
+                   SET kms_key_version = 'tampered'
+                 WHERE tenant_id = %s AND provider = 'testgateway'
+                   AND account_key = 'integration-merchant'
+                """,
+                (tenant_id,),
+            )
+        with connection.transaction():
+            version = prepare_payment_gateway_credential_rotation(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+            )
+            encrypted_credentials = encrypt_gateway_credentials(
+                {"merchant_id": "integration-merchant", "secret_key": "rotated-secret"},
+                tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant", credential_version=version,
+                key_provider=gateway_key_provider,
+            )
+            rotated_account = create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+                credential_version=version, encrypted=encrypted_credentials,
+            )
+        assert rotated_account["credential_version"] == 2
         connection.execute(
             """
             INSERT INTO operator_sessions (
