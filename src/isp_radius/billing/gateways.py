@@ -149,6 +149,10 @@ class PaymentGatewayAdapterFactoryRegistry:
             raise ValueError("payment gateway factory is already registered")
         self._factories[provider] = factory
 
+    def has_factory(self, provider: str) -> bool:
+        """Return whether server code registered a verifier factory for this provider."""
+        return isinstance(provider, str) and provider in self._factories
+
     def create_verifier(
         self,
         *,
