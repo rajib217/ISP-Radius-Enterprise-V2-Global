@@ -1,7 +1,8 @@
 """Provider-neutral payment gateway verification contracts.
 
-Concrete provider adapters must verify their own signature and timestamp format
-before returning a canonical event. Raw webhook bodies are never persisted.
+Concrete provider adapters must verify signatures, signed timestamps, replay windows
+and provider-specific payloads before returning a canonical event. Raw webhook bodies
+are never persisted.
 """
 from __future__ import annotations
 
@@ -29,28 +30,38 @@ class VerifiedGatewayEvent:
     payload_digest: str
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.event_id, str)
-            or not 1 <= len(self.event_id.strip()) <= 128
+        for field_name, value, maximum in (
+            ("provider event ID", self.event_id, 128),
+            ("provider order reference", self.order_reference, 128),
+            ("provider transaction ID", self.external_transaction_id, 160),
         ):
-            raise ValueError("provider event ID is invalid")
-        if (
-            not isinstance(self.order_reference, str)
-            or not 1 <= len(self.order_reference.strip()) <= 128
-        ):
-            raise ValueError("provider order reference is invalid")
-        if (
-            not isinstance(self.external_transaction_id, str)
-            or not 1 <= len(self.external_transaction_id.strip()) <= 160
-        ):
-            raise ValueError("provider transaction ID is invalid")
-        if self.status not in {"pending", "confirmed", "failed", "cancelled"}:
+            if (
+                not isinstance(value, str)
+                or not value
+                or value != value.strip()
+                or len(value) > maximum
+            ):
+                raise ValueError(f"{field_name} is invalid")
+
+        if not isinstance(self.status, str) or self.status not in {
+            "pending", "confirmed", "failed", "cancelled"
+        }:
             raise ValueError("provider event status is invalid")
-        if not isinstance(self.amount, Decimal) or not self.amount.is_finite() or self.amount <= 0:
+        if (
+            not isinstance(self.amount, Decimal)
+            or not self.amount.is_finite()
+            or self.amount <= 0
+        ):
             raise ValueError("provider event amount must be a positive Decimal")
-        if not isinstance(self.currency, str) or not re.fullmatch(r"[A-Z]{3}", self.currency):
+        if not isinstance(self.currency, str) or not re.fullmatch(
+            r"[A-Z]{3}", self.currency
+        ):
             raise ValueError("provider event currency must be three uppercase letters")
-        if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
+        if (
+            not isinstance(self.occurred_at, datetime)
+            or self.occurred_at.tzinfo is None
+            or self.occurred_at.utcoffset() is None
+        ):
             raise ValueError("provider event timestamp must be timezone-aware")
         if not isinstance(self.payload_digest, str) or not re.fullmatch(
             r"[0-9a-f]{64}", self.payload_digest
@@ -59,6 +70,14 @@ class VerifiedGatewayEvent:
 
 
 class PaymentGatewayVerifier(Protocol):
+    """Provider-specific authenticity adapter.
+
+    Implementations must authenticate the exact raw bytes, authenticate the
+    timestamp as part of the provider's documented signing scheme, enforce a
+    bounded replay window, reject malformed/duplicate JSON keys where relevant,
+    and return only a canonical VerifiedGatewayEvent.
+    """
+
     def verify_and_parse(
         self, *, raw_body: bytes, signature: str, timestamp: str
     ) -> VerifiedGatewayEvent: ...
@@ -91,6 +110,8 @@ class PaymentGatewayRegistry:
         self._bindings[provider] = PaymentGatewayBinding(tenant, verifier)
 
     def resolve(self, provider: str) -> PaymentGatewayBinding | None:
+        if not isinstance(provider, str):
+            return None
         return self._bindings.get(provider)
 
 
