@@ -100,7 +100,10 @@ def create_accounting_report_schedule_router(
                 frequency=frequency, timezone=timezone, send_time=send_time,
                 weekday=weekday, month_day=month_day,
             )
-            recipient_user_id = str(UUID(str(payload.get("recipient_user_id"))))
+            raw_recipient_id = payload.get("recipient_user_id")
+            if not isinstance(raw_recipient_id, str):
+                raise ValueError("recipient_user_id is required and must be a UUID")
+            recipient_user_id = str(UUID(raw_recipient_id))
             now = datetime.now(UTC)
             next_run_at = next_occurrence(
                 after=now, frequency=frequency, timezone=timezone,
