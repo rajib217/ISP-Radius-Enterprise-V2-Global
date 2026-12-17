@@ -2050,7 +2050,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 amount=Decimal("75.0000"),
                 currency="BDT",
                 occurred_at=datetime.now(UTC),
-                payload_digest="g" * 64,
+                payload_digest="7" * 64,
             )
             second_account_result = process_verified_gateway_event(
                 connection, tenant_id=tenant_id, provider="testgateway",
