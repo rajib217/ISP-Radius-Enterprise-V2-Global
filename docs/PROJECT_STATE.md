@@ -439,3 +439,13 @@ Last updated: 2026-12-11
 - Preserves tenant-local inclusive date boundaries and posted/reversed journal basis. Enforces a 500-line hard cap with HTTP 422 instead of silently truncating; response uses attachment filename, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Renderer/API tests cover tenant scope, response headers, missing accounts, invalid date ranges, empty activity and export limits. `docs/ACCOUNTING_REPORTS_API_V1.md` updated in the feature PR.
 - Read-only management report; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
+
+
+## Merged milestone: Financial Statement XLSX Exports v1 (PR #93)
+- Merged to `main` as commit `3dfec2537115063fa6a1d372830034f9b9ac2774`.
+- Tested PR head: `9b8134851dabeb052fc47bd78821478984b091dc`; all three required CI jobs passed in run [49869434900](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49869434900).
+- Adds tenant-scoped `GET /operator/reports/accounting/balance-sheet.xlsx?as_of=...`, `GET /operator/reports/accounting/income-statement.xlsx?date_from=...&date_to=...` and `GET /operator/reports/accounting/cash-flow-statement.xlsx?date_from=...&date_to=...`, protected by authenticated `billing:read` authorization.
+- Reuses existing report calculations. Workbooks contain Report Info, Accounts or Cash Accounts, and Currency Totals worksheets.
+- Monetary values are numeric Excel cells with four-decimal display precision. Currency totals remain separate; formula-leading untrusted text is stored as literal text.
+- Enforces a 500-account/cash-account hard cap with HTTP 422 rather than silently truncating. Responses use safe XLSX attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Renderer/API tests added and `docs/ACCOUNTING_REPORTS_API_V1.md` updated. Read-only management reports; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
