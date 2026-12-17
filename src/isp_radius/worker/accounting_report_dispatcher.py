@@ -209,7 +209,7 @@ class AccountingReportDeliveryWorker:
         self.worker_up.set(1)
 
     def _render(self, connection, row):
-        delivery_id, tenant_id, recipient_user_id, report_type, date_from, date_to, as_of, attempts, lease = row
+        _, tenant_id, recipient_user_id, report_type, date_from, date_to, as_of, _, _ = row
         recipient = connection.execute(
             """SELECT user_record.email
                  FROM operator_users user_record
