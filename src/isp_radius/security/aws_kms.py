@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from typing import Any, ClassVar
 
 
@@ -121,3 +122,9 @@ class AwsKmsPaymentCredentialKeyProvider:
         if len(plaintext) != 32:
             raise RuntimeError("AWS KMS returned an invalid payment credential data key")
         return plaintext
+
+
+@lru_cache(maxsize=1)
+def payment_gateway_credential_key_provider() -> AwsKmsPaymentCredentialKeyProvider:
+    """Reuse one configured KMS client per API process."""
+    return AwsKmsPaymentCredentialKeyProvider.from_environment()
