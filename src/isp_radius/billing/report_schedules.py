@@ -38,6 +38,8 @@ def next_occurrence(
         frequency=frequency, timezone=timezone, send_time=send_time,
         weekday=weekday, month_day=month_day,
     )
+    if after.tzinfo is None or after.utcoffset() is None:
+        raise ValueError("after must be timezone-aware")
     local_after = after.astimezone(zone)
     candidate_date = local_after.date()
     if frequency == "daily":
