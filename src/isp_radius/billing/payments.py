@@ -495,7 +495,7 @@ def process_verified_gateway_event(
             )
             _insert_gateway_event(
                 connection, tenant_id=tenant_id, provider=provider,
-            gateway_account_key=gateway_account_key, event=event,
+                gateway_account_key=gateway_account_key, event=event,
                 outcome="confirmed", intent_id=intent_id, payment_id=str(prior_payment[0]),
             )
             return {
@@ -603,7 +603,7 @@ def process_verified_gateway_event(
     )
     _insert_gateway_event(
         connection, tenant_id=tenant_id, provider=provider,
-            gateway_account_key=gateway_account_key, event=event,
+        gateway_account_key=gateway_account_key, event=event,
         outcome="confirmed", intent_id=intent_id, payment_id=str(payment["id"]),
     )
     return {
