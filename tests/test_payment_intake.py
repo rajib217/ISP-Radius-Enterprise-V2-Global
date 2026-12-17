@@ -127,7 +127,7 @@ def test_gateway_factory_registry_is_server_owned_and_tenant_credential_aware():
     ) is None
     with pytest.raises(ValueError, match="already registered"):
         registry.register(provider="testgateway", factory=_Factory())
-    with pytest.raises(TypeError, match="invalid verifier"):
+    with pytest.raises(TypeError, match="must implement create_verifier"):
         registry.register(provider="badfactory", factory=object())
 
 
