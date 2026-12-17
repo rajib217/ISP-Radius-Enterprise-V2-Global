@@ -167,6 +167,8 @@ class AccountingReportDeliveryWorker:
             raise ValueError("invalid report worker batch or retry settings")
         if not 0.1 <= poll_interval <= 60:
             raise ValueError("poll interval must be between 0.1 and 60 seconds")
+        if not 1 <= retry_base_seconds <= retry_max_seconds <= 3600:
+            raise ValueError("invalid report delivery retry backoff bounds")
         self.pool = pool
         self.smtp_host = smtp_host
         self.smtp_from = smtp_from
