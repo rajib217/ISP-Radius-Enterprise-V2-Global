@@ -214,9 +214,55 @@ The read-only journal list and detail endpoints are documented in `docs/LEDGER_J
 - Tax returns, VAT reporting, fiscal receipt compliance and jurisdiction-specific accounting rules.
 - Budgets, forecasts, revenue recognition schedules and deferred revenue.
 - Consolidated multi-currency reports or FX translation.
-- Scheduled delivery, tenant branding and statutory/tax compliance remain separate milestones; all six accounting report families now have bounded JSON/CSV/PDF/XLSX exports where applicable.
+- Scheduled delivery is available for Balance Sheet, Income Statement and Cash Flow Statement XLSX exports only. Tenant branding and statutory/tax compliance remain separate milestones.
 - Automatic post-close adjustment and reopening workflows. Fiscal-period close controls are documented separately in `docs/FISCAL_PERIOD_API_V1.md` (PR #37).
 
 These exclusions are separate milestones and must not be inferred from the six read-only accounting reports in this API scope.
 
 Cash Flow Statement v1 is merged in PR #41. It adds effective-dated cash-flow account classifications and a read-only direct-method report. It does not alter journals or perform FX conversion. See `docs/CASH_FLOW_STATEMENT_API_V1.md`.
+
+
+## Scheduled accounting report delivery v1
+
+The API supports recurring delivery of the three financial statement XLSX exports. Schedules are tenant-scoped, use an IANA timezone and local wall-clock send time, and can be daily, weekly or monthly. The worker sends the previous completed local calendar period.
+
+All endpoints require an authenticated operator with `billing:read`. Tenant identity always comes from the operator session. Mutating requests also require the existing CSRF token and allowed Origin.
+
+### Create a schedule
+
+`POST /operator/report-schedules/accounting`
+
+Example daily Balance Sheet:
+
+```json
+{
+  "report_type": "balance_sheet",
+  "frequency": "daily",
+  "timezone": "Asia/Dhaka",
+  "send_time": "07:30",
+  "recipient_user_id": "<active-tenant-operator-uuid>"
+}
+```
+
+For weekly schedules provide `weekday` (Monday=0 through Sunday=6). For monthly schedules provide `month_day` (1..28). Daily schedules accept neither field. Recipients must be active tenant members with a role that has `billing:read`; arbitrary email addresses are not accepted.
+
+Supported report types are `balance_sheet`, `income_statement` and `cash_flow_statement`. Format is XLSX in v1. Daily reports cover the previous local calendar day; weekly reports cover the previous Monday-Sunday week; monthly reports cover the previous calendar month. Balance Sheet uses the last date of that completed period.
+
+### List, pause, resume and disable
+
+- `GET /operator/report-schedules/accounting`
+- `POST /operator/report-schedules/accounting/{schedule_id}/pause`
+- `POST /operator/report-schedules/accounting/{schedule_id}/resume`
+- `DELETE /operator/report-schedules/accounting/{schedule_id}` (soft-disables the schedule; existing delivery history is retained)
+
+### Delivery history
+
+`GET /operator/report-schedules/accounting/deliveries?limit=50&offset=0`
+
+Returns tenant-scoped status, scheduled period, recipient email, attempts, delivery timestamp and a bounded error code. It never returns report attachment bytes.
+
+### Delivery guarantees and limits
+
+The worker uses a separate durable queue with fenced leases, bounded exponential retry and dead-letter retention. It rechecks recipient membership and billing-report permission immediately before generation. Reports are limited to 500 account/cash-account rows, matching the interactive export cap. SMTP uses STARTTLS and certificate validation. Delivery is at-least-once; SMTP cannot provide an exactly-once guarantee if a process crashes after server acceptance but before the success record commits.
+
+Schedules do not send to arbitrary external addresses, and v1 does not provide CSV/PDF delivery, report branding, FX conversion or statutory/tax compliance claims.
