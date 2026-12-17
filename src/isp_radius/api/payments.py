@@ -194,9 +194,7 @@ def create_payment_router(
         try:
             subscriber_id = str(UUID(payload.get("subscriber_id")))
             provider = payload.get("provider")
-            binding = gateway_registry.resolve(provider) if isinstance(provider, str) else None
-            if binding is None or binding.tenant_id != principal.tenant_id:
-                raise HTTPException(status_code=422, detail="Payment provider is not configured for this tenant")
+            gateway_account_key = payload.get("gateway_account_key")
             with connection.transaction():
                 intent = create_payment_intent(
                     connection,
@@ -205,6 +203,7 @@ def create_payment_router(
                     created_by=principal.user_id,
                     idempotency_key=idempotency_key,
                     provider=provider,
+                    gateway_account_key=gateway_account_key,
                     provider_order_reference=payload.get("provider_order_reference"),
                     amount=_decimal(payload.get("amount"), "amount"),
                     currency=payload.get("currency"),
@@ -330,7 +329,8 @@ def create_payment_router(
         try:
             with connection.transaction():
                 result = process_verified_gateway_event(
-                    connection, tenant_id=account["tenant_id"], provider=provider, event=event
+                    connection, tenant_id=account["tenant_id"], provider=provider,
+                    gateway_account_key=account_key, event=event
                 )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
