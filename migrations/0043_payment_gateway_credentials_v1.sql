@@ -122,6 +122,13 @@ ALTER TABLE payment_intents
     REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
     ON DELETE RESTRICT;
 
+ALTER TABLE payment_intents
+    DROP CONSTRAINT IF EXISTS payment_intents_tenant_id_provider_provider_order_reference_key;
+
+ALTER TABLE payment_intents
+    ADD CONSTRAINT payment_intents_account_order_unique
+    UNIQUE (tenant_id, provider, gateway_account_key, provider_order_reference);
+
 CREATE FUNCTION guard_payment_intent_gateway_account_immutable()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
