@@ -453,10 +453,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - No FX conversion, cross-currency aggregation or statutory/tax compliance claim.
 
 
-### Scheduled Accounting Report Delivery v1 (implementation branch)
-- [ ] Add tenant-scoped recurring schedules for Balance Sheet, Income Statement and Cash Flow Statement XLSX reports.
-- [ ] Support daily, weekly and monthly local-time scheduling with IANA timezone handling and previous completed calendar periods.
-- [ ] Add a durable delivery queue with fenced leases, bounded retries, dead-letter state, delivery audit and tenant-scoped history.
-- [ ] Recheck recipient tenant membership and `billing:read` role eligibility immediately before report generation; accept operator user IDs only, never arbitrary email addresses.
-- [ ] Add SMTP STARTTLS delivery, systemd deployment, Prometheus metrics/alerts, API contract and tests.
-- Implementation is on `feature/scheduled-accounting-report-delivery-v1`; awaiting CI validation and review. Do not mark complete or merge until all required checks pass on the exact PR head.
+### Scheduled Accounting Report Delivery v1 (merged PR #95, CI green)
+- [x] Add tenant-scoped recurring schedules for Balance Sheet, Income Statement and Cash Flow Statement XLSX reports.
+- [x] Support daily, weekly and monthly local-time scheduling with IANA timezone handling and previous completed calendar periods.
+- [x] Add a separate durable delivery queue with tenant-consistent foreign keys, unique occurrences, fenced leases, bounded retries, dead-letter state, delivery audit and tenant-scoped history.
+- [x] Recheck active tenant membership and `billing:read` role eligibility before report generation; accept operator user IDs only, never arbitrary email addresses.
+- [x] Add SMTP STARTTLS delivery, systemd deployment, Prometheus metrics/alerts, API contract and tests.
+- All three required CI jobs passed on exact PR head `0103a2f8ee03d2d5e3b8a1b993933f96ca8b50aa` in run [50030982875](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50030982875). Test suite: 595 passed; Ruff lint passed.
+- Merged as commit `ac2a420f79a1168764c07c6d97a221e0c24ea62b`.
+- SMTP delivery is at-least-once, not exactly-once. v1 is XLSX-only for the three financial statement reports; no arbitrary external recipients, FX conversion or statutory/tax compliance claim.
