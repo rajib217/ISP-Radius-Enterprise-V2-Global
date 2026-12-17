@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0040 in filename order.
+- Apply every numbered migration from 0001 through 0042 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -231,3 +231,14 @@ Refund approval requests reserve unallocated payment credit while pending or app
 ## Invoice voiding v1 (migration 0041)
 
 Adds a terminal `void` state for issued invoices and append-only void evidence. Voiding is permitted only when the invoice has no payment-allocation history and no credit/debit adjustments. The database serializes the transition against allocation and adjustment writes, requires the original invoice journal to be reversed by its exact posted linked reversal, and keeps invoice identity, numbering, issue snapshots and line history immutable. The operator API requires recent MFA and an idempotency key. Voiding is not a refund.
+
+
+## 0042: Scheduled accounting report delivery v1
+
+- Adds tenant-scoped recurring schedules for Balance Sheet, Income Statement and Cash Flow Statement XLSX delivery.
+- Schedules use an IANA timezone and local wall-clock send time. Daily, weekly and monthly occurrences are supported; monthly day is bounded to 1..28 to avoid ambiguous month-end behavior.
+- Recipients and creators must be members of the same tenant. The API additionally requires an active recipient with a role permitted to read billing reports; the worker rechecks active membership and role before sending.
+- Due occurrences create a durable delivery record with a unique (schedule_id, scheduled_for) key. Delivery leases are fenced by UUID tokens; retries use bounded exponential backoff and terminal failures are retained as dead letters.
+- The worker generates the previous completed local calendar period and sends XLSX attachments over SMTP with STARTTLS. SMTP is at-least-once: a process crash after SMTP acceptance but before recording success can result in a duplicate email.
+- Schedule changes and delivery outcomes are recorded in append-only operator audit events. Delivery history is tenant-scoped and does not expose attachment contents.
+- Only three existing financial statement reports are supported in v1. CSV/PDF, arbitrary recipients, external destinations, cross-currency conversion and statutory/tax compliance are out of scope.

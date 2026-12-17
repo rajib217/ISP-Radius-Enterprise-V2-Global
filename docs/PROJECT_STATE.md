@@ -449,3 +449,15 @@ Last updated: 2026-12-11
 - Monetary values are numeric Excel cells with four-decimal display precision. Currency totals remain separate; formula-leading untrusted text is stored as literal text.
 - Enforces a 500-account/cash-account hard cap with HTTP 422 rather than silently truncating. Responses use safe XLSX attachment headers, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Renderer/API tests added and `docs/ACCOUNTING_REPORTS_API_V1.md` updated. Read-only management reports; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
+
+
+## In-progress milestone: Scheduled Accounting Report Delivery v1
+- Branch: `feature/scheduled-accounting-report-delivery-v1`.
+- Migration 0042 adds tenant-scoped schedules and a separate durable report-delivery queue. The existing MFA/security notification outbox remains unchanged.
+- API: create/list/pause/resume/soft-delete schedules and view tenant-scoped delivery history. Mutations use the existing Origin and CSRF guards and require `billing:read`.
+- Supported report types: Balance Sheet, Income Statement and Cash Flow Statement. XLSX only. Daily, weekly and monthly schedules use an IANA timezone and local wall-clock time; monthly day is limited to 1..28. Reports cover the previous completed local calendar period.
+- Recipient selection accepts an active tenant operator ID only. The API and worker restrict delivery recipients to roles that have `billing:read`; the worker rechecks membership before generation.
+- Worker: `isp-radius-accounting-report-worker`; separate queue, fenced UUID leases, bounded exponential retry, dead-letter retention, append-only system audit events and stable delivery Message-ID. SMTP requires STARTTLS and certificate validation.
+- Deployment: `deploy/systemd/isp-radius-accounting-report-worker.service`; metrics bind to localhost port 9110. Prometheus scrape and alert rules are included.
+- Tests cover timezone-aware recurrence, previous daily/weekly/monthly periods, schedule validation and tenant-scoped API behavior.
+- Status: implementation branch only. CI has not yet been run against a pull request. Treat this milestone as incomplete until all three required CI jobs pass on the exact PR head and the PR is merged.
