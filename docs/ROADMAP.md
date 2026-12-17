@@ -441,3 +441,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Cover renderer/API behavior, tenant scope, missing accounts, invalid ranges, empty activity and export limits in tests. Update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - [x] All three required CI jobs passed on merged PR head `a88a9380e0456d5e1e9aecc5544f363e31c7059a`: test suite, FreeRADIUS REST integration and Ubuntu 24.04 RADIUS package validation.
 - Merged as commit `90f06e54f317b807e3b6382b0a0366f3b0872482`. This is a read-only management report with no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
+
+
+### Financial Statement XLSX Exports v1 (merged PR #93, CI green)
+- [x] Add tenant-scoped Balance Sheet, Income Statement and Cash Flow Statement XLSX endpoints, protected by authenticated `billing:read` authorization.
+- [x] Reuse existing report calculations and produce Report Info, Accounts/Cash Accounts and Currency Totals worksheets as applicable.
+- [x] Store monetary amounts as numeric Excel cells with four-decimal display precision; keep totals separated by currency and protect untrusted text against formula injection.
+- [x] Enforce a 500-account/cash-account hard cap with HTTP 422 rather than silent truncation; use safe XLSX attachment, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers.
+- [x] Add renderer/API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
+- All three required CI jobs passed on exact PR head `9b8134851dabeb052fc47bd78821478984b091dc` in run [49869434900](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49869434900). Merged as commit `3dfec2537115063fa6a1d372830034f9b9ac2774`.
+- No FX conversion, cross-currency aggregation or statutory/tax compliance claim.
