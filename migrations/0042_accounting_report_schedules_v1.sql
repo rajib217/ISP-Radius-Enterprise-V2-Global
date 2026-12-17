@@ -81,7 +81,10 @@ CREATE TABLE accounting_report_deliveries (
             AND date_from <= date_to)
     ),
     CONSTRAINT accounting_report_delivery_lease_pair_check
-        CHECK ((status = 'processing') = (lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)),
+        CHECK (
+            (lease_token IS NULL) = (lease_expires_at IS NULL)
+            AND ((status = 'processing') = (lease_token IS NOT NULL))
+        ),
     CONSTRAINT accounting_report_delivery_delivered_pair_check
         CHECK ((status = 'delivered') = (delivered_at IS NOT NULL))
 );
