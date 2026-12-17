@@ -92,3 +92,40 @@ def test_gateway_registry_rejects_verifiers_without_contract():
             tenant_id="00000000-0000-4000-8000-000000000001",
             verifier=object(),
         )
+
+
+def test_gateway_factory_registry_is_server_owned_and_tenant_credential_aware():
+    from isp_radius.billing.gateways import PaymentGatewayAdapterFactoryRegistry
+
+    class _Factory:
+        def create_verifier(
+            self, *, credentials, tenant_id, provider, account_key, credential_version
+        ):
+            assert credentials == {"merchant_id": "merchant-a"}
+            assert tenant_id == "00000000-0000-4000-8000-000000000001"
+            assert provider == "testgateway"
+            assert account_key == "tenant-a-merchant"
+            assert credential_version == 3
+            return _AcceptingVerifier()
+
+    registry = PaymentGatewayAdapterFactoryRegistry()
+    registry.register(provider="testgateway", factory=_Factory())
+    verifier = registry.create_verifier(
+        provider="testgateway",
+        credentials={"merchant_id": "merchant-a"},
+        tenant_id="00000000-0000-4000-8000-000000000001",
+        account_key="tenant-a-merchant",
+        credential_version=3,
+    )
+    assert isinstance(verifier, _AcceptingVerifier)
+    assert registry.create_verifier(
+        provider="unconfigured",
+        credentials={},
+        tenant_id="00000000-0000-4000-8000-000000000001",
+        account_key="tenant-a-merchant",
+        credential_version=3,
+    ) is None
+    with pytest.raises(ValueError, match="already registered"):
+        registry.register(provider="testgateway", factory=_Factory())
+    with pytest.raises(TypeError, match="invalid verifier"):
+        registry.register(provider="badfactory", factory=object())
