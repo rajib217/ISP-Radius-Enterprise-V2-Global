@@ -132,10 +132,21 @@ def _finish_delivery(
                       THEN now() + (%s * interval '1 second') ELSE next_attempt_at END,
                   lease_token = NULL, lease_expires_at = NULL, last_error_code = %s
             WHERE id = %s AND status = 'processing' AND lease_token = %s
-            RETURNING id""",
+            RETURNING id, tenant_id""",
         (status, outcome, outcome, delay or 0, error, delivery_id, lease_token),
     ).fetchone()
-    return row is not None
+    if row is None:
+        return False
+    connection.execute(
+        """INSERT INTO operator_audit_events (
+               id, tenant_id, actor_kind, action, target_type, target_id, metadata
+           ) VALUES (%s, %s, 'system', %s, 'accounting_report_delivery', %s, %s::jsonb)""",
+        (
+            str(uuid4()), row[1], f"accounting.report_delivery.{outcome}",
+            str(row[0]), __import__("json").dumps({"error_code": error} if error else {}),
+        ),
+    )
+    return True
 
 
 class AccountingReportDeliveryWorker:
@@ -238,11 +249,15 @@ class AccountingReportDeliveryWorker:
             raise PermanentDeliveryError("unsupported_report_type")
         return str(recipient[0]), content, filename, subject
 
-    def _send(self, recipient: str, content: bytes, filename: str, subject: str) -> None:
+    def _send(
+        self, delivery_id: str, recipient: str, content: bytes, filename: str, subject: str,
+    ) -> None:
         message = EmailMessage()
         message["From"] = self.smtp_from
         message["To"] = recipient
         message["Subject"] = f"ISP RADIUS scheduled report: {subject}"
+        message["Message-ID"] = f"<{delivery_id}@isp-radius.local>"
+        message["X-ISP-RADIUS-Delivery-ID"] = delivery_id
         message.set_content(
             "Your scheduled accounting report is attached.\n\n"
             "This report contains tenant financial information. Keep it secure."
@@ -267,7 +282,7 @@ class AccountingReportDeliveryWorker:
         try:
             with self.pool.connection() as connection:
                 recipient, content, filename, subject = self._render(connection, row)
-            self._send(recipient, content, filename, subject)
+            self._send(str(delivery_id), recipient, content, filename, subject)
         except (PermanentDeliveryError, ValueError, LookupError) as exc:
             reason = str(exc)[:80] or "report_configuration_invalid"
             with self.pool.connection() as connection, connection.transaction():
