@@ -1723,6 +1723,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
     )
     from isp_radius.persistence.payment_gateway_credentials_repository import (
         disable_payment_gateway_account,
+        resolve_active_payment_gateway_credential,
     )
 
     connection = psycopg.connect(DATABASE_URL)
