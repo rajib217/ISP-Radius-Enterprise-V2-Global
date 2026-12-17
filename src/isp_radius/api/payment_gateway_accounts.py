@@ -54,9 +54,9 @@ def create_payment_gateway_account_router(
     def key_provider():
         if key_provider_factory is not None:
             return key_provider_factory()
-        from isp_radius.security.aws_kms import AwsKmsPaymentCredentialKeyProvider
+        from isp_radius.security.aws_kms import payment_gateway_credential_key_provider
 
-        return AwsKmsPaymentCredentialKeyProvider.from_environment()
+        return payment_gateway_credential_key_provider()
 
     @router.post("/operator/payment-gateway-accounts")
     async def create_or_rotate_account(
