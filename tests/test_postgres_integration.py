@@ -1936,7 +1936,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     connection,
                     tenant_id=tenant_id,
                     provider="testgateway",
-                gateway_account_key="integration-merchant",
+                    gateway_account_key="integration-merchant",
                     event=VerifiedGatewayEvent(
                         event_id="event-1001",
                         order_reference="ORDER-1001",
