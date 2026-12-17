@@ -35,7 +35,7 @@ CREATE TABLE payment_gateway_credential_versions (
     provider VARCHAR(64) NOT NULL,
     account_key VARCHAR(64) NOT NULL,
     credential_version INTEGER NOT NULL CHECK (credential_version BETWEEN 1 AND 2147483647),
-    ciphertext BYTEA NOT NULL CHECK (octet_length(ciphertext) BETWEEN 17 AND 16384),
+    ciphertext BYTEA NOT NULL CHECK (octet_length(ciphertext) BETWEEN 17 AND 16400),
     nonce BYTEA NOT NULL CHECK (octet_length(nonce) = 12),
     wrapped_data_key BYTEA NOT NULL
         CHECK (octet_length(wrapped_data_key) BETWEEN 1 AND 4096),
