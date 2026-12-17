@@ -1727,11 +1727,23 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
         get_next_payment_gateway_credential_version,
         resolve_active_payment_gateway_credential,
     )
+    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     settlement_id, credit_id = str(uuid4()), str(uuid4())
+
+    class _PaymentCredentialKeyProvider:
+        def generate_data_key(self):
+            return b"z" * 32, b"wrapped-reenable-key", "test-kms-version"
+
+        def decrypt_data_key(self, *, wrapped_key, key_version):
+            assert wrapped_key == b"wrapped-reenable-key"
+            assert key_version == "test-kms-version"
+            return b"z" * 32
+
+    gateway_key_provider = _PaymentCredentialKeyProvider()
     try:
         with connection.transaction():
             connection.execute(
