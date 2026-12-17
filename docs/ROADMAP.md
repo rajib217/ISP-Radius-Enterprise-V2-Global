@@ -451,3 +451,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add renderer/API tests and update `docs/ACCOUNTING_REPORTS_API_V1.md`.
 - All three required CI jobs passed on exact PR head `9b8134851dabeb052fc47bd78821478984b091dc` in run [49869434900](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/49869434900). Merged as commit `3dfec2537115063fa6a1d372830034f9b9ac2774`.
 - No FX conversion, cross-currency aggregation or statutory/tax compliance claim.
+
+
+### Scheduled Accounting Report Delivery v1 (implementation branch)
+- [ ] Add tenant-scoped recurring schedules for Balance Sheet, Income Statement and Cash Flow Statement XLSX reports.
+- [ ] Support daily, weekly and monthly local-time scheduling with IANA timezone handling and previous completed calendar periods.
+- [ ] Add a durable delivery queue with fenced leases, bounded retries, dead-letter state, delivery audit and tenant-scoped history.
+- [ ] Recheck recipient tenant membership and `billing:read` role eligibility immediately before report generation; accept operator user IDs only, never arbitrary email addresses.
+- [ ] Add SMTP STARTTLS delivery, systemd deployment, Prometheus metrics/alerts, API contract and tests.
+- Implementation is on `feature/scheduled-accounting-report-delivery-v1`; awaiting CI validation and review. Do not mark complete or merge until all required checks pass on the exact PR head.
