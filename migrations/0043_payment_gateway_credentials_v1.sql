@@ -90,6 +90,19 @@ BEGIN
     IF NEW.updated_at < OLD.updated_at THEN
         RAISE EXCEPTION 'Payment gateway account update timestamp cannot move backwards';
     END IF;
+    IF OLD.active_credential_version IS NOT NULL
+       AND (
+           NEW.active_credential_version IS NULL
+           OR NEW.active_credential_version <= OLD.active_credential_version
+       )
+       AND NEW.active_credential_version IS DISTINCT FROM OLD.active_credential_version THEN
+        RAISE EXCEPTION 'Payment gateway credential version cannot move backwards';
+    END IF;
+    IF OLD.status = 'disabled' AND NEW.status = 'active'
+       AND COALESCE(NEW.active_credential_version, 0)
+           <= COALESCE(OLD.active_credential_version, 0) THEN
+        RAISE EXCEPTION 'Re-enabling a payment gateway account requires a new credential version';
+    END IF;
     RETURN NEW;
 END;
 $$;
