@@ -18,7 +18,7 @@ A provider adapter implements `PaymentGatewayVerifier.verify_and_parse` and rece
 
 The shared event validates bounded, non-empty, trimmed event/order/transaction identifiers, one of the canonical statuses (`pending`, `confirmed`, `failed`, `cancelled`), a finite positive Decimal amount, uppercase three-letter currency, timezone-aware occurrence time and a lowercase 64-character SHA-256 body digest.
 
-The payment processor independently checks the event against the server-created intent: tenant binding, provider, order reference, exact amount/currency, expiry, event identity and transaction reuse. Signature validity alone never authorizes a ledger posting.
+The payment processor independently checks the event against the server-created intent: tenant binding, provider, exact gateway account alias, order reference, exact amount/currency, expiry, event identity and account-scoped transaction reuse. Signature validity alone never authorizes a ledger posting.
 
 ## Required adapter test vectors
 
