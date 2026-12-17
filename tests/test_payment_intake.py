@@ -129,3 +129,12 @@ def test_gateway_factory_registry_is_server_owned_and_tenant_credential_aware():
         registry.register(provider="testgateway", factory=_Factory())
     with pytest.raises(TypeError, match="invalid verifier"):
         registry.register(provider="badfactory", factory=object())
+
+
+def test_gateway_credential_management_permission_is_limited_to_billing_and_owner():
+    from isp_radius.security.operator_auth import permissions_for_role
+
+    assert "billing:gateway:manage" in permissions_for_role("billing")
+    assert "*" in permissions_for_role("owner")
+    assert "billing:gateway:manage" not in permissions_for_role("viewer")
+    assert "billing:gateway:manage" not in permissions_for_role("support")
