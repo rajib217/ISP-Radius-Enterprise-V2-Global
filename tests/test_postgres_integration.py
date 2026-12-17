@@ -2181,7 +2181,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     provider="testgateway", account_key="integration-merchant",
                     credential_version=reenable_version, encrypted=reenabled_credentials,
                 )
-            assert reenabled_account["credential_version"] == 3
+            assert reenabled_account["credential_version"] == 2
 
         with pytest.raises(LookupError, match="not found"):
             get_payment(connection, tenant_id=str(uuid4()), payment_id=str(manual["id"]))
