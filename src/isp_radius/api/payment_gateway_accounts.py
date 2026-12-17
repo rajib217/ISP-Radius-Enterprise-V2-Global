@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     create_or_rotate_payment_gateway_credentials,
     disable_payment_gateway_account,
+    prepare_payment_gateway_credential_rotation,
     list_payment_gateway_accounts,
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
@@ -75,28 +76,29 @@ def create_payment_gateway_account_router(
         if not isinstance(provider, str) or not isinstance(account_key, str):
             raise HTTPException(status_code=400, detail="Provider and account key are required")
         try:
-            encrypted = encrypt_gateway_credentials(
-                credentials,
-                tenant_id=principal.tenant_id,
-                provider=provider,
-                account_key=account_key,
-                credential_version=1,
-                key_provider=key_provider(),
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from None
-        except Exception:  # noqa: BLE001 - KMS details must not reach the API response.
-            raise HTTPException(
-                status_code=503, detail="Payment credential encryption service unavailable"
-            ) from None
-        try:
             with connection.transaction():
+                credential_version = prepare_payment_gateway_credential_rotation(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    actor_user_id=principal.user_id,
+                    provider=provider,
+                    account_key=account_key,
+                )
+                encrypted = encrypt_gateway_credentials(
+                    credentials,
+                    tenant_id=principal.tenant_id,
+                    provider=provider,
+                    account_key=account_key,
+                    credential_version=credential_version,
+                    key_provider=key_provider(),
+                )
                 account = create_or_rotate_payment_gateway_credentials(
                     connection,
                     tenant_id=principal.tenant_id,
                     actor_user_id=principal.user_id,
                     provider=provider,
                     account_key=account_key,
+                    credential_version=credential_version,
                     encrypted=encrypted,
                 )
                 connection.execute(
@@ -118,10 +120,17 @@ def create_payment_gateway_account_router(
                         }),
                     ),
                 )
-        except psycopg.IntegrityError:
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except Exception as exc:
+            if isinstance(exc, psycopg.IntegrityError):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Payment gateway account key is already assigned or unavailable",
+                ) from None
             raise HTTPException(
-                status_code=409,
-                detail="Payment gateway account key is already assigned or unavailable",
+                status_code=503,
+                detail="Payment credential encryption service unavailable",
             ) from None
         return {
             "provider": account["provider"],
