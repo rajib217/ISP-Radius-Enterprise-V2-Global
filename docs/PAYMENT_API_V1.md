@@ -49,7 +49,7 @@ The payment is confirmed immediately because an authorized operator is recording
 
 This creates a tenant-bound amount/currency/order reference for a configured provider. The provider adapter or external checkout workflow must supply a unique `provider_order_reference`. The current milestone does not create a hosted checkout session.
 
-Required fields: `subscriber_id`, `provider`, `provider_order_reference`, decimal-string `amount`, uppercase `currency`, and timezone-aware `expires_at`. The intent expires within seven days. The tenant must configure a gateway account using the credential-management API below. A provider-specific verifier factory must also be registered by server-side application code.
+Required fields: `subscriber_id`, `provider`, `gateway_account_key`, `provider_order_reference`, decimal-string `amount`, uppercase `currency`, and timezone-aware `expires_at`. The intent is immutably bound to the selected tenant-owned provider account, and webhook processing must match that exact account alias. The intent expires within seven days. The tenant must configure a gateway account using the credential-management API below. A provider-specific verifier factory must also be registered by server-side application code.
 
 ## Gateway account credentials
 
