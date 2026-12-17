@@ -462,3 +462,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - All three required CI jobs passed on exact PR head `0103a2f8ee03d2d5e3b8a1b993933f96ca8b50aa` in run [50030982875](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50030982875). Test suite: 595 passed; Ruff lint passed.
 - Merged as commit `ac2a420f79a1168764c07c6d97a221e0c24ea62b`.
 - SMTP delivery is at-least-once, not exactly-once. v1 is XLSX-only for the three financial statement reports; no arbitrary external recipients, FX conversion or statutory/tax compliance claim.
+
+
+### Payment Gateway Adapter Conformance v1 (merged PR #97, CI green)
+- [x] Harden canonical verified gateway event validation for bounded, trimmed identifiers, canonical statuses, finite positive Decimal amounts, uppercase currency, timezone-aware timestamps and SHA-256 payload digests.
+- [x] Expand adapter contract tests for malformed values, oversized identifiers, registry binding and invalid verifier implementations.
+- [x] Document exact-raw-body signature verification, authenticated timestamps, bounded replay windows, duplicate-key rejection, secret handling, required test vectors and provider release evidence.
+- [x] All three required CI jobs passed on exact PR head `bac16e4c9ee6a474e265f3e701c9632a140b7529` in CI run [50052309772](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50052309772).
+- Merged as commit `82d36d5800d563a6d9aee937dda1351a148b8912`.
+- Provider-neutral only: no SSLCommerz, bKash, Nagad, Stripe or other concrete gateway is certified. The registry currently supports one server-owned tenant binding per provider key per process; multi-tenant merchant credential routing remains a design gate.
