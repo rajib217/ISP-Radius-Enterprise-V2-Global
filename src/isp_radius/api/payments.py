@@ -195,6 +195,15 @@ def create_payment_router(
             subscriber_id = str(UUID(payload.get("subscriber_id")))
             provider = payload.get("provider")
             gateway_account_key = payload.get("gateway_account_key")
+            if (
+                gateway_factory_registry is None
+                or not isinstance(provider, str)
+                or not gateway_factory_registry.has_factory(provider)
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Payment provider adapter is not configured",
+                )
             with connection.transaction():
                 intent = create_payment_intent(
                     connection,
