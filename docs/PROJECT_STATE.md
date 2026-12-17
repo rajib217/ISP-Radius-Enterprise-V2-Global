@@ -451,13 +451,14 @@ Last updated: 2026-12-11
 - Renderer/API tests added and `docs/ACCOUNTING_REPORTS_API_V1.md` updated. Read-only management reports; no FX conversion, cross-currency aggregation or statutory/tax compliance claim.
 
 
-## In-progress milestone: Scheduled Accounting Report Delivery v1
-- Branch: `feature/scheduled-accounting-report-delivery-v1`.
-- Migration 0042 adds tenant-scoped schedules and a separate durable report-delivery queue. The existing MFA/security notification outbox remains unchanged.
-- API: create/list/pause/resume/soft-delete schedules and view tenant-scoped delivery history. Mutations use the existing Origin and CSRF guards and require `billing:read`.
-- Supported report types: Balance Sheet, Income Statement and Cash Flow Statement. XLSX only. Daily, weekly and monthly schedules use an IANA timezone and local wall-clock time; monthly day is limited to 1..28. Reports cover the previous completed local calendar period.
-- Recipient selection accepts an active tenant operator ID only. The API and worker restrict delivery recipients to roles that have `billing:read`; the worker rechecks membership before generation.
-- Worker: `isp-radius-accounting-report-worker`; separate queue, fenced UUID leases, bounded exponential retry, dead-letter retention, append-only system audit events and stable delivery Message-ID. SMTP requires STARTTLS and certificate validation.
+## Merged milestone: Scheduled Accounting Report Delivery v1 (PR #95)
+- Merged to `main` on 2026-12-17 as commit `ac2a420f79a1168764c07c6d97a221e0c24ea62b`.
+- Tested PR head: `0103a2f8ee03d2d5e3b8a1b993933f96ca8b50aa`; all three required CI jobs passed in run [50030982875](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50030982875). Test suite: 595 passed; Ruff lint passed.
+- Migration 0042 adds tenant-scoped recurring schedules and a separate durable report-delivery queue. The existing MFA/security notification outbox remains unchanged.
+- API supports create/list/pause/resume/soft-delete schedules and tenant-scoped delivery history. Mutations use the existing Origin and CSRF guards and require `billing:read`.
+- Supported reports: Balance Sheet, Income Statement and Cash Flow Statement, XLSX only. Daily, weekly and monthly schedules use an IANA timezone and local wall-clock time; monthly day is limited to 1..28. Reports cover the previous completed local calendar period.
+- Recipients must be active members of the same tenant with a role that has `billing:read`. The API accepts operator user IDs only, and the worker rechecks membership and role before generation.
+- Worker: `isp-radius-accounting-report-worker`; separate queue, fenced UUID leases, bounded exponential retry, dead-letter retention, append-only system audit events and stable delivery Message-ID. SMTP requires STARTTLS and certificate validation. Delivery is at-least-once.
 - Deployment: `deploy/systemd/isp-radius-accounting-report-worker.service`; metrics bind to localhost port 9110. Prometheus scrape and alert rules are included.
 - Tests cover timezone-aware recurrence, previous daily/weekly/monthly periods, schedule validation and tenant-scoped API behavior.
-- Status: implementation branch only. CI has not yet been run against a pull request. Treat this milestone as incomplete until all three required CI jobs pass on the exact PR head and the PR is merged.
+- Scope exclusions: arbitrary external recipients, CSV/PDF delivery, FX conversion and statutory/tax compliance.
