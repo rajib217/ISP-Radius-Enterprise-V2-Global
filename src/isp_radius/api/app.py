@@ -40,10 +40,7 @@ from isp_radius.api.payment_gateway_accounts import create_payment_gateway_accou
 from isp_radius.api.receipts import create_receipt_router
 from isp_radius.api.reconciliation import create_reconciliation_router
 from isp_radius.api.refunds import create_refund_router
-from isp_radius.billing.gateways import (
-    payment_gateway_adapter_factories,
-    payment_gateway_registry,
-)
+from isp_radius.billing.gateways import payment_gateway_adapter_factories
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
     activate_operator_totp_factor,
@@ -2669,7 +2666,6 @@ app.include_router(
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,
         origin_guard=_operator_origin_guard,
-        gateway_registry=payment_gateway_registry,
         gateway_factory_registry=payment_gateway_adapter_factories,
     )
 )
