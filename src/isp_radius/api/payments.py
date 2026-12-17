@@ -225,13 +225,15 @@ def create_payment_router(
                         target_type, target_id, correlation_id, metadata
                     ) VALUES (%s, %s, %s, 'operator', 'billing.payment_intent.created',
                               'payment_intent', %s, %s,
-                              jsonb_build_object('provider', %s))
+                              jsonb_build_object(
+                                  'provider', %s, 'gateway_account_key', %s
+                              ))
                     """,
                     (
                         str(uuid4()), principal.tenant_id, principal.user_id,
                         str(intent["id"]),
                         request.headers.get("X-Request-ID", "")[:128] or None,
-                        provider,
+                        provider, gateway_account_key,
                     ),
                 )
         except HTTPException:
