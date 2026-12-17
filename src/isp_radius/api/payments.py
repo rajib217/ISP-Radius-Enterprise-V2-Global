@@ -1,6 +1,7 @@
 """Authenticated operator payment intake and verified gateway webhook routes."""
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -21,6 +22,7 @@ from isp_radius.billing.payments import (
     process_verified_gateway_event,
     record_manual_payment,
 )
+from isp_radius.persistence.operator_repository import consume_api_rate_limit
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
 )
@@ -62,6 +64,34 @@ def _payload(body: bytes) -> dict[str, object]:
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Invalid payment request")
     return payload
+
+
+def _enforce_gateway_webhook_rate_limit(
+    connection: psycopg.Connection, *, request: Request, provider: str, account_key: str
+) -> None:
+    """Apply shared source and account limits without persisting raw IPs or secrets."""
+    remote_ip = request.client.host if request.client else "unknown"
+    buckets = (
+        ("gateway-webhook-source", remote_ip, 300, 60),
+        ("gateway-webhook-account", f"{provider}:{account_key}", 1200, 60),
+    )
+    for bucket, identity, limit, window_seconds in buckets:
+        key_hash = hashlib.sha256(
+            f"api-rate-limit:{bucket}:{identity}".encode()
+        ).hexdigest()
+        with connection.transaction():
+            allowed, _remaining, retry_after = consume_api_rate_limit(
+                connection,
+                key_hash=key_hash,
+                limit=limit,
+                window_seconds=window_seconds,
+            )
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
 
 
 def _response(value: object) -> JSONResponse:
@@ -246,6 +276,9 @@ def create_payment_router(
         signature: str | None = Header(default=None, alias="X-Gateway-Signature"),
         timestamp: str | None = Header(default=None, alias="X-Gateway-Timestamp"),
     ):
+        _enforce_gateway_webhook_rate_limit(
+            connection, request=request, provider=provider, account_key=account_key,
+        )
         if not signature or not timestamp:
             raise HTTPException(status_code=401, detail="Gateway signature headers are required")
         account = resolve_active_payment_gateway_credential(
