@@ -27,9 +27,15 @@ CREATE TABLE accounting_report_schedules (
         FOREIGN KEY (tenant_id, created_by_user_id)
         REFERENCES operator_tenant_memberships (tenant_id, user_id) ON DELETE RESTRICT,
     CONSTRAINT accounting_report_schedule_weekday_check
-        CHECK ((frequency = 'weekly') = (weekday IS NOT NULL AND weekday BETWEEN 0 AND 6)),
+        CHECK (
+            (frequency = 'weekly' AND weekday BETWEEN 0 AND 6)
+            OR (frequency <> 'weekly' AND weekday IS NULL)
+        ),
     CONSTRAINT accounting_report_schedule_month_day_check
-        CHECK ((frequency = 'monthly') = (month_day IS NOT NULL AND month_day BETWEEN 1 AND 28))
+        CHECK (
+            (frequency = 'monthly' AND month_day BETWEEN 1 AND 28)
+            OR (frequency <> 'monthly' AND month_day IS NULL)
+        )
 );
 
 CREATE INDEX accounting_report_schedules_due_idx
