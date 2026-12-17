@@ -114,7 +114,8 @@ def create_accounting_report_schedule_router(
                          JOIN operator_tenant_memberships membership
                            ON membership.user_id = user_record.id
                         WHERE user_record.id = %s AND user_record.status = 'active'
-                          AND membership.tenant_id = %s AND membership.status = 'active'""",
+                          AND membership.tenant_id = %s AND membership.status = 'active'
+                          AND membership.role IN ('owner', 'admin', 'billing', 'viewer')""",
                     (recipient_user_id, principal.tenant_id),
                 ).fetchone()
                 if recipient is None:
