@@ -36,7 +36,7 @@ class _Connection:
         self.statements.append((query, params))
         if "SELECT 1" in query and "operator_tenant_memberships" in query:
             return _Cursor((1,))
-        if "SELECT schedule.id" in query:
+        if "WHERE schedule.id = %s" in query:
             return _Cursor(self.schedule_row)
         if "FROM accounting_report_schedules schedule" in query:
             return _Cursor(rows=self.schedule_rows)
