@@ -127,7 +127,7 @@ def create_payment_gateway_account_router(
         except ValueError as exc:
             status_code = 409 if "version changed during rotation" in str(exc) else 400
             raise HTTPException(status_code=status_code, detail=str(exc)) from None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - sanitize KMS and database errors.
             if isinstance(exc, psycopg.IntegrityError):
                 raise HTTPException(
                     status_code=409,
