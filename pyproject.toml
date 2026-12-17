@@ -29,6 +29,7 @@ juniper-netconf = ["ncclient>=0.6.15,<0.7"]
 isp-radius-set-password = "isp_radius.cli.provision_subscriber:main"
 isp-radius-command-worker = "isp_radius.worker.command_dispatcher:main"
 isp-radius-notification-worker = "isp_radius.worker.notification_dispatcher:main"
+isp-radius-accounting-report-worker = "isp_radius.worker.accounting_report_dispatcher:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
