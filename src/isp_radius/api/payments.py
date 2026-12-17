@@ -12,7 +12,6 @@ from fastapi.responses import JSONResponse
 
 from isp_radius.billing.gateways import (
     PaymentGatewayAdapterFactoryRegistry,
-    PaymentGatewayRegistry,
     PaymentVerificationError,
 )
 from isp_radius.billing.payments import (
@@ -88,7 +87,6 @@ def create_payment_router(
     require_permission,
     csrf_guard,
     origin_guard,
-    gateway_registry: PaymentGatewayRegistry,
     gateway_factory_registry: PaymentGatewayAdapterFactoryRegistry | None = None,
     credential_key_provider_factory=None,
 ) -> APIRouter:
@@ -300,37 +298,6 @@ def create_payment_router(
             with connection.transaction():
                 result = process_verified_gateway_event(
                     connection, tenant_id=account["tenant_id"], provider=provider, event=event
-                )
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from None
-        return _response(result)
-
-    @router.post("/webhooks/payments/{provider}")
-    async def receive_gateway_event(
-        provider: str,
-        request: Request,
-        connection: psycopg.Connection = database_injection,
-        signature: str | None = Header(default=None, alias="X-Gateway-Signature"),
-        timestamp: str | None = Header(default=None, alias="X-Gateway-Timestamp"),
-    ):
-        binding = gateway_registry.resolve(provider)
-        if binding is None:
-            raise HTTPException(status_code=404, detail="Payment provider is not configured")
-        if not signature or not timestamp:
-            raise HTTPException(status_code=401, detail="Gateway signature headers are required")
-        raw_body = await request.body()
-        if len(raw_body) > 32_768:
-            raise HTTPException(status_code=413, detail="Webhook body too large")
-        try:
-            event = binding.verifier.verify_and_parse(
-                raw_body=raw_body, signature=signature, timestamp=timestamp
-            )
-        except (PaymentVerificationError, ValueError):
-            raise HTTPException(status_code=401, detail="Gateway signature verification failed") from None
-        try:
-            with connection.transaction():
-                result = process_verified_gateway_event(
-                    connection, tenant_id=binding.tenant_id, provider=provider, event=event
                 )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
