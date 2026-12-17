@@ -75,3 +75,21 @@ and restrict inbound health access to localhost. Back up PostgreSQL and test
 restores. The worker is at-least-once: if a NAS processes a packet but the
 worker crashes before recording its ACK, a retry may send a duplicate. Validate
 each NAS model and firmware in a lab before production rollout.
+
+
+## Scheduled accounting report delivery worker
+
+The accounting report worker is a separate process from the security notification worker. It leases due tenant schedules, creates durable report delivery records, generates the previous completed local calendar period and sends XLSX attachments using SMTP STARTTLS. The delivery queue is separate from the security notification outbox.
+
+Install and enable the unit after deploying the package and configuring SMTP credentials:
+
+```sh
+sudo install -m 0644 deploy/systemd/isp-radius-accounting-report-worker.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now isp-radius-accounting-report-worker
+sudo systemctl status isp-radius-accounting-report-worker
+sudo journalctl -u isp-radius-accounting-report-worker -f
+curl --fail http://127.0.0.1:9110/metrics
+```
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, and optional paired `SMTP_USERNAME`/`SMTP_PASSWORD` in the root-owned worker environment file. The worker always requires STARTTLS and validates the SMTP certificate. Restrict the metrics listener to localhost or a trusted monitoring network. SMTP delivery is at-least-once, not exactly-once.
