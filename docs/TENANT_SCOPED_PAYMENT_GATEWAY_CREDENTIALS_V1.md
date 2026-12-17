@@ -28,10 +28,10 @@ Use an append-only credential-version table with:
 - monotonically increasing credential version;
 - AES-256-GCM ciphertext and 12-byte nonce;
 - KMS-wrapped 256-bit data key and KMS key-version identifier;
-- active/retired state and bounded metadata timestamps;
+- an account-level active-version pointer and creation timestamp;
 - actor references for creation and rotation.
 
-Enforce global uniqueness for `(provider, account_key, credential_version)` and a single active version for `(provider, account_key)`. A binding's tenant cannot change when rotating credentials. Credential material is never stored as plaintext JSON or copied into audit metadata.
+Enforce global uniqueness for `(provider, account_key)` and immutable version identity under the account's tenant. The account points to exactly one active version; older versions remain append-only history and cannot be selected by normal webhook resolution. A binding's tenant cannot change when rotating credentials. Credential material is never stored as plaintext JSON or copied into audit metadata.
 
 ## Encryption contract
 
@@ -45,7 +45,7 @@ The payment credential KMS key is separate from the operator TOTP KMS context. P
 
 A server-owned factory registry maps supported provider slugs to verifier factories. The factory receives a decrypted, validated credential bundle and immutable tenant/provider/account/version metadata, and returns a verifier implementing the existing canonical-event contract. Factories are registered by application code, never by tenant input.
 
-Runtime resolution loads only active versions. Credential rotation must publish the new active version atomically; the previous version becomes retired and is not selected for new webhook requests. Requests already holding a resolved verifier may complete using that immutable version. A failed decrypt or factory construction produces a generic service-unavailable response and a sanitized operational error.
+Runtime resolution loads only active versions. Credential rotation must publish the new active version atomically; the previous version remains as immutable history and is not selected for new webhook requests. Requests already holding a resolved verifier may complete using that immutable version. A failed decrypt or factory construction produces a generic service-unavailable response and a sanitized operational error.
 
 No provider is considered supported merely because it has a credential record or a registered factory. Provider-specific official signing documentation, deterministic test vectors, rotation tests, and sandbox evidence remain mandatory.
 
