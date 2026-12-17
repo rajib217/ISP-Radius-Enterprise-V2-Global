@@ -86,7 +86,7 @@ def create_accounting_report_schedule_router(
             timezone = payload.get("timezone")
             send_time_value = payload.get("send_time")
             if not isinstance(timezone, str) or not isinstance(send_time_value, str):
-                raise ValueError("timezone and send_time are required")
+                raise TypeError("timezone and send_time are required")
             if len(send_time_value) != 5:
                 raise ValueError("send_time must use HH:MM")
             send_time = time.fromisoformat(send_time_value)
@@ -102,7 +102,7 @@ def create_accounting_report_schedule_router(
             )
             raw_recipient_id = payload.get("recipient_user_id")
             if not isinstance(raw_recipient_id, str):
-                raise ValueError("recipient_user_id is required and must be a UUID")
+                raise TypeError("recipient_user_id is required and must be a UUID")
             recipient_user_id = str(UUID(raw_recipient_id))
             now = datetime.now(UTC)
             next_run_at = next_occurrence(
