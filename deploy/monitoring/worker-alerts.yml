@@ -63,3 +63,32 @@ groups:
         annotations:
           summary: NAS is rejecting dynamic authorization requests
           description: Check RFC 5176 Error-Cause codes and NAS firmware support.
+
+  - name: isp-radius-accounting-report-worker
+    rules:
+      - alert: AccountingReportWorkerTargetDown
+        expr: up{job="isp-radius-accounting-report-worker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Accounting report delivery worker is unavailable
+          description: Check isp-radius-accounting-report-worker.service and its logs.
+
+      - alert: AccountingReportQueueBacklog
+        expr: isp_radius_accounting_report_queue_depth{state="pending"} > 25
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Scheduled accounting report queue is growing
+          description: Inspect SMTP availability, worker logs and database connectivity.
+
+      - alert: AccountingReportDeadLetters
+        expr: increase(isp_radius_accounting_report_deliveries_total{outcome="dead_letter"}[1h]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: A scheduled accounting report delivery entered dead-letter state
+          description: Inspect tenant-scoped delivery history and correct the recipient or report configuration.
