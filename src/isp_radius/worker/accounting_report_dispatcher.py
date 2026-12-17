@@ -1,6 +1,7 @@
 """Durable scheduler and SMTP worker for tenant accounting report exports."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import signal
@@ -143,7 +144,7 @@ def _finish_delivery(
            ) VALUES (%s, %s, 'system', %s, 'accounting_report_delivery', %s, %s::jsonb)""",
         (
             str(uuid4()), row[1], f"accounting.report_delivery.{outcome}",
-            str(row[0]), __import__("json").dumps({"error_code": error} if error else {}),
+            str(row[0]), json.dumps({"error_code": error} if error else {}),
         ),
     )
     return True
