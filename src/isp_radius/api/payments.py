@@ -300,9 +300,9 @@ def create_payment_router(
             if credential_key_provider_factory is not None:
                 key_provider = credential_key_provider_factory()
             else:
-                from isp_radius.security.aws_kms import AwsKmsPaymentCredentialKeyProvider
+                from isp_radius.security.aws_kms import payment_gateway_credential_key_provider
 
-                key_provider = AwsKmsPaymentCredentialKeyProvider.from_environment()
+                key_provider = payment_gateway_credential_key_provider()
             credentials = decrypt_gateway_credentials(
                 account["encrypted"],
                 tenant_id=account["tenant_id"],
