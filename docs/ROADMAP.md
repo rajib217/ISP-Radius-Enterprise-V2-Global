@@ -483,3 +483,16 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] All three required CI jobs passed on exact PR head `edb7b5e230f0c9604f6e20054ee4eae7268b84af` in run [50058285461](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50058285461). Unit/PostgreSQL integration tests and Ruff passed.
 - Merged as commit `0b9c0680411986c7eb2aa8ef4b5f20ca50092b52`; migration `0043_payment_gateway_credentials_v1.sql`.
 - Configure `PAYMENT_GATEWAY_KMS_KEY_ID`, AWS KMS permissions and the `aws-kms` optional dependency before enabling credential management. No concrete provider factory is registered or certified; provider-specific official signing/replay tests and sandbox interoperability evidence remain mandatory.
+
+
+### Multi-provider payment gateway rollout v1 (design recorded)
+- [x] Confirm the initial provider scope: SSLCommerz, bKash Tokenized Checkout, Nagad Online Payment and Stripe.
+- [x] Record the provider-specific lifecycle differences and security gates in `docs/MULTI_PROVIDER_PAYMENT_GATEWAY_ROLLOUT_V1.md`.
+- [x] Decide that checkout creation, notification authentication and server-side settlement reconciliation are separate adapter capabilities; the existing verified-event processor remains the only ledger boundary.
+- [ ] Extend the provider-neutral contract for checkout, notifications and reconciliation without weakening tenant/account/intent checks.
+- [ ] Implement SSLCommerz session creation, IPN intake and mandatory server-side Order Validation API verification; hold risk-level transactions for review.
+- [ ] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
+- [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
+- [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
+- [ ] Complete provider-specific automated vectors, tenant/account isolation, credential rotation, sandbox interoperability and operational reconciliation evidence before enabling any provider for production.
+- Scope exclusions for the first checkout release: external refunds, payouts, recurring charges and saved payment methods remain separate milestones.
