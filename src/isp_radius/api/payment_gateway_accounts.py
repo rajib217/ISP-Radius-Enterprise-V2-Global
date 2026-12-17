@@ -121,7 +121,8 @@ def create_payment_gateway_account_router(
                     ),
                 )
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from None
+            status_code = 409 if "version changed during rotation" in str(exc) else 400
+            raise HTTPException(status_code=status_code, detail=str(exc)) from None
         except Exception as exc:
             if isinstance(exc, psycopg.IntegrityError):
                 raise HTTPException(
