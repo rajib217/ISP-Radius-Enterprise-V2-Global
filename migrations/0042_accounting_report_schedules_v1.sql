@@ -20,6 +20,7 @@ CREATE TABLE accounting_report_schedules (
     last_run_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT accounting_report_schedule_tenant_id_unique UNIQUE (id, tenant_id),
     CONSTRAINT accounting_report_schedule_recipient_membership_fk
         FOREIGN KEY (tenant_id, recipient_user_id)
         REFERENCES operator_tenant_memberships (tenant_id, user_id) ON DELETE RESTRICT,
@@ -43,7 +44,7 @@ CREATE INDEX accounting_report_schedules_due_idx
 
 CREATE TABLE accounting_report_deliveries (
     id UUID PRIMARY KEY,
-    schedule_id UUID NOT NULL REFERENCES accounting_report_schedules(id) ON DELETE RESTRICT,
+    schedule_id UUID NOT NULL,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     recipient_user_id UUID NOT NULL,
     report_type VARCHAR(32) NOT NULL CHECK (report_type IN (
@@ -63,6 +64,9 @@ CREATE TABLE accounting_report_deliveries (
     delivered_at TIMESTAMPTZ,
     last_error_code VARCHAR(80),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT accounting_report_delivery_schedule_tenant_fk
+        FOREIGN KEY (schedule_id, tenant_id)
+        REFERENCES accounting_report_schedules (id, tenant_id) ON DELETE RESTRICT,
     CONSTRAINT accounting_report_delivery_recipient_membership_fk
         FOREIGN KEY (tenant_id, recipient_user_id)
         REFERENCES operator_tenant_memberships (tenant_id, user_id) ON DELETE RESTRICT,
@@ -82,6 +86,8 @@ CREATE TABLE accounting_report_deliveries (
         CHECK ((status = 'delivered') = (delivered_at IS NOT NULL))
 );
 
+CREATE INDEX accounting_report_deliveries_tenant_history_idx
+    ON accounting_report_deliveries (tenant_id, scheduled_for DESC, id DESC);
 CREATE INDEX accounting_report_deliveries_pending_idx
     ON accounting_report_deliveries (next_attempt_at, created_at)
     WHERE status = 'pending';
