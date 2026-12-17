@@ -102,6 +102,7 @@ def test_all_migrations_and_accounting_session_lifecycle():
         # Gateway credentials are encrypted, tenant-bound, versioned and append-only.
         from isp_radius.persistence.payment_gateway_credentials_repository import (
             create_or_rotate_payment_gateway_credentials,
+            disable_payment_gateway_account,
             get_next_payment_gateway_credential_version,
             resolve_active_payment_gateway_credential,
         )
@@ -178,6 +179,53 @@ def test_all_migrations_and_accounting_session_lifecycle():
                 credential_version=version, encrypted=encrypted_credentials,
             )
         assert rotated_account["credential_version"] == 2
+        tenant_two = str(uuid4())
+        operator_two = str(uuid4())
+        connection.execute(
+            """
+            INSERT INTO tenants (id, name, slug, default_currency, timezone)
+            VALUES (%s, 'Second Integration Tenant', %s, 'BDT', 'Asia/Dhaka')
+            """,
+            (tenant_two, f"it-{tenant_two[:8]}"),
+        )
+        connection.execute(
+            "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+            (
+                operator_two, f"operator-{tenant_two[:8]}@example.test",
+                hash_subscriber_password("operator-test-password-two"),
+            ),
+        )
+        connection.execute(
+            """
+            INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+            VALUES (%s, %s, 'billing')
+            """,
+            (tenant_two, operator_two),
+        )
+        with pytest.raises(psycopg.errors.UniqueViolation), connection.transaction():
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_two, provider="testgateway",
+                account_key="integration-merchant",
+            )
+            other_tenant_ciphertext = encrypt_gateway_credentials(
+                {"merchant_id": "other-merchant", "secret_key": "other-secret"},
+                tenant_id=tenant_two, provider="testgateway",
+                account_key="integration-merchant", credential_version=version,
+                key_provider=gateway_key_provider,
+            )
+            create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_two, actor_user_id=operator_two,
+                provider="testgateway", account_key="integration-merchant",
+                credential_version=version, encrypted=other_tenant_ciphertext,
+            )
+        with connection.transaction():
+            assert disable_payment_gateway_account(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant",
+            )
+        assert resolve_active_payment_gateway_credential(
+            connection, provider="testgateway", account_key="integration-merchant",
+        ) is None
         connection.execute(
             """
             INSERT INTO operator_sessions (
