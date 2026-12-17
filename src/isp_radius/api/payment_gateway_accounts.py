@@ -101,17 +101,21 @@ def create_payment_gateway_account_router(
                     credential_version=credential_version,
                     encrypted=encrypted,
                 )
+                audit_action = (
+                    "billing.payment_gateway.credentials_configured"
+                    if credential_version == 1
+                    else "billing.payment_gateway.credentials_rotated"
+                )
                 connection.execute(
                     """
                     INSERT INTO operator_audit_events (
                         id, tenant_id, actor_user_id, actor_kind, action,
                         correlation_id, metadata
-                    ) VALUES (%s, %s, %s, 'operator',
-                              'billing.payment_gateway.credentials_rotated',
-                              %s, %s::jsonb)
+                    ) VALUES (%s, %s, %s, 'operator', %s, %s, %s::jsonb)
                     """,
                     (
                         str(uuid4()), principal.tenant_id, principal.user_id,
+                        audit_action,
                         request.headers.get("X-Request-ID", "")[:128] or None,
                         json.dumps({
                             "provider": account["provider"],
