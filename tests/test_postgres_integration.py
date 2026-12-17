@@ -102,7 +102,7 @@ def test_all_migrations_and_accounting_session_lifecycle():
         # Gateway credentials are encrypted, tenant-bound, versioned and append-only.
         from isp_radius.persistence.payment_gateway_credentials_repository import (
             create_or_rotate_payment_gateway_credentials,
-            prepare_payment_gateway_credential_rotation,
+            get_next_payment_gateway_credential_version,
             resolve_active_payment_gateway_credential,
         )
         from isp_radius.security.payment_gateway_credentials import (
@@ -121,16 +121,17 @@ def test_all_migrations_and_accounting_session_lifecycle():
 
         gateway_key_provider = _PaymentCredentialKeyProvider()
         with connection.transaction():
-            version = prepare_payment_gateway_credential_rotation(
-                connection, tenant_id=tenant_id, actor_user_id=operator_id,
-                provider="testgateway", account_key="integration-merchant",
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant",
             )
-            encrypted_credentials = encrypt_gateway_credentials(
-                {"merchant_id": "integration-merchant", "secret_key": "test-secret"},
-                tenant_id=tenant_id, provider="testgateway",
-                account_key="integration-merchant", credential_version=version,
-                key_provider=gateway_key_provider,
-            )
+        encrypted_credentials = encrypt_gateway_credentials(
+            {"merchant_id": "integration-merchant", "secret_key": "test-secret"},
+            tenant_id=tenant_id, provider="testgateway",
+            account_key="integration-merchant", credential_version=version,
+            key_provider=gateway_key_provider,
+        )
+        with connection.transaction():
             gateway_account = create_or_rotate_payment_gateway_credentials(
                 connection, tenant_id=tenant_id, actor_user_id=operator_id,
                 provider="testgateway", account_key="integration-merchant",
@@ -160,16 +161,17 @@ def test_all_migrations_and_accounting_session_lifecycle():
                 (tenant_id,),
             )
         with connection.transaction():
-            version = prepare_payment_gateway_credential_rotation(
-                connection, tenant_id=tenant_id, actor_user_id=operator_id,
-                provider="testgateway", account_key="integration-merchant",
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant",
             )
-            encrypted_credentials = encrypt_gateway_credentials(
-                {"merchant_id": "integration-merchant", "secret_key": "rotated-secret"},
-                tenant_id=tenant_id, provider="testgateway",
-                account_key="integration-merchant", credential_version=version,
-                key_provider=gateway_key_provider,
-            )
+        encrypted_credentials = encrypt_gateway_credentials(
+            {"merchant_id": "integration-merchant", "secret_key": "rotated-secret"},
+            tenant_id=tenant_id, provider="testgateway",
+            account_key="integration-merchant", credential_version=version,
+            key_provider=gateway_key_provider,
+        )
+        with connection.transaction():
             rotated_account = create_or_rotate_payment_gateway_credentials(
                 connection, tenant_id=tenant_id, actor_user_id=operator_id,
                 provider="testgateway", account_key="integration-merchant",
