@@ -12,42 +12,24 @@ def _identity(*, tenant_id: str, actor_user_id: str, provider: str, account_key:
     return str(UUID(tenant_id)), str(UUID(actor_user_id)), provider, account_key
 
 
-def prepare_payment_gateway_credential_rotation(
+def get_next_payment_gateway_credential_version(
     connection: psycopg.Connection,
     *,
     tenant_id: str,
-    actor_user_id: str,
     provider: str,
     account_key: str,
 ) -> int:
-    """Lock or create an account row and reserve its next version in caller transaction."""
-    tenant, actor, provider, account = _identity(
-        tenant_id=tenant_id,
-        actor_user_id=actor_user_id,
-        provider=provider,
-        account_key=account_key,
-    )
+    """Read the prospective next version without holding a database lock during KMS I/O."""
+    tenant = str(UUID(tenant_id))
     row = connection.execute(
         """
         SELECT active_credential_version
           FROM payment_gateway_accounts
          WHERE tenant_id = %s AND provider = %s AND account_key = %s
-         FOR UPDATE
         """,
-        (tenant, provider, account),
+        (tenant, provider, account_key),
     ).fetchone()
-    if row is None:
-        connection.execute(
-            """
-            INSERT INTO payment_gateway_accounts (
-                tenant_id, provider, account_key, active_credential_version,
-                status, created_by, updated_by
-            ) VALUES (%s, %s, %s, NULL, 'disabled', %s, %s)
-            """,
-            (tenant, provider, account, actor, actor),
-        )
-        return 1
-    next_version = 1 if row[0] is None else int(row[0]) + 1
+    next_version = 1 if row is None or row[0] is None else int(row[0]) + 1
     if next_version > 2_147_483_647:
         raise ValueError("payment credential version limit reached")
     return next_version
@@ -80,8 +62,19 @@ def create_or_rotate_payment_gateway_credentials(
         (tenant, provider, account),
     ).fetchone()
     if row is None:
-        raise LookupError("payment gateway account rotation was not prepared")
-    expected_version = 1 if row[0] is None else int(row[0]) + 1
+        connection.execute(
+            """
+            INSERT INTO payment_gateway_accounts (
+                tenant_id, provider, account_key, active_credential_version,
+                status, created_by, updated_by
+            ) VALUES (%s, %s, %s, NULL, 'disabled', %s, %s)
+            """,
+            (tenant, provider, account, actor, actor),
+        )
+        current_version = None
+    else:
+        current_version = row[0]
+    expected_version = 1 if current_version is None else int(current_version) + 1
     if credential_version != expected_version:
         raise ValueError("payment credential version changed during rotation")
     connection.execute(
