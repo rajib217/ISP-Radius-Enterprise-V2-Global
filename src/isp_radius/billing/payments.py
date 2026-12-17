@@ -80,6 +80,7 @@ def _post_confirmed_payment(
     channel: str,
     source_kind: str,
     provider: str | None,
+    gateway_account_key: str | None,
     external_transaction_id: str | None,
     reference: str,
     reason: str,
@@ -156,18 +157,18 @@ def _post_confirmed_payment(
         """
         INSERT INTO payments (
             id, tenant_id, subscriber_id, payment_number, amount, currency,
-            channel, source_kind, provider, external_transaction_id,
+            channel, source_kind, provider, gateway_account_key, external_transaction_id,
             reference, reason, payer_name, received_at, confirmed_at,
             idempotency_key, request_digest, created_by, payment_intent_id,
             journal_entry_id
         ) VALUES (
-            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
         )
         """,
         (
             payment_id, tenant_id, subscriber_id, payment_number, amount, currency,
-            channel, source_kind, provider, external_transaction_id,
+            channel, source_kind, provider, gateway_account_key, external_transaction_id,
             reference, reason, payer_name, received_at, confirmed_at,
             idempotency_key, request_digest, created_by, payment_intent_id, journal_id,
         ),
@@ -262,6 +263,7 @@ def record_manual_payment(
         channel=channel,
         source_kind="manual",
         provider=None,
+        gateway_account_key=None,
         external_transaction_id=None,
         reference=reference.strip(),
         reason=reason.strip(),
@@ -560,9 +562,10 @@ def process_verified_gateway_event(
     reused_transaction = connection.execute(
         """
         SELECT id, payment_intent_id FROM payments
-         WHERE tenant_id = %s AND provider = %s AND external_transaction_id = %s
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND external_transaction_id = %s
         """,
-        (tenant_id, provider, event.external_transaction_id),
+        (tenant_id, provider, gateway_account_key, event.external_transaction_id),
     ).fetchone()
     if reused_transaction is not None:
         _insert_gateway_event(
@@ -582,13 +585,14 @@ def process_verified_gateway_event(
         channel="gateway",
         source_kind="gateway",
         provider=provider,
+        gateway_account_key=gateway_account_key,
         external_transaction_id=event.external_transaction_id,
         reference=event.external_transaction_id,
         reason="Verified gateway payment confirmation",
         payer_name=None,
         received_at=occurred_at,
         confirmed_at=now,
-        idempotency_key=f"gateway:{provider}:{event.event_id}",
+        idempotency_key=f"gateway:{provider}:{gateway_account_key}:{event.event_id}",
         request_digest=event.payload_digest,
         created_by=None,
         payment_intent_id=intent_id,
@@ -619,7 +623,7 @@ def get_payment(
     row = connection.execute(
         """
         SELECT id, subscriber_id, payment_number, amount, currency, channel,
-               source_kind, provider, external_transaction_id, reference,
+               source_kind, provider, gateway_account_key, external_transaction_id, reference,
                reason, payer_name, received_at, confirmed_at, journal_entry_id,
                created_by, payment_intent_id, created_at
           FROM payments
@@ -631,7 +635,7 @@ def get_payment(
         raise LookupError("payment not found in the active tenant")
     keys = (
         "id", "subscriber_id", "payment_number", "amount", "currency", "channel",
-        "source_kind", "provider", "external_transaction_id", "reference",
+        "source_kind", "provider", "gateway_account_key", "external_transaction_id", "reference",
         "reason", "payer_name", "received_at", "confirmed_at", "journal_entry_id",
         "created_by", "payment_intent_id", "created_at",
     )
@@ -691,7 +695,7 @@ def list_payments(
     rows = connection.execute(
         f"""
         SELECT id, subscriber_id, payment_number, amount, currency, channel,
-               source_kind, reference, received_at, confirmed_at
+               source_kind, gateway_account_key, reference, received_at, confirmed_at
           FROM payments
          WHERE {where}
          ORDER BY confirmed_at DESC, id DESC
@@ -701,7 +705,7 @@ def list_payments(
     ).fetchall()
     keys = (
         "id", "subscriber_id", "payment_number", "amount", "currency",
-        "channel", "source_kind", "reference", "received_at", "confirmed_at",
+        "channel", "source_kind", "gateway_account_key", "reference", "received_at", "confirmed_at",
     )
     return {
         "items": [dict(zip(keys, row)) for row in rows],
