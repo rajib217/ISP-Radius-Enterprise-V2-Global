@@ -1865,6 +1865,37 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             ).fetchone()
             assert manual_journal == ("posted",)
 
+            connection.execute(
+                """
+                INSERT INTO payment_gateway_accounts (
+                    tenant_id, provider, account_key, active_credential_version,
+                    status, created_by, updated_by
+                ) VALUES (%s, 'testgateway', 'integration-merchant', NULL,
+                          'disabled', %s, %s)
+                """,
+                (tenant_id, operator_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_gateway_credential_versions (
+                    tenant_id, provider, account_key, credential_version,
+                    ciphertext, nonce, wrapped_data_key, kms_key_version, created_by
+                ) VALUES (%s, 'testgateway', 'integration-merchant', 1,
+                          %s, %s, %s, 'test-kms-version', %s)
+                """,
+                (tenant_id, b"x" * 17, b"n" * 12, b"wrapped-key", operator_id),
+            )
+            connection.execute(
+                """
+                UPDATE payment_gateway_accounts
+                   SET active_credential_version = 1, status = 'active',
+                       updated_by = %s, updated_at = now()
+                 WHERE tenant_id = %s AND provider = 'testgateway'
+                   AND account_key = 'integration-merchant'
+                """,
+                (operator_id, tenant_id),
+            )
+
             expiry = datetime.now(UTC) + timedelta(minutes=10)
             intent = create_payment_intent(
                 connection,
