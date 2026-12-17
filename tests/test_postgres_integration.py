@@ -2037,14 +2037,14 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 idempotency_key="payment-intent-second-account",
                 provider="testgateway",
                 gateway_account_key="integration-merchant-two",
-                provider_order_reference="ORDER-2001",
+                provider_order_reference="ORDER-1001",
                 amount=Decimal("75.0000"),
                 currency="BDT",
                 expires_at=datetime.now(UTC) + timedelta(minutes=10),
             )
             second_account_event = VerifiedGatewayEvent(
                 event_id="event-1001",
-                order_reference="ORDER-2001",
+                order_reference="ORDER-1001",
                 external_transaction_id="GW-TXN-1001",
                 status="confirmed",
                 amount=Decimal("75.0000"),
