@@ -1713,6 +1713,9 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
 
     from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.gateways import VerifiedGatewayEvent
+    from isp_radius.persistence.payment_gateway_credentials_repository import (
+        disable_payment_gateway_account,
+    )
     from isp_radius.billing.payments import (
         create_payment_intent,
         get_payment,
