@@ -1869,7 +1869,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     created_by=operator_id,
                     idempotency_key="payment-intent-integration-duplicate",
                     provider="testgateway",
-                gateway_account_key="integration-merchant",
+                    gateway_account_key="integration-merchant",
                     provider_order_reference="ORDER-1001",
                     amount=Decimal("300.0000"),
                     currency="BDT",
