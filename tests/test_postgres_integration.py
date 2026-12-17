@@ -178,6 +178,24 @@ def test_all_migrations_and_accounting_session_lifecycle():
                 credential_version=version, encrypted=encrypted_credentials,
             )
         assert rotated_account["credential_version"] == 2
+        with connection.transaction():
+            second_account_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                account_key="integration-merchant-two",
+            )
+        second_account_encrypted = encrypt_gateway_credentials(
+            {"merchant_id": "integration-merchant-two", "secret_key": "second-secret"},
+            tenant_id=tenant_id, provider="testgateway",
+            account_key="integration-merchant-two",
+            credential_version=second_account_version,
+            key_provider=gateway_key_provider,
+        )
+        with connection.transaction():
+            create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="testgateway", account_key="integration-merchant-two",
+                credential_version=second_account_version, encrypted=second_account_encrypted,
+            )
         tenant_two = str(uuid4())
         operator_two = str(uuid4())
         connection.execute(
@@ -1886,6 +1904,21 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 occurred_at=event_time,
                 payload_digest="a" * 64,
             )
+            wrong_account_event = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant-two",
+                event=VerifiedGatewayEvent(
+                    event_id="event-1001-wrong-account",
+                    order_reference="ORDER-1001",
+                    external_transaction_id="GW-TXN-1001",
+                    status="confirmed",
+                    amount=Decimal("300.0000"),
+                    currency="BDT",
+                    occurred_at=event_time,
+                    payload_digest="e" * 64,
+                ),
+            )
+            assert wrong_account_event["outcome"] == "rejected"
             result = process_verified_gateway_event(
                 connection, tenant_id=tenant_id, provider="testgateway",
                 gateway_account_key="integration-merchant", event=event
