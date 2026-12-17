@@ -1965,6 +1965,39 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             )
             assert retry_result["outcome"] == "confirmed"
             assert retry_result["duplicate"] is True
+            assert result["payment"]["gateway_account_key"] == "integration-merchant"
+
+            second_account_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="payment-intent-second-account",
+                provider="testgateway",
+                gateway_account_key="integration-merchant-two",
+                provider_order_reference="ORDER-2001",
+                amount=Decimal("75.0000"),
+                currency="BDT",
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+            second_account_event = VerifiedGatewayEvent(
+                event_id="event-1001",
+                order_reference="ORDER-2001",
+                external_transaction_id="GW-TXN-1001",
+                status="confirmed",
+                amount=Decimal("75.0000"),
+                currency="BDT",
+                occurred_at=datetime.now(UTC),
+                payload_digest="g" * 64,
+            )
+            second_account_result = process_verified_gateway_event(
+                connection, tenant_id=tenant_id, provider="testgateway",
+                gateway_account_key="integration-merchant-two",
+                event=second_account_event,
+            )
+            assert second_account_result["outcome"] == "confirmed"
+            assert second_account_result["payment"]["payment_number"] == "PAY-2026-000003"
+            assert second_account_result["payment"]["gateway_account_key"] == "integration-merchant-two"
 
             confirmed_intent = get_payment_intent(
                 connection, tenant_id=tenant_id, intent_id=str(intent["id"])
@@ -2041,8 +2074,8 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             )["status"] == "failed"
 
             payments = list_payments(connection, tenant_id=tenant_id, limit=10, offset=0)
-            assert payments["total"] == 2
-            assert len(payments["items"]) == 2
+            assert payments["total"] == 3
+            assert len(payments["items"]) == 3
 
         with pytest.raises(LookupError, match="not found"):
             get_payment(connection, tenant_id=str(uuid4()), payment_id=str(manual["id"]))
