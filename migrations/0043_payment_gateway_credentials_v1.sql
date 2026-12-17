@@ -147,4 +147,28 @@ ALTER TABLE payment_gateway_events
     ADD CONSTRAINT payment_gateway_events_gateway_account_required
     CHECK (gateway_account_key IS NOT NULL) NOT VALID;
 
+
+ALTER TABLE payments
+    ADD COLUMN gateway_account_key VARCHAR(64);
+
+ALTER TABLE payments
+    DROP CONSTRAINT IF EXISTS payments_tenant_id_provider_external_transaction_id_key;
+
+ALTER TABLE payments
+    ADD CONSTRAINT payments_gateway_transaction_unique
+    UNIQUE (tenant_id, provider, gateway_account_key, external_transaction_id);
+
+ALTER TABLE payments
+    ADD CONSTRAINT payments_gateway_account_fk
+    FOREIGN KEY (tenant_id, provider, gateway_account_key)
+    REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
+    ON DELETE RESTRICT;
+
+ALTER TABLE payments
+    ADD CONSTRAINT payments_gateway_account_shape
+    CHECK (
+        (source_kind = 'manual' AND gateway_account_key IS NULL)
+        OR (source_kind = 'gateway' AND gateway_account_key IS NOT NULL)
+    ) NOT VALID;
+
 COMMIT;
