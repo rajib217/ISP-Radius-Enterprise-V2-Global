@@ -28,8 +28,8 @@ from isp_radius.aaa.authentication_dispatcher import (
 from isp_radius.aaa.authorization import authorize_subscriber
 from isp_radius.aaa.protocol_capabilities import get_protocol_capabilities
 from isp_radius.api.accounting_configuration import create_accounting_configuration_router
-from isp_radius.api.accounting_reports import create_accounting_reports_router
 from isp_radius.api.accounting_report_schedules import create_accounting_report_schedule_router
+from isp_radius.api.accounting_reports import create_accounting_reports_router
 from isp_radius.api.allocations import create_allocation_router
 from isp_radius.api.credit_notes import create_credit_note_router
 from isp_radius.api.debit_notes import create_debit_note_router
