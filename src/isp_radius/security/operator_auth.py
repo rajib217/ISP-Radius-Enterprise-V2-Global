@@ -17,14 +17,14 @@ _ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "owner": frozenset({"*"}),
     "admin": frozenset({
         "mfa:self", "mfa:admin", "notifications:read", "notifications:replay",
-        "sessions:read", "billing:read", "billing:refund:approve",
+        "sessions:read", "billing:read", "billing:refund:approve", "billing:gateway:risk_review",
     }),
     "operations": frozenset({
         "mfa:self", "sessions:read", "sessions:disconnect", "nas:read", "nas:write",
     }),
     "billing": frozenset({
         "mfa:self", "billing:read", "billing:write", "invoices:read", "payments:write",
-        "billing:gateway:manage",
+        "billing:gateway:manage", "billing:gateway:risk_review",
     }),
     "support": frozenset({
         "mfa:self", "sessions:read", "subscribers:read", "tickets:write",
