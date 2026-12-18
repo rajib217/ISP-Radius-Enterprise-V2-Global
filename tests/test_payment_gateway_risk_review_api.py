@@ -95,7 +95,7 @@ def test_risk_review_queue_is_tenant_scoped_and_returns_evidence_metadata(monkey
         app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json()["items"][0]["id"] == str(review_id)
-    assert response.json()["items"][0]["ledger_posted"] if "ledger_posted" in response.json()["items"][0] else True
+    assert response.json()["items"][0]["status"] == "pending"
     assert connection.calls[0][1][0] == principal.tenant_id
 
 
