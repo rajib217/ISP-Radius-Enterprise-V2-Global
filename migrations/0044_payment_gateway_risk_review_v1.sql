@@ -17,7 +17,7 @@ CREATE TABLE payment_gateway_risk_reviews (
     payload_digest CHAR(64) NOT NULL CHECK (payload_digest ~ '^[0-9a-f]{64}$'),
     risk_level SMALLINT NOT NULL CHECK (risk_level = 1),
     status VARCHAR(16) NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'cleared', 'rejected')),
+        CHECK (status IN ('pending', 'approval_pending', 'cleared', 'rejected')),
     received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     review_requested_by UUID,
     review_requested_at TIMESTAMPTZ,
