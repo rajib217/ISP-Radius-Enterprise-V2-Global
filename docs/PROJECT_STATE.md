@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-11
+Last updated: 2026-12-18
 
 ## Repository
 - Project: ISP RADIUS Enterprise V2
@@ -28,6 +28,9 @@ Last updated: 2026-12-11
 - Huawei BNG/OLT architecture proposal merged in PR #17 (`afb0728af91bf77e590cd06ab46b9a3a64ddbb70`). It keeps BNG sessions and OLT inventory separate, requires exact model/release profiles, and prohibits unverified RPC/YANG/MIB/CLI assumptions. All three CI jobs passed in run [47300665904](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/47300665904).
 - Double-entry ledger integrity hardening merged in PR #22 (`c4e94a267edfe69300de11b42d3e9c6360b7ffa8`): account-currency composite foreign keys, serialized line mutations, immutable posted/reversed headers, and exact linked reversal validation. CI run #550 passed all three required jobs.
 - OLT device-inventory contract v1 is implemented on the current feature branch: separate capability-gated ONU, PON-port, optical-metric and alarm reads; bounded opaque-ID queries/pages; timezone-aware observations; finite Decimal optical values with explicit units; and preserved vendor alarm source codes. This is a generic domain contract, not a Huawei driver or hardware compatibility claim. See `docs/ADAPTER_CONTRACT.md`.
+
+- Payment gateway foundation: tenant-scoped encrypted merchant credentials (PR #99), provider-neutral adapter conformance (PR #97), multi-provider rollout design (PR #101), and lifecycle contract (PR #102) are merged. PR #102 adds immutable intent facts, bounded callback inputs, safe checkout URLs and exact order/amount/currency reconciliation checks. No concrete provider is production-enabled or certified.
+- SSLCommerz v4 implementation is in progress in PR #103. The initial client uses fixed sandbox/live hosts, bounded HTTPS requests, no redirects, strict duplicate-key/form parsing, BDT amount validation, trusted hosted-checkout URL validation and mandatory Order Validation API lookup. It preserves risk_level=1 as a separate review signal. Checkout/IPN lifecycle routes, durable risk-review handling, full intent/account reconciliation and sandbox certification are not yet implemented.
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
