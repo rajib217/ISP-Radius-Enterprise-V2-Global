@@ -1999,7 +1999,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 """,
                 (tenant_id, risk_review_id),
             ).fetchone()
-            assert risk_review == ("pending", 1, risk_intent["id"])
+            assert risk_review == ("pending", 1, UUID(str(risk_intent["id"])))
             assert connection.execute(
                 "SELECT count(*) FROM payments WHERE tenant_id = %s AND payment_intent_id = %s",
                 (tenant_id, risk_intent["id"]),
