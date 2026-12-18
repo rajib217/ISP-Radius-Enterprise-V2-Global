@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0043 in filename order.
+- Apply every numbered migration from 0001 through 0044 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -253,3 +253,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - The payment credential KMS encryption context is separate from the operator TOTP context. Configure `PAYMENT_GATEWAY_KMS_KEY_ID` and least-privilege KMS permissions; install the `aws-kms` optional dependency.
 - Webhooks resolve `(provider, account_key)` to a server-owned tenant binding. The body cannot choose tenant or credentials. A server-registered provider factory receives decrypted credentials only in process memory.
 - No concrete provider adapter is registered or certified by this migration. Do not enable customer payment collection until provider-specific signing/replay tests and sandbox evidence are complete.
+
+
+## Payment gateway risk review (migration 0044)
+
+- Provider transactions flagged with risk level 1 are recorded in a tenant-, provider- and merchant-account-scoped durable review queue.
+- The queue stores only normalized validation facts and a payload digest. Raw callback bodies, merchant credentials and secrets are never stored.
+- Validation ID and external transaction ID are unique within the exact merchant account to prevent replay/reuse across review records.
+- New rows must enter as pending. Review transitions are limited to pending -> cleared or pending -> rejected; identity and provider evidence are immutable and rows cannot be deleted.
+- This migration provides persistence only. It does not implement reviewer APIs, dual-control approval, notifications or ledger posting. A risk-level transaction must never reach the verified payment ledger processor before a separately authorized review workflow is completed.
