@@ -370,7 +370,11 @@ def create_payment_gateway_account_router(
         payload = _payload(await request.body())
         decision = payload.get("decision")
         reason = payload.get("reason")
-        if set(payload) != {"decision", "reason"} or decision not in {"cleared", "rejected"}:
+        if (
+            set(payload) != {"decision", "reason"}
+            or not isinstance(decision, str)
+            or decision not in {"cleared", "rejected"}
+        ):
             raise HTTPException(status_code=400, detail="Invalid risk-review decision")
         if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 500:
             raise HTTPException(status_code=422, detail="A review reason of 1 to 500 characters is required")
