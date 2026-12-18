@@ -485,3 +485,13 @@ Last updated: 2026-12-18
 - Webhook route: `POST /webhooks/payments/{provider}/{account_key}`. Tenant resolution is server-owned and does not trust request body/query data. Provider verifier factories are registered by application code and receive decrypted credentials only in process memory. Webhook traffic is rate-limited by source and account.
 - Payment intents, provider order references, event identities and external transaction identities are scoped to the exact gateway account. Integration tests cover cross-tenant alias collision, same-provider multiple merchant accounts, same order/event/transaction identifiers across different accounts, account disable and versioned reactivation.
 - No concrete gateway adapter is included or certified. No checkout/session creation, payout/refund initiation or sandbox interoperability claim is added. Provider-specific official signing/replay test vectors and staging validation remain required before production onboarding.
+
+
+## Payment gateway risk-review foundation (in progress, migration 0044)
+
+- Adds `payment_gateway_risk_reviews`, a durable queue for provider-validated risk-level-1 transactions.
+- Records tenant, provider, exact merchant account, payment intent, provider order/validation/transaction identifiers, amount, currency, provider timestamp and payload digest. Raw IPN bodies and merchant credentials are not persisted.
+- Validation IDs and external transaction IDs are unique within the merchant account. Provider evidence and intent binding are immutable; queue rows cannot be deleted.
+- Database state begins as pending and permits only pending -> approval_pending -> cleared/rejected transitions. The requesting tenant operator and deciding operator must be different; provider evidence is immutable.
+- This is persistence foundation only. No reviewer API, dual-control workflow, audit integration, notification or safe ledger-release path is implemented yet. Risk-level-1 transactions must remain uncredited.
+- SSLCommerz v4 HTTP client foundation merged in PR #103. Dedicated checkout/IPN lifecycle routes and sandbox certification remain open.
