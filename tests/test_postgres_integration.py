@@ -6,7 +6,7 @@ or psycopg is unavailable.
 import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
