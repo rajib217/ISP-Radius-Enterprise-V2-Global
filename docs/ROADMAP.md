@@ -489,8 +489,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Confirm the initial provider scope: SSLCommerz, bKash Tokenized Checkout, Nagad Online Payment and Stripe.
 - [x] Record the provider-specific lifecycle differences and security gates in `docs/MULTI_PROVIDER_PAYMENT_GATEWAY_ROLLOUT_V1.md`.
 - [x] Decide that checkout creation, notification authentication and server-side settlement reconciliation are separate adapter capabilities; the existing verified-event processor remains the only ledger boundary.
-- [ ] Extend the provider-neutral contract for checkout, notifications and reconciliation without weakening tenant/account/intent checks.
-- [ ] Implement SSLCommerz session creation, IPN intake and mandatory server-side Order Validation API verification; hold risk-level transactions for review.
+- [x] Add provider-neutral checkout, bounded notification and settlement-reconciliation lifecycle contracts with exact intent matching (merged PR #102; CI green).
+- [ ] Implement and certify SSLCommerz session creation, IPN intake and mandatory server-side Order Validation API verification; hold risk-level transactions for review. Initial strict v4 HTTP client and security tests are in progress in PR #103; lifecycle routes, durable risk-review workflow and sandbox certification remain open.
 - [ ] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
 - [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
 - [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
