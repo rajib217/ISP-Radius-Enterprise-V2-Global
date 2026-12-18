@@ -48,7 +48,8 @@ A cleared review is not a payment confirmation. It does not change payment inten
 
 ## Remaining work
 
-- Add notification delivery for review requested and decided events.
+- Migration 0045 extends the durable notification outbox with review-requested, cleared and rejected event types. Request actions notify active owner/admin/billing reviewers other than the requester; decisions notify the original requester. Notifications are deduplicated per review, event and recipient, and are delivered by the existing leased SMTP worker with bounded retries and dead-letter handling.
+- Notifications contain only the risk-review identifier, never raw provider payloads, credentials or payment secrets.
 - Implement controlled ledger release after approval.
 - Add SSLCommerz-specific IPN and validation integration and sandbox certification.
 - Do not enable SSLCommerz until provider onboarding and certification are complete.
