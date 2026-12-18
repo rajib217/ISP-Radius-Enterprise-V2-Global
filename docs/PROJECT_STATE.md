@@ -487,11 +487,11 @@ Last updated: 2026-12-18
 - No concrete gateway adapter is included or certified. No checkout/session creation, payout/refund initiation or sandbox interoperability claim is added. Provider-specific official signing/replay test vectors and staging validation remain required before production onboarding.
 
 
-## Payment gateway risk-review foundation (in progress, migration 0044)
+## Payment gateway risk-review workflow (API v1 in progress)
 
-- Adds `payment_gateway_risk_reviews`, a durable queue for provider-validated risk-level-1 transactions.
-- Records tenant, provider, exact merchant account, payment intent, provider order/validation/transaction identifiers, amount, currency, provider timestamp and payload digest. Raw IPN bodies and merchant credentials are not persisted.
-- Validation IDs and external transaction IDs are unique within the merchant account. Provider evidence and intent binding are immutable; queue rows cannot be deleted.
-- Database state begins as pending and permits only pending -> approval_pending -> cleared/rejected transitions. The requesting tenant operator and deciding operator must be different; provider evidence is immutable.
-- This is persistence foundation only. No reviewer API, dual-control workflow, audit integration, notification or safe ledger-release path is implemented yet. Risk-level-1 transactions must remain uncredited.
-- SSLCommerz v4 HTTP client foundation merged in PR #103. Dedicated checkout/IPN lifecycle routes and sandbox certification remain open.
+- Migration 0044 provides `payment_gateway_risk_reviews`, a durable tenant-, provider- and merchant-account-scoped queue for provider-validated risk-level-1 transactions. It stores normalized evidence metadata and a payload digest, never raw IPN bodies or merchant credentials.
+- Validation IDs and external transaction IDs are unique within the exact merchant account. Provider evidence and intent binding are immutable; queue rows cannot be deleted.
+- The database permits only `pending -> approval_pending -> cleared/rejected`. The requester and deciding operator must be different.
+- PR #104 merged the persistence foundation. The current follow-up branch `feature/payment-gateway-risk-review-api-v1` adds tenant-scoped queue/detail APIs, MFA-protected request/decision actions, Origin/CSRF checks, role permission and append-only audit events.
+- A cleared review explicitly does not confirm the payment intent, create a payment, post a ledger entry or credit subscriber balance. Controlled release through the existing verified-payment processor remains a separate milestone.
+- Review notifications and SSLCommerz-specific checkout/IPN lifecycle routes remain open. SSLCommerz stays disabled pending official sandbox certification.

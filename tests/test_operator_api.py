@@ -833,6 +833,7 @@ def test_operator_rbac_role_permissions_are_explicit_and_fail_closed():
     assert permissions_for_role("admin") == frozenset({
         "mfa:self", "mfa:admin", "notifications:read", "notifications:replay",
         "sessions:read", "billing:read", "billing:refund:approve",
+        "billing:gateway:risk_review",
     })
     assert "mfa:self" in permissions_for_role("operations")
     assert "mfa:self" in permissions_for_role("billing")
