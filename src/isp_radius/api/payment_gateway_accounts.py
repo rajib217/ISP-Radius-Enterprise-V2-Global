@@ -377,7 +377,10 @@ def create_payment_gateway_account_router(
         ):
             raise HTTPException(status_code=400, detail="Invalid risk-review decision")
         if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 500:
-            raise HTTPException(status_code=422, detail="A review reason of 1 to 500 characters is required")
+            raise HTTPException(
+                status_code=422,
+                detail="A review reason of 1 to 500 characters is required",
+            )
         reason = reason.strip()
         with connection.transaction():
             current = connection.execute(
@@ -392,9 +395,13 @@ def create_payment_gateway_account_router(
             if current is None:
                 raise HTTPException(status_code=404, detail="Risk review not found")
             if current[0] != "approval_pending":
-                raise HTTPException(status_code=409, detail="Risk review is not awaiting a decision")
+                raise HTTPException(
+                    status_code=409, detail="Risk review is not awaiting a decision",
+                )
             if str(current[1]) == principal.user_id:
-                raise HTTPException(status_code=409, detail="A different operator must decide this review")
+                raise HTTPException(
+                    status_code=409, detail="A different operator must decide this review",
+                )
             row = connection.execute(
                 """
                 UPDATE payment_gateway_risk_reviews
