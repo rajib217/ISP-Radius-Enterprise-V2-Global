@@ -1,12 +1,13 @@
-"""Operator API for tenant-scoped payment gateway credential lifecycle."""
+"""Operator API for tenant-scoped payment gateway account and risk-review lifecycle."""
 from __future__ import annotations
 
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
+from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     create_or_rotate_payment_gateway_credentials,
     disable_payment_gateway_account,
@@ -28,14 +29,81 @@ def _reject_duplicate_pairs(pairs):
 
 def _payload(body: bytes) -> dict[str, object]:
     if len(body) > 20_000:
-        raise HTTPException(status_code=413, detail="Payment credential request is too large")
+        raise HTTPException(status_code=413, detail="Payment gateway request is too large")
     try:
         value = json.loads(body, object_pairs_hook=_reject_duplicate_pairs)
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        raise HTTPException(status_code=400, detail="Invalid payment credential request") from None
+        raise HTTPException(status_code=400, detail="Invalid payment gateway request") from None
     if not isinstance(value, dict):
-        raise HTTPException(status_code=400, detail="Invalid payment credential request")
+        raise HTTPException(status_code=400, detail="Invalid payment gateway request")
     return value
+
+
+def _risk_review_item(row) -> dict[str, object]:
+    return {
+        "id": str(row[0]),
+        "provider": row[1],
+        "account_key": row[2],
+        "payment_intent_id": str(row[3]),
+        "order_reference": row[4],
+        "validation_id": row[5],
+        "transaction_id": row[6],
+        "amount": str(row[7]),
+        "currency": row[8],
+        "provider_occurred_at": row[9].isoformat(),
+        "risk_level": int(row[10]),
+        "status": row[11],
+        "received_at": row[12].isoformat(),
+        "review_requested_by": str(row[13]) if row[13] else None,
+        "review_requested_at": row[14].isoformat() if row[14] else None,
+        "reviewed_by": str(row[15]) if row[15] else None,
+        "reviewed_at": row[16].isoformat() if row[16] else None,
+        "review_reason": row[17],
+    }
+
+
+_RISK_REVIEW_SELECT = """
+    SELECT id, provider, gateway_account_key, payment_intent_id,
+           provider_order_reference, provider_validation_id,
+           external_transaction_id, amount::text, currency,
+           provider_occurred_at, risk_level, status, received_at,
+           review_requested_by, review_requested_at, reviewed_by,
+           reviewed_at, review_reason
+      FROM payment_gateway_risk_reviews
+"""
+
+
+def _require_recent_mfa(connection, principal: OperatorPrincipal) -> None:
+    if not operator_session_recently_mfa_verified(
+        connection, session_id=principal.session_id, max_age_seconds=600,
+    ):
+        raise HTTPException(status_code=403, detail="Recent MFA verification is required")
+
+
+def _audit_risk_review(
+    connection,
+    *,
+    principal: OperatorPrincipal,
+    request: Request,
+    action: str,
+    review_id: str,
+    metadata: dict[str, object] | None = None,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO operator_audit_events (
+            id, tenant_id, actor_user_id, actor_kind, action,
+            correlation_id, target_type, target_id, remote_ip, metadata
+        ) VALUES (%s, %s, %s, 'operator', %s, %s,
+                  'payment_gateway_risk_review', %s, %s, %s::jsonb)
+        """,
+        (
+            str(uuid4()), principal.tenant_id, principal.user_id, action,
+            request.headers.get("X-Request-ID", "")[:128] or None,
+            review_id, request.client.host if request.client else None,
+            json.dumps(metadata or {}),
+        ),
+    )
 
 
 def create_payment_gateway_account_router(
@@ -46,10 +114,11 @@ def create_payment_gateway_account_router(
     origin_guard,
     key_provider_factory=None,
 ) -> APIRouter:
-    """Create tenant-bound credential management routes without exposing secret material."""
+    """Create tenant-bound gateway account and risk-review operator routes."""
     router = APIRouter()
     database_injection = Depends(database_dependency)
     manage_injection = Depends(require_permission("billing:gateway:manage"))
+    review_injection = Depends(require_permission("billing:gateway:risk_review"))
 
     def key_provider():
         if key_provider_factory is not None:
@@ -197,5 +266,142 @@ def create_payment_gateway_account_router(
         if not disabled:
             raise HTTPException(status_code=404, detail="Payment gateway account not found")
         return {"provider": provider, "account_key": account_key, "status": "disabled"}
+
+    @router.get("/operator/payment-gateway-risk-reviews")
+    def list_risk_reviews(
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = review_injection,
+        review_status: str | None = Query(default=None, alias="status"),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        allowed = {"pending", "approval_pending", "cleared", "rejected"}
+        if review_status is not None and review_status not in allowed:
+            raise HTTPException(status_code=422, detail="Unsupported risk-review status")
+        query = _RISK_REVIEW_SELECT + " WHERE tenant_id = %s"
+        params: list[object] = [principal.tenant_id]
+        if review_status is not None:
+            query += " AND status = %s"
+            params.append(review_status)
+        query += " ORDER BY received_at DESC, id DESC LIMIT %s OFFSET %s"
+        params.extend((limit, offset))
+        rows = connection.execute(query, params).fetchall()
+        return {
+            "items": [_risk_review_item(row) for row in rows],
+            "limit": limit,
+            "offset": offset,
+        }
+
+    @router.get("/operator/payment-gateway-risk-reviews/{review_id}")
+    def get_risk_review(
+        review_id: str,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = review_injection,
+    ):
+        try:
+            normalized_id = str(UUID(review_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid risk-review identifier") from None
+        row = connection.execute(
+            _RISK_REVIEW_SELECT + " WHERE tenant_id = %s AND id = %s",
+            (principal.tenant_id, normalized_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Risk review not found")
+        return _risk_review_item(row)
+
+    @router.post("/operator/payment-gateway-risk-reviews/{review_id}/request")
+    async def request_risk_review(
+        review_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = review_injection,
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        _require_recent_mfa(connection, principal)
+        try:
+            normalized_id = str(UUID(review_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid risk-review identifier") from None
+        with connection.transaction():
+            row = connection.execute(
+                """
+                UPDATE payment_gateway_risk_reviews
+                   SET status = 'approval_pending',
+                       review_requested_by = %s,
+                       review_requested_at = now()
+                 WHERE tenant_id = %s AND id = %s AND status = 'pending'
+                RETURNING id
+                """,
+                (principal.user_id, principal.tenant_id, normalized_id),
+            ).fetchone()
+            if row is None:
+                exists = connection.execute(
+                    "SELECT 1 FROM payment_gateway_risk_reviews WHERE tenant_id = %s AND id = %s",
+                    (principal.tenant_id, normalized_id),
+                ).fetchone()
+                if exists is None:
+                    raise HTTPException(status_code=404, detail="Risk review not found")
+                raise HTTPException(status_code=409, detail="Risk review is not pending")
+            _audit_risk_review(
+                connection, principal=principal, request=request,
+                action="billing.payment_gateway.risk_review.requested",
+                review_id=normalized_id,
+            )
+        return {"id": normalized_id, "status": "approval_pending"}
+
+    @router.post("/operator/payment-gateway-risk-reviews/{review_id}/decision")
+    async def decide_risk_review(
+        review_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = review_injection,
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        _require_recent_mfa(connection, principal)
+        try:
+            normalized_id = str(UUID(review_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid risk-review identifier") from None
+        payload = _payload(await request.body())
+        decision = payload.get("decision")
+        reason = payload.get("reason")
+        if set(payload) != {"decision", "reason"} or decision not in {"cleared", "rejected"}:
+            raise HTTPException(status_code=400, detail="Invalid risk-review decision")
+        if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 500:
+            raise HTTPException(status_code=422, detail="A review reason of 1 to 500 characters is required")
+        reason = reason.strip()
+        with connection.transaction():
+            row = connection.execute(
+                """
+                UPDATE payment_gateway_risk_reviews
+                   SET status = %s, reviewed_by = %s,
+                       reviewed_at = now(), review_reason = %s
+                 WHERE tenant_id = %s AND id = %s AND status = 'approval_pending'
+                RETURNING id, review_requested_by
+                """,
+                (decision, principal.user_id, reason, principal.tenant_id, normalized_id),
+            ).fetchone()
+            if row is None:
+                exists = connection.execute(
+                    "SELECT status FROM payment_gateway_risk_reviews WHERE tenant_id = %s AND id = %s",
+                    (principal.tenant_id, normalized_id),
+                ).fetchone()
+                if exists is None:
+                    raise HTTPException(status_code=404, detail="Risk review not found")
+                raise HTTPException(status_code=409, detail="Risk review is not awaiting a decision")
+            if str(row[1]) == principal.user_id:
+                raise HTTPException(status_code=409, detail="A different operator must decide this review")
+            _audit_risk_review(
+                connection, principal=principal, request=request,
+                action=f"billing.payment_gateway.risk_review.{decision}",
+                review_id=normalized_id,
+                metadata={"reason": reason},
+            )
+        return {"id": normalized_id, "status": decision, "ledger_posted": False}
 
     return router
