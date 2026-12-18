@@ -8,8 +8,8 @@ from __future__ import annotations
 import json
 import re
 import ssl
-from dataclasses import dataclass
 from collections.abc import Callable
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
 from urllib.error import HTTPError, URLError
