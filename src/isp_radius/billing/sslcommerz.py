@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
 from typing import Callable
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
     Request,
@@ -222,7 +222,7 @@ class SSLCommerzV4Client:
             self._request(
                 f"{self._base_url}/gwprocess/v4/api.php",
                 method="POST",
-                data=urlencode(fields).encode("ascii"),
+                data=urlencode(fields).encode("utf-8"),
             )
         )
         session_key = response.get("sessionkey")
