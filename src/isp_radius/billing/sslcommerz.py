@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
 from typing import Callable
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
     Request,
@@ -70,6 +70,39 @@ class SSLCommerzValidation:
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+
+def parse_ipn_form(raw_body: bytes) -> dict[str, str]:
+    """Parse a bounded SSLCommerz form IPN, rejecting ambiguous fields."""
+    if not isinstance(raw_body, bytes):
+        raise SSLCommerzError("SSLCommerz IPN body is malformed")
+    if len(raw_body) > 32_768:
+        raise SSLCommerzError("SSLCommerz IPN body is too large")
+    try:
+        decoded = raw_body.decode("utf-8", errors="strict")
+        pairs = parse_qsl(
+            decoded,
+            keep_blank_values=True,
+            strict_parsing=True,
+            encoding="utf-8",
+            errors="strict",
+            max_num_fields=64,
+            separator="&",
+        )
+    except (UnicodeDecodeError, ValueError):
+        raise SSLCommerzError("SSLCommerz IPN body is malformed") from None
+    result: dict[str, str] = {}
+    for key, value in pairs:
+        if not key or key in result:
+            raise SSLCommerzError("SSLCommerz IPN contains a duplicate or empty field")
+        if len(key) > 64 or len(value) > 4096:
+            raise SSLCommerzError("SSLCommerz IPN field exceeds its size limit")
+        result[key] = value
+    if not result:
+        raise SSLCommerzError("SSLCommerz IPN body is malformed")
+    return result
+
 
 
 def _reject_duplicate_pairs(pairs):
