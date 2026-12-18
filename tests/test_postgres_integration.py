@@ -2031,8 +2031,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 """,
                 (operator_id, tenant_id, risk_review_id),
             )
-            with pytest.raises(psycopg.errors.RaiseException, match="different operator"):
-                with connection.transaction():
+            with pytest.raises(psycopg.errors.RaiseException, match="different operator"), connection.transaction():
                     connection.execute(
                         """
                         UPDATE payment_gateway_risk_reviews
@@ -2060,8 +2059,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 (tenant_id, risk_intent["id"]),
             ).fetchone()[0] == 0
 
-            with pytest.raises(psycopg.errors.RaiseException, match="immutable"):
-                with connection.transaction():
+            with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
                     connection.execute(
                         """
                         UPDATE payment_gateway_risk_reviews
