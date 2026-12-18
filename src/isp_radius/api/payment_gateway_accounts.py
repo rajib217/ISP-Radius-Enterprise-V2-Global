@@ -376,26 +376,33 @@ def create_payment_gateway_account_router(
             raise HTTPException(status_code=422, detail="A review reason of 1 to 500 characters is required")
         reason = reason.strip()
         with connection.transaction():
+            current = connection.execute(
+                """
+                SELECT status, review_requested_by
+                  FROM payment_gateway_risk_reviews
+                 WHERE tenant_id = %s AND id = %s
+                 FOR UPDATE
+                """,
+                (principal.tenant_id, normalized_id),
+            ).fetchone()
+            if current is None:
+                raise HTTPException(status_code=404, detail="Risk review not found")
+            if current[0] != "approval_pending":
+                raise HTTPException(status_code=409, detail="Risk review is not awaiting a decision")
+            if str(current[1]) == principal.user_id:
+                raise HTTPException(status_code=409, detail="A different operator must decide this review")
             row = connection.execute(
                 """
                 UPDATE payment_gateway_risk_reviews
                    SET status = %s, reviewed_by = %s,
                        reviewed_at = now(), review_reason = %s
                  WHERE tenant_id = %s AND id = %s AND status = 'approval_pending'
-                RETURNING id, review_requested_by
+                RETURNING id
                 """,
                 (decision, principal.user_id, reason, principal.tenant_id, normalized_id),
             ).fetchone()
             if row is None:
-                exists = connection.execute(
-                    "SELECT status FROM payment_gateway_risk_reviews WHERE tenant_id = %s AND id = %s",
-                    (principal.tenant_id, normalized_id),
-                ).fetchone()
-                if exists is None:
-                    raise HTTPException(status_code=404, detail="Risk review not found")
                 raise HTTPException(status_code=409, detail="Risk review is not awaiting a decision")
-            if str(row[1]) == principal.user_id:
-                raise HTTPException(status_code=409, detail="A different operator must decide this review")
             _audit_risk_review(
                 connection, principal=principal, request=request,
                 action=f"billing.payment_gateway.risk_review.{decision}",
