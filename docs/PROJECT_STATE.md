@@ -492,6 +492,6 @@ Last updated: 2026-12-18
 - Adds `payment_gateway_risk_reviews`, a durable queue for provider-validated risk-level-1 transactions.
 - Records tenant, provider, exact merchant account, payment intent, provider order/validation/transaction identifiers, amount, currency, provider timestamp and payload digest. Raw IPN bodies and merchant credentials are not persisted.
 - Validation IDs and external transaction IDs are unique within the merchant account. Provider evidence and intent binding are immutable; queue rows cannot be deleted.
-- Database state begins as pending and permits only pending -> cleared/rejected decisions with a tenant member recorded as reviewer.
+- Database state begins as pending and permits only pending -> approval_pending -> cleared/rejected transitions. The requesting tenant operator and deciding operator must be different; provider evidence is immutable.
 - This is persistence foundation only. No reviewer API, dual-control workflow, audit integration, notification or safe ledger-release path is implemented yet. Risk-level-1 transactions must remain uncredited.
 - SSLCommerz v4 HTTP client foundation merged in PR #103. Dedicated checkout/IPN lifecycle routes and sandbox certification remain open.
