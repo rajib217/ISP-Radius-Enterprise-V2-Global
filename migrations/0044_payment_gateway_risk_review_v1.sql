@@ -50,6 +50,35 @@ CREATE INDEX payment_gateway_risk_reviews_queue_idx
     ON payment_gateway_risk_reviews (tenant_id, received_at)
     WHERE status = 'pending';
 
+CREATE FUNCTION validate_payment_gateway_risk_review_intent()
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+DECLARE
+    intent RECORD;
+BEGIN
+    SELECT provider, gateway_account_key, provider_order_reference,
+           amount, currency, created_at, expires_at
+      INTO intent
+      FROM payment_intents
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_intent_id
+     FOR UPDATE;
+    IF NOT FOUND
+       OR intent.provider IS DISTINCT FROM NEW.provider
+       OR intent.gateway_account_key IS DISTINCT FROM NEW.gateway_account_key
+       OR intent.provider_order_reference IS DISTINCT FROM NEW.provider_order_reference
+       OR intent.amount IS DISTINCT FROM NEW.amount
+       OR intent.currency IS DISTINCT FROM NEW.currency
+       OR NEW.provider_occurred_at < intent.created_at
+       OR NEW.provider_occurred_at > intent.expires_at THEN
+        RAISE EXCEPTION 'Risk review evidence does not match its payment intent';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER payment_gateway_risk_reviews_intent_match
+BEFORE INSERT ON payment_gateway_risk_reviews
+FOR EACH ROW EXECUTE FUNCTION validate_payment_gateway_risk_review_intent();
+
 CREATE FUNCTION guard_payment_gateway_risk_review()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
