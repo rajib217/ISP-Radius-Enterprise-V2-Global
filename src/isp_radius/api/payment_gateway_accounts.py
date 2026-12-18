@@ -109,7 +109,6 @@ def _audit_risk_review(
     )
 
 
-
 def _enqueue_risk_review_notifications(
     connection, *, tenant_id: str, review_id: str, event_type: str,
     recipient_ids: list[str],
