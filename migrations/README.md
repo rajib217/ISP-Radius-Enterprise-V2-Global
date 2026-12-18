@@ -260,5 +260,5 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Provider transactions flagged with risk level 1 are recorded in a tenant-, provider- and merchant-account-scoped durable review queue.
 - The queue stores only normalized validation facts and a payload digest. Raw callback bodies, merchant credentials and secrets are never stored.
 - Validation ID and external transaction ID are unique within the exact merchant account to prevent replay/reuse across review records.
-- New rows must enter as pending. Review transitions are limited to pending -> cleared or pending -> rejected; identity and provider evidence are immutable and rows cannot be deleted.
+- New rows must enter as pending. Review transitions require two distinct tenant operators: pending -> approval_pending -> cleared/rejected. The requester cannot decide their own review; identity and provider evidence are immutable and rows cannot be deleted.
 - This migration provides persistence only. It does not implement reviewer APIs, dual-control approval, notifications or ledger posting. A risk-level transaction must never reach the verified payment ledger processor before a separately authorized review workflow is completed.
