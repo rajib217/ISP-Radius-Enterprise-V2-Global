@@ -1,6 +1,5 @@
 from contextlib import nullcontext
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
