@@ -51,7 +51,7 @@ CREATE INDEX payment_gateway_risk_reviews_queue_idx
     WHERE status = 'pending';
 
 CREATE FUNCTION validate_payment_gateway_risk_review_intent()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $risk_review_intent$
 DECLARE
     intent RECORD;
 BEGIN
@@ -75,14 +75,14 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$risk_review_intent$;
 
 CREATE TRIGGER payment_gateway_risk_reviews_intent_match
 BEFORE INSERT ON payment_gateway_risk_reviews
 FOR EACH ROW EXECUTE FUNCTION validate_payment_gateway_risk_review_intent();
 
 CREATE FUNCTION guard_payment_gateway_risk_review()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql AS $risk_review_guard$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'Payment gateway risk reviews cannot be deleted';
@@ -117,7 +117,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$$;
+$risk_review_guard$;
 
 CREATE TRIGGER payment_gateway_risk_reviews_guard
 BEFORE INSERT OR UPDATE OR DELETE ON payment_gateway_risk_reviews
