@@ -46,6 +46,18 @@ _EVENT_TEXT = {
         "An administrator revoked an MFA enrollment invitation for your operator account.",
         "If you still need to enroll an authenticator, contact your system administrator.",
     ),
+    "billing.risk_review.requested": (
+        "A payment gateway transaction is awaiting your independent risk review.",
+        "Open the operator console to inspect the tenant-scoped provider evidence. Do not approve a review you requested.",
+    ),
+    "billing.risk_review.cleared": (
+        "Your requested payment gateway risk review was cleared by another operator.",
+        "The review decision does not itself post a payment or credit a subscriber balance.",
+    ),
+    "billing.risk_review.rejected": (
+        "Your requested payment gateway risk review was rejected by another operator.",
+        "No payment or subscriber credit was posted. Contact an authorized administrator if further investigation is required.",
+    ),
 }
 
 
