@@ -443,5 +443,11 @@ def test_payment_gateway_risk_review_notifications_are_non_crediting():
     assert "billing.risk_review.requested" in _EVENT_TEXT
     assert "billing.risk_review.cleared" in _EVENT_TEXT
     assert "billing.risk_review.rejected" in _EVENT_TEXT
-    assert "does not itself post a payment" in _EVENT_TEXT["billing.risk_review.cleared"][1]
-    assert "No payment or subscriber credit was posted" in _EVENT_TEXT["billing.risk_review.rejected"][1]
+    assert (
+        "does not itself post a payment"
+        in _EVENT_TEXT["billing.risk_review.cleared"][1]
+    )
+    assert (
+        "No payment or subscriber credit was posted"
+        in _EVENT_TEXT["billing.risk_review.rejected"][1]
+    )
