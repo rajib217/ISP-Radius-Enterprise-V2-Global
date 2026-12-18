@@ -55,7 +55,7 @@ def test_gateway_intent_accepts_server_owned_payment_facts():
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
-        ("amount", Decimal("0"), "positive Decimal"),
+        ("amount", Decimal(0), "positive Decimal"),
         ("amount", Decimal("NaN"), "positive Decimal"),
         ("amount", 125.0, "positive Decimal"),
         ("currency", "bdt", "currency"),
