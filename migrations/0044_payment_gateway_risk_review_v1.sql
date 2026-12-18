@@ -19,6 +19,8 @@ CREATE TABLE payment_gateway_risk_reviews (
     status VARCHAR(16) NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'cleared', 'rejected')),
     received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    review_requested_by UUID,
+    review_requested_at TIMESTAMPTZ,
     reviewed_by UUID,
     reviewed_at TIMESTAMPTZ,
     review_reason VARCHAR(500),
@@ -31,17 +33,25 @@ CREATE TABLE payment_gateway_risk_reviews (
     FOREIGN KEY (tenant_id, payment_intent_id)
         REFERENCES payment_intents (tenant_id, id)
         ON DELETE RESTRICT,
-    FOREIGN KEY (reviewed_by)
-        REFERENCES operator_users (id) ON DELETE RESTRICT,
+    FOREIGN KEY (tenant_id, review_requested_by)
+        REFERENCES operator_tenant_memberships (tenant_id, user_id)
+        ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, reviewed_by)
         REFERENCES operator_tenant_memberships (tenant_id, user_id)
         ON DELETE RESTRICT,
     CHECK (
-        (status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL
-         AND review_reason IS NULL)
+        (status = 'pending' AND review_requested_by IS NULL
+         AND review_requested_at IS NULL AND reviewed_by IS NULL
+         AND reviewed_at IS NULL AND review_reason IS NULL)
         OR
-        (status IN ('cleared', 'rejected') AND reviewed_by IS NOT NULL
+        (status = 'approval_pending' AND review_requested_by IS NOT NULL
+         AND review_requested_at IS NOT NULL AND reviewed_by IS NULL
+         AND reviewed_at IS NULL AND review_reason IS NULL)
+        OR
+        (status IN ('cleared', 'rejected') AND review_requested_by IS NOT NULL
+         AND review_requested_at IS NOT NULL AND reviewed_by IS NOT NULL
          AND reviewed_at IS NOT NULL AND review_reason IS NOT NULL
+         AND review_requested_by <> reviewed_by
          AND length(btrim(review_reason)) BETWEEN 1 AND 500)
     )
 );
@@ -88,15 +98,14 @@ BEGIN
         RAISE EXCEPTION 'Payment gateway risk reviews cannot be deleted';
     END IF;
     IF TG_OP = 'INSERT' THEN
-        IF NEW.status <> 'pending' OR NEW.reviewed_by IS NOT NULL
+        IF NEW.status <> 'pending' OR NEW.review_requested_by IS NOT NULL
+           OR NEW.review_requested_at IS NOT NULL OR NEW.reviewed_by IS NOT NULL
            OR NEW.reviewed_at IS NOT NULL OR NEW.review_reason IS NOT NULL THEN
             RAISE EXCEPTION 'Risk reviews must enter the queue as pending';
         END IF;
         RETURN NEW;
     END IF;
-    IF OLD.status <> 'pending'
-       OR NEW.status NOT IN ('cleared', 'rejected')
-       OR NEW.id IS DISTINCT FROM OLD.id
+    IF NEW.id IS DISTINCT FROM OLD.id
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
        OR NEW.provider IS DISTINCT FROM OLD.provider
        OR NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key
@@ -109,11 +118,30 @@ BEGIN
        OR NEW.provider_occurred_at IS DISTINCT FROM OLD.provider_occurred_at
        OR NEW.payload_digest IS DISTINCT FROM OLD.payload_digest
        OR NEW.risk_level IS DISTINCT FROM OLD.risk_level
-       OR NEW.received_at IS DISTINCT FROM OLD.received_at
-       OR NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL
-       OR NEW.review_reason IS NULL
-       OR length(btrim(NEW.review_reason)) NOT BETWEEN 1 AND 500 THEN
-        RAISE EXCEPTION 'Invalid or immutable payment gateway risk review transition';
+       OR NEW.received_at IS DISTINCT FROM OLD.received_at THEN
+        RAISE EXCEPTION 'Risk review provider evidence is immutable';
+    END IF;
+    IF OLD.status = 'pending' THEN
+        IF NEW.status <> 'approval_pending'
+           OR NEW.review_requested_by IS NULL
+           OR NEW.review_requested_at IS NULL
+           OR NEW.reviewed_by IS NOT NULL OR NEW.reviewed_at IS NOT NULL
+           OR NEW.review_reason IS NOT NULL THEN
+            RAISE EXCEPTION 'Risk review must be requested before a separate approval';
+        END IF;
+    ELSIF OLD.status = 'approval_pending' THEN
+        IF NEW.status NOT IN ('cleared', 'rejected')
+           OR NEW.review_requested_by IS DISTINCT FROM OLD.review_requested_by
+           OR NEW.review_requested_at IS DISTINCT FROM OLD.review_requested_at
+           OR NEW.reviewed_by IS NULL
+           OR NEW.reviewed_by = OLD.review_requested_by
+           OR NEW.reviewed_at IS NULL
+           OR NEW.review_reason IS NULL
+           OR length(btrim(NEW.review_reason)) NOT BETWEEN 1 AND 500 THEN
+            RAISE EXCEPTION 'Risk review decision requires a different operator';
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'Risk review decision is terminal';
     END IF;
     RETURN NEW;
 END;
