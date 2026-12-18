@@ -435,3 +435,13 @@ def test_smtp_transport_failures_retry_but_authentication_rejection_dead_letters
             assert finished[0][1]["delay"] == 5
         else:
             assert "delay" not in finished[0][1]
+
+
+def test_payment_gateway_risk_review_notifications_are_non_crediting():
+    from isp_radius.worker.notification_dispatcher import _EVENT_TEXT
+
+    assert "billing.risk_review.requested" in _EVENT_TEXT
+    assert "billing.risk_review.cleared" in _EVENT_TEXT
+    assert "billing.risk_review.rejected" in _EVENT_TEXT
+    assert "does not itself post a payment" in _EVENT_TEXT["billing.risk_review.cleared"][1]
+    assert "No payment or subscriber credit was posted" in _EVENT_TEXT["billing.risk_review.rejected"][1]
