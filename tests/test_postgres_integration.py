@@ -2004,6 +2004,62 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 "SELECT count(*) FROM payments WHERE tenant_id = %s AND payment_intent_id = %s",
                 (tenant_id, risk_intent["id"]),
             ).fetchone()[0] == 0
+
+            second_operator_id = str(uuid4())
+            connection.execute(
+                "INSERT INTO operator_users (id, email, password_hash) VALUES (%s, %s, %s)",
+                (
+                    second_operator_id,
+                    "risk-reviewer@example.test",
+                    hash_subscriber_password("second-operator-test-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'viewer')
+                """,
+                (tenant_id, second_operator_id),
+            )
+            connection.execute(
+                """
+                UPDATE payment_gateway_risk_reviews
+                   SET status = 'approval_pending',
+                       review_requested_by = %s,
+                       review_requested_at = now()
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (operator_id, tenant_id, risk_review_id),
+            )
+            with connection.transaction():
+                with pytest.raises(psycopg.errors.RaiseException, match="different operator"):
+                    connection.execute(
+                        """
+                        UPDATE payment_gateway_risk_reviews
+                           SET status = 'cleared', reviewed_by = %s,
+                               reviewed_at = now(), review_reason = 'Same operator attempt'
+                         WHERE tenant_id = %s AND id = %s
+                        """,
+                        (operator_id, tenant_id, risk_review_id),
+                    )
+            connection.execute(
+                """
+                UPDATE payment_gateway_risk_reviews
+                   SET status = 'cleared', reviewed_by = %s,
+                       reviewed_at = now(), review_reason = 'Independent review passed'
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (second_operator_id, tenant_id, risk_review_id),
+            )
+            assert connection.execute(
+                "SELECT status FROM payment_gateway_risk_reviews WHERE tenant_id = %s AND id = %s",
+                (tenant_id, risk_review_id),
+            ).fetchone()[0] == "cleared"
+            assert connection.execute(
+                "SELECT count(*) FROM payments WHERE tenant_id = %s AND payment_intent_id = %s",
+                (tenant_id, risk_intent["id"]),
+            ).fetchone()[0] == 0
+
             with connection.transaction():
                 with pytest.raises(psycopg.errors.RaiseException, match="immutable"):
                     connection.execute(
