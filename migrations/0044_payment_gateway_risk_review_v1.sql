@@ -12,7 +12,7 @@ CREATE TABLE payment_gateway_risk_reviews (
     provider_validation_id VARCHAR(160) NOT NULL,
     external_transaction_id VARCHAR(160) NOT NULL,
     amount NUMERIC(19,4) NOT NULL CHECK (amount > 0),
-    currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}'),
     provider_occurred_at TIMESTAMPTZ NOT NULL,
     payload_digest CHAR(64) NOT NULL CHECK (payload_digest ~ '^[0-9a-f]{64}$'),
     risk_level SMALLINT NOT NULL CHECK (risk_level = 1),
@@ -61,8 +61,10 @@ BEGIN
       FROM payment_intents
      WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_intent_id
      FOR UPDATE;
-    IF NOT FOUND
-       OR intent.provider IS DISTINCT FROM NEW.provider
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Risk review payment intent does not exist';
+    END IF;
+    IF intent.provider IS DISTINCT FROM NEW.provider
        OR intent.gateway_account_key IS DISTINCT FROM NEW.gateway_account_key
        OR intent.provider_order_reference IS DISTINCT FROM NEW.provider_order_reference
        OR intent.amount IS DISTINCT FROM NEW.amount
