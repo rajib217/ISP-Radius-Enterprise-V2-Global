@@ -9,11 +9,11 @@ import json
 import re
 import ssl
 from dataclasses import dataclass
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
-from typing import Callable
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
     Request,
