@@ -7,7 +7,10 @@ from uuid import UUID, uuid4
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
-from isp_radius.persistence.operator_repository import operator_session_recently_mfa_verified
+from isp_radius.persistence.operator_repository import (
+    enqueue_operator_security_notification,
+    operator_session_recently_mfa_verified,
+)
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     create_or_rotate_payment_gateway_credentials,
     disable_payment_gateway_account,
@@ -104,6 +107,24 @@ def _audit_risk_review(
             json.dumps(metadata or {}),
         ),
     )
+
+
+
+def _enqueue_risk_review_notifications(
+    connection, *, tenant_id: str, review_id: str, event_type: str,
+    recipient_ids: list[str],
+) -> None:
+    """Write deduplicated, non-secret review alerts in the state-change transaction."""
+    for recipient_id in sorted(set(recipient_ids)):
+        enqueue_operator_security_notification(
+            connection,
+            notification_id=str(uuid4()),
+            tenant_id=tenant_id,
+            recipient_user_id=recipient_id,
+            event_type=event_type,
+            dedupe_key=f"gateway-risk-review:{review_id}:{event_type}:{recipient_id}",
+            payload={"risk_review_id": review_id},
+        )
 
 
 def create_payment_gateway_account_router(
@@ -350,6 +371,28 @@ def create_payment_gateway_account_router(
                 action="billing.payment_gateway.risk_review.requested",
                 review_id=normalized_id,
             )
+            reviewers = connection.execute(
+                """
+                SELECT membership.user_id
+                  FROM operator_tenant_memberships AS membership
+                  JOIN operator_users AS operator
+                    ON operator.id = membership.user_id
+                 WHERE membership.tenant_id = %s
+                   AND membership.status = 'active'
+                   AND membership.role IN ('owner', 'admin', 'billing')
+                   AND operator.status = 'active'
+                   AND membership.user_id <> %s
+                 ORDER BY membership.user_id
+                """,
+                (principal.tenant_id, principal.user_id),
+            ).fetchall()
+            _enqueue_risk_review_notifications(
+                connection,
+                tenant_id=principal.tenant_id,
+                review_id=normalized_id,
+                event_type="billing.risk_review.requested",
+                recipient_ids=[str(item[0]) for item in reviewers],
+            )
         return {"id": normalized_id, "status": "approval_pending"}
 
     @router.post("/operator/payment-gateway-risk-reviews/{review_id}/decision")
@@ -420,6 +463,22 @@ def create_payment_gateway_account_router(
                 review_id=normalized_id,
                 metadata={"reason": reason},
             )
+            requester = connection.execute(
+                """
+                SELECT review_requested_by
+                  FROM payment_gateway_risk_reviews
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (principal.tenant_id, normalized_id),
+            ).fetchone()
+            if requester is not None and requester[0] is not None:
+                _enqueue_risk_review_notifications(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    review_id=normalized_id,
+                    event_type=f"billing.risk_review.{decision}",
+                    recipient_ids=[str(requester[0])],
+                )
         return {"id": normalized_id, "status": decision, "ledger_posted": False}
 
     return router
