@@ -329,7 +329,10 @@ def create_sslcommerz_webhook_router(
                     connection, provider="sslcommerz", account_key=account_key,
                 )
                 if account is None or account["tenant_id"] != principal.tenant_id:
-                    raise HTTPException(status_code=409, detail="SSLCommerz merchant account is not active")
+                    raise HTTPException(
+                        status_code=409,
+                        detail="SSLCommerz merchant account is not active",
+                    )
                 credentials = decrypt_gateway_credentials(
                     account["encrypted"],
                     tenant_id=account["tenant_id"],
