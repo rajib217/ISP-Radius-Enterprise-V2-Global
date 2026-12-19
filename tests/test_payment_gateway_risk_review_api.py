@@ -157,3 +157,26 @@ def test_distinct_operator_can_decide_and_audit_without_posting_ledger(monkeypat
     assert audit[1][1] == principal.tenant_id
     assert audit[1][2] == principal.user_id
     assert audit[1][3] == "billing.payment_gateway.risk_review.cleared"
+
+
+def test_risk_review_notification_enqueue_is_deduplicated_per_recipient(monkeypatch):
+    from isp_radius.api.payment_gateway_accounts import _enqueue_risk_review_notifications
+
+    queued = []
+    monkeypatch.setattr(
+        "isp_radius.api.payment_gateway_accounts.enqueue_operator_security_notification",
+        lambda connection, **kwargs: queued.append(kwargs) or True,
+    )
+    review_id = str(uuid4())
+    recipients = [str(uuid4()), str(uuid4())]
+    _enqueue_risk_review_notifications(
+        object(),
+        tenant_id=str(uuid4()),
+        review_id=review_id,
+        event_type="billing.risk_review.requested",
+        recipient_ids=[recipients[0], recipients[1], recipients[0]],
+    )
+    assert len(queued) == 2
+    assert {item["recipient_user_id"] for item in queued} == set(recipients)
+    assert all(item["payload"] == {"risk_review_id": review_id} for item in queued)
+    assert len({item["dedupe_key"] for item in queued}) == 2
