@@ -1,12 +1,14 @@
 from contextlib import nullcontext
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
-from isp_radius.billing.sslcommerz import SSLCommerzValidation
+from isp_radius.billing.sslcommerz import SSLCommerzCheckout, SSLCommerzValidation
+from isp_radius.security.operator_auth import OperatorPrincipal
 
 
 class FakeConnection:
@@ -181,3 +183,206 @@ def test_ipn_rejects_invalid_provider_callback_status(monkeypatch):
     )
     assert response.status_code == 422
     assert provider_client.notifications == []
+
+
+
+class _CheckoutConnection(FakeConnection):
+    def __init__(self, *, tenant_id, intent_id):
+        self.tenant_id = tenant_id
+        self.intent_id = intent_id
+        self.executed = []
+
+    def execute(self, query, params=None):
+        self.executed.append((query, params))
+        if "SELECT provider, gateway_account_key" in query:
+            return SimpleNamespace(
+                fetchone=lambda: ("sslcommerz", "merchant-bd-01"),
+                rowcount=1,
+            )
+        return SimpleNamespace(fetchone=lambda: None, rowcount=1)
+
+
+class _FakeCheckoutClient:
+    def __init__(self):
+        self.calls = []
+
+    def create_checkout(self, **kwargs):
+        self.calls.append(kwargs)
+        return SSLCommerzCheckout(
+            session_key="session-123",
+            gateway_page_url="https://sandbox.sslcommerz.com/gwprocess/v4/example",
+        )
+
+
+def _checkout_app(monkeypatch, *, reservation):
+    tenant_id = str(uuid4())
+    intent_id = str(uuid4())
+    actor_id = str(uuid4())
+    connection = _CheckoutConnection(tenant_id=tenant_id, intent_id=intent_id)
+    principal = OperatorPrincipal(
+        user_id=actor_id,
+        email="operator@example.test",
+        tenant_id=tenant_id,
+        role="owner",
+        session_id=str(uuid4()),
+        csrf_token_hash="c" * 64,
+    )
+    provider_client = _FakeCheckoutClient()
+    observed = {}
+
+    def database_dependency():
+        yield connection
+
+    def require_permission(_permission):
+        return lambda: principal
+
+    def reserve(_connection, **kwargs):
+        observed["reservation_args"] = kwargs
+        return reservation
+
+    monkeypatch.setenv("SSLCOMMERZ_PUBLIC_BASE_URL", "https://api.example.test")
+    monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.resolve_active_payment_gateway_credential",
+        lambda *_args, **_kwargs: {
+            "tenant_id": tenant_id,
+            "provider": "sslcommerz",
+            "account_key": "merchant-bd-01",
+            "credential_version": 1,
+            "encrypted": object(),
+        },
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.decrypt_gateway_credentials",
+        lambda *_args, **_kwargs: {
+            "store_id": "store-id",
+            "store_passwd": "store-password",
+            "environment": "sandbox",
+        },
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.reserve_sslcommerz_checkout", reserve,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.complete_sslcommerz_checkout",
+        lambda _connection, **kwargs: observed.update({"completed": kwargs}),
+    )
+    app = FastAPI()
+    app.include_router(
+        create_sslcommerz_webhook_router(
+            database_dependency=database_dependency,
+            credential_key_provider_factory=lambda: object(),
+            client_factory=lambda _credentials: provider_client,
+            require_permission=require_permission,
+            csrf_guard=lambda *_args, **_kwargs: None,
+            origin_guard=lambda *_args, **_kwargs: None,
+        )
+    )
+    return (
+        TestClient(app), connection, tenant_id, intent_id,
+        provider_client, observed,
+    )
+
+
+def test_operator_checkout_uses_server_owned_intent_and_platform_callbacks(monkeypatch):
+    reservation = {
+        "status": "creating",
+        "session_id": str(uuid4()),
+        "intent_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "customer_name": "Subscriber Name",
+        "amount": Decimal("125.00"),
+        "currency": "BDT",
+        "account_key": "merchant-bd-01",
+        "order_reference": "ISPORDER1001",
+        "duplicate": False,
+    }
+    client, connection, tenant_id, intent_id, provider_client, observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        json={
+            "customer_email": "Customer@Example.com",
+            "customer_phone": "+880 1700-000-000",
+        },
+        headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["checkout_url"] == (
+        "https://sandbox.sslcommerz.com/gwprocess/v4/example"
+    )
+    assert observed["reservation_args"]["tenant_id"] == tenant_id
+    assert observed["reservation_args"]["intent_id"] == intent_id
+    assert len(observed["reservation_args"]["customer_data_digest"]) == 64
+    assert observed["completed"]["provider_session_key"] == "session-123"
+    checkout_args = provider_client.calls[0]
+    assert checkout_args["transaction_id"] == "ISPORDER1001"
+    assert checkout_args["customer_name"] == "Subscriber Name"
+    assert checkout_args["customer_email"] == "customer@example.com"
+    assert checkout_args["customer_phone"] == "+880170000000"
+    assert checkout_args["success_url"] == (
+        f"https://api.example.test/payments/sslcommerz/return/success?intent_id={intent_id}"
+    )
+    assert checkout_args["fail_url"].endswith(
+        f"/payments/sslcommerz/return/fail?intent_id={intent_id}"
+    )
+    assert checkout_args["cancel_url"].endswith(
+        f"/payments/sslcommerz/return/cancel?intent_id={intent_id}"
+    )
+    assert checkout_args["ipn_url"] == (
+        "https://api.example.test/webhooks/payments/sslcommerz/merchant-bd-01"
+    )
+    assert not any(
+        "Customer@Example.com" in str(params) or "+880170000000" in str(params)
+        for _query, params in connection.executed
+    )
+
+
+def test_checkout_retry_returns_existing_session_without_provider_call(monkeypatch):
+    reservation = {
+        "status": "created",
+        "session_id": str(uuid4()),
+        "checkout_url": "https://sandbox.sslcommerz.com/gwprocess/v4/existing",
+        "intent_id": str(uuid4()),
+        "duplicate": True,
+    }
+    client, _connection, _tenant_id, intent_id, provider_client, _observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        json={
+            "customer_email": "customer@example.com",
+            "customer_phone": "+880170000000",
+        },
+        headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
+    )
+    assert response.status_code == 200
+    assert response.json()["duplicate"] is True
+    assert response.json()["checkout_url"] == reservation["checkout_url"]
+    assert provider_client.calls == []
+
+
+def test_checkout_rejects_duplicate_contact_json_keys(monkeypatch):
+    reservation = {
+        "status": "created",
+        "session_id": str(uuid4()),
+        "checkout_url": "https://sandbox.sslcommerz.com/gwprocess/v4/existing",
+        "intent_id": str(uuid4()),
+        "duplicate": True,
+    }
+    client, _connection, _tenant_id, intent_id, provider_client, _observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        content='{"customer_email":"a@example.com","customer_email":"b@example.com","customer_phone":"+880170000000"}',
+        headers={
+            "Origin": "https://operator.example.test",
+            "X-CSRF-Token": "csrf",
+            "Content-Type": "application/json",
+        },
+    )
+    assert response.status_code == 400
+    assert provider_client.calls == []
