@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from decimal import Decimal
 import hashlib
 import json
 import os
 import re
+from collections.abc import Callable
+from decimal import Decimal
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
