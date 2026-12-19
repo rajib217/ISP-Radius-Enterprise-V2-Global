@@ -42,6 +42,17 @@ def create_subscriber_contact_verification_challenge(
         raise LookupError("subscriber contact profile not found")
     if int(profile[0]) != contact_version:
         raise ValueError("subscriber contact profile changed before challenge creation")
+    recent = connection.execute(
+        """
+        SELECT count(*)
+          FROM subscriber_contact_verification_challenges
+         WHERE tenant_id = %s AND subscriber_id = %s AND channel = %s
+           AND created_at >= now() - interval '1 hour'
+        """,
+        (tenant, subscriber, channel),
+    ).fetchone()
+    if int(recent[0]) >= 3:
+        raise ValueError("subscriber contact verification challenge rate limit exceeded")
     connection.execute(
         """
         UPDATE subscriber_contact_verification_challenges
