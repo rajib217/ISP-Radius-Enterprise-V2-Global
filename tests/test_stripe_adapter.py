@@ -127,7 +127,7 @@ def test_stripe_webhook_accepts_any_valid_v1_signature_from_rotation_header():
 
 def test_minor_units_respect_zero_two_and_three_decimal_currencies():
     assert _minor_units(Decimal("125.50"), "BDT") == 12550
-    assert _minor_units(Decimal("125"), "JPY") == 125
+    assert _minor_units(Decimal(125), "JPY") == 125
     assert _minor_units(Decimal("1.234"), "KWD") == 1234
     with pytest.raises(StripeError, match="precision"):
         _minor_units(Decimal("1.001"), "BDT")
