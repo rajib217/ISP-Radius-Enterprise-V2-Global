@@ -53,7 +53,7 @@ def _setup(monkeypatch, *, stored_session_id="cs_test_1234567890"):
     connection = FakeConnection(session_id=stored_session_id)
     session_id = "cs_test_1234567890"
     account = {
-        "tenant_id": connection.tenant_id,
+        "tenant_id": UUID(connection.tenant_id),
         "provider": "stripe",
         "account_key": "stripe-bd",
         "credential_version": 2,
