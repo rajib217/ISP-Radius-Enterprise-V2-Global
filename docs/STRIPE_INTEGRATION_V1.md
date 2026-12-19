@@ -1,6 +1,6 @@
 # Stripe Integration v1
 
-Status: Stripe provider client, durable checkout persistence, verified-contact binding, operator checkout API, public signed webhook intake and deterministic adapter/API tests are implemented on the Stripe rollout branch. PostgreSQL end-to-end settlement tests and official test-mode certification remain outstanding. Stripe is not production-supported by this milestone.
+Status: Stripe provider client, durable checkout persistence, verified-contact binding, operator checkout API, public signed webhook intake, deterministic tests and PostgreSQL webhook-to-ledger settlement tests are implemented on the Stripe rollout branch. Negative PostgreSQL settlement cases cover amount, currency, order-reference and tenant mismatches; credential-version rotation is enforced and tested. Official Stripe test-mode certification and production approval remain outstanding. Stripe is not production-supported by this milestone.
 
 ## Implemented foundation
 
@@ -42,9 +42,10 @@ Never expose decrypted values in API responses, logs, audit metadata or browser 
 3. Implemented: add the public account-scoped Stripe webhook route with raw-body signature verification and provider-object reconciliation. Resolve `(stripe, account_key)` to the active tenant credential version, verify the exact raw body before parsing business facts, enforce bounded request size and rate limits, and reject inactive accounts.
 4. Implemented: retrieve and reconcile provider objects, then pass only the canonical event to `process_verified_gateway_event` inside the existing database transaction. No parallel ledger path is used.
 5. Implemented: PostgreSQL end-to-end webhook tests verify signed delivery, provider/account/session binding, duplicate-event replay, duplicate transaction handling and exactly-one payment posting through the existing ledger processor.
-6. Add negative PostgreSQL cases for wrong amount/currency/metadata, cross-tenant/account attempts, credential rotation and uncertain checkout outcomes.
-7. Run Stripe test-mode scenarios with an authorized eligible test account and Stripe CLI/webhook forwarding. Capture redacted evidence and reconciliation results.
-8. Keep live mode disabled until sandbox evidence, operations monitoring, reconciliation and explicit production approval are complete.
+6. Implemented: negative PostgreSQL settlement cases reject wrong amount, currency and order reference; cross-tenant metadata is rejected before provider reconciliation. Webhook intake also requires the checkout's persisted credential version to match the active merchant credential version.
+7. Resolve terminal unknown checkout outcomes with an audited manual reconciliation workflow before allowing any retry.
+8. Run Stripe test-mode scenarios with an authorized eligible test account and Stripe CLI/webhook forwarding. Capture redacted evidence and reconciliation results.
+9. Keep live mode disabled until sandbox evidence, operations monitoring, reconciliation and explicit production approval are complete.
 
 ## Safety boundary
 
