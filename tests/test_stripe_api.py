@@ -1,7 +1,7 @@
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -110,7 +110,7 @@ def _setup(monkeypatch, *, stored_session_id="cs_test_1234567890"):
             "outcome": "confirmed",
             "duplicate": False,
             "payment": {"id": str(uuid4())},
-            "payment_intent_id": uuid4(),
+            "payment_intent_id": UUID(connection.intent_id),
         }
     monkeypatch.setattr("isp_radius.api.stripe.process_verified_gateway_event", process)
 
