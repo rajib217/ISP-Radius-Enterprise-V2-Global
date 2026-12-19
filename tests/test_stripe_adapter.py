@@ -9,7 +9,6 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from isp_radius.billing.payment_gateway_lifecycle import GatewayPaymentIntent
 from isp_radius.billing.stripe import (
     StripeCheckoutClient,
     StripeCredentials,
@@ -24,6 +23,8 @@ API_KEY = "sk_test_" + "k" * 24
 
 
 def _intent(**overrides):
+    from isp_radius.billing.payment_gateway_lifecycle import GatewayPaymentIntent
+
     values = {
         "intent_id": "intent-123",
         "tenant_id": "tenant-456",
