@@ -2252,6 +2252,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     actor_user_id=operator_id,
                     credential_version=sslcommerz_version,
                     customer_data_digest=contact_digest,
+                    subscriber_contact_version=contact_version,
                 )
             assert checkout_retry["status"] == "created"
             assert checkout_retry["duplicate"] is True
@@ -2266,11 +2267,12 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     actor_user_id=operator_id,
                     credential_version=sslcommerz_version,
                     customer_data_digest="d" * 64,
+                    subscriber_contact_version=contact_version,
                 )
             stored_checkout = connection.execute(
                 """
                 SELECT status, credential_version, customer_data_digest,
-                       provider_session_key, checkout_url
+                       subscriber_contact_version, provider_session_key, checkout_url
                   FROM payment_gateway_checkout_sessions
                  WHERE tenant_id = %s AND payment_intent_id = %s
                 """,
