@@ -573,5 +573,5 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add authenticated operator checkout API and public tenant/account-scoped webhook API with provider-object reconciliation and verified-ledger handoff.
 - [x] Route reconciled events through the existing verified-payment processor.
 - [x] Add PostgreSQL checkout persistence lifecycle tests for reservation, completion, idempotent retry, terminal immutability and verified-contact invalidation.
-- [ ] Add PostgreSQL end-to-end webhook-to-ledger exactly-once settlement tests.
+- [x] Add PostgreSQL end-to-end signed webhook-to-ledger tests for replay, duplicate event/transaction handling and exactly-one payment posting.
 - [ ] Complete Stripe test-mode interoperability, reconciliation runbook and explicit production approval. Live mode remains disabled.
