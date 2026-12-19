@@ -487,7 +487,8 @@ def create_stripe_router(
             status_code=200 if outcome == "confirmed" else 409,
             content={
                 "outcome": outcome,
-                "payment_intent_id": result.get("payment_intent_id"),
+                "payment_intent_id": str(result.get("payment_intent_id"))
+                if result.get("payment_intent_id") is not None else None,
                 "payment_id": str((result.get("payment") or {}).get("id"))
                 if (result.get("payment") or {}).get("id") else None,
                 "duplicate": bool(result.get("duplicate", False)),
