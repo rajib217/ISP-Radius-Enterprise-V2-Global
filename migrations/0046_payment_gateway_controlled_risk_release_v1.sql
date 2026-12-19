@@ -11,6 +11,36 @@ ALTER TABLE payment_gateway_risk_reviews
         REFERENCES payments (tenant_id, id)
         ON DELETE RESTRICT;
 
+CREATE OR REPLACE FUNCTION validate_payment_gateway_risk_review_intent()
+RETURNS TRIGGER LANGUAGE plpgsql AS $risk_review_intent$
+DECLARE
+    intent RECORD;
+BEGIN
+    SELECT provider, gateway_account_key, provider_order_reference,
+           amount, currency, created_at, expires_at, status
+      INTO intent
+      FROM payment_intents
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_intent_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Risk review payment intent does not exist';
+    END IF;
+    IF intent.status IS DISTINCT FROM 'pending' THEN
+        RAISE EXCEPTION 'Risk review must be recorded before payment confirmation';
+    END IF;
+    IF intent.provider IS DISTINCT FROM NEW.provider
+       OR intent.gateway_account_key IS DISTINCT FROM NEW.gateway_account_key
+       OR intent.provider_order_reference IS DISTINCT FROM NEW.provider_order_reference
+       OR intent.amount IS DISTINCT FROM NEW.amount
+       OR intent.currency IS DISTINCT FROM NEW.currency
+       OR NEW.provider_occurred_at < intent.created_at
+       OR NEW.provider_occurred_at > intent.expires_at THEN
+        RAISE EXCEPTION 'Risk review evidence does not match its payment intent';
+    END IF;
+    RETURN NEW;
+END;
+$risk_review_intent$;
+
 CREATE INDEX payment_gateway_risk_reviews_unreleased_intent_idx
     ON payment_gateway_risk_reviews (tenant_id, payment_intent_id)
     WHERE status = 'cleared' AND released_at IS NULL;
