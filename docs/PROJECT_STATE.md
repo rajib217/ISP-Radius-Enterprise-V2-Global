@@ -524,3 +524,13 @@ Last updated: 2026-12-18
 - Subscriber records currently contain a name but no email/phone. This iteration requires operator-supplied email and phone, uses them only for the SSLCommerz request, and stores only a SHA-256 digest to bind retries to the same contact data. A verified subscriber contact profile remains a follow-up.
 - `SSLCOMMERZ_LIVE_ENABLED` defaults to false. Live merchant traffic remains blocked until official sandbox certification and explicit production approval.
 - Remaining: full PostgreSQL end-to-end tests, persistent verified subscriber contact fields, sandbox certification and operational reconciliation runbook.
+
+## SSLCommerz hosted checkout hardening (PR #109 and follow-up)
+
+- PR #109 adds authenticated hosted-checkout creation, server-owned payment intent facts, KMS-backed merchant credentials, platform-owned HTTPS callbacks, durable one-session-per-intent state, exact credential-version binding and safe handling of uncertain provider outcomes.
+- Browser return routes are informational only. Only the server-validated SSLCommerz IPN can reach the verified-payment processor. Risk-level-1 evidence remains held for review and is never automatically posted.
+- Live SSLCommerz traffic remains disabled by default. Do not enable it before official sandbox certification, reconciliation readiness and explicit production approval.
+- Follow-up PostgreSQL integration coverage now exercises the migration 0047 checkout-session table, tenant-bound merchant account, pending payment intent, creation reservation, successful provider-session persistence, idempotent retry, changed-contact rejection and terminal-record immutability.
+- Subscriber email/phone profiles and a genuine verification workflow remain outstanding. Operator-supplied checkout contact values are validated and digest-bound to the checkout attempt, but are not verified subscriber identity.
+- Remaining certification work: full PostgreSQL IPN/validation/risk-review/controlled-release lifecycle, real SSLCommerz sandbox scenarios, redacted evidence capture and reconciliation runbook.
+
