@@ -34,3 +34,23 @@ A new or changed contact starts unverified. Database guards reject direct verifi
 ## Deployment
 
 Apply migration 0048 after a verified backup. Deploy the API with the dedicated KMS key and permissions. Test encryption/decryption and key access in staging before production. Existing subscribers have no profile until an authorized operator creates one.
+
+
+## Verification challenge workflow (migration 0049)
+
+- `POST /operator/subscribers/{subscriber_id}/contact-profile/{channel}/verification-challenge`
+- `POST /operator/subscribers/{subscriber_id}/contact-profile/{channel}/verify`
+
+Challenge creation requires an existing encrypted profile. The server decrypts the selected channel only in memory, creates an eight-digit code, stores a keyed HMAC digest and KMS-encrypted delivery code, then returns only a challenge ID and expiry. The code is never returned by the API or written to audit metadata.
+
+Codes expire after ten minutes. Each challenge allows five attempts, and no more than three challenges can be issued for a channel within one hour. A challenge is not verifiable until its delivery worker marks it delivered. Successful confirmation consumes the challenge once and updates only that channel's verification timestamp. Contact changes cancel outstanding challenges and clear both verification timestamps.
+
+Configure `SUBSCRIBER_CONTACT_VERIFICATION_PEPPER` to a random value of at least 32 bytes. The API and worker must use the same pepper and `SUBSCRIBER_CONTACT_KMS_KEY_ID`. Keep both in a secrets manager or root-owned service environment, never in source control.
+
+The email worker uses the existing SMTP host/from settings with TLS. Phone delivery is supported by a fixed HTTPS JSON SMS adapter configured with `SUBSCRIBER_CONTACT_SMS_URL` and `SUBSCRIBER_CONTACT_SMS_TOKEN`. It sends `{to, message, reference}` with Bearer authentication and does not follow redirects. Configure a provider that accepts this contract or implement a provider-specific sender. Without SMS configuration, phone challenges remain queued and phone contacts remain unverified.
+
+Delivery is durable and at-least-once. A provider may receive the same challenge twice if a worker crashes after delivery but before acknowledging the queue lease. The same short-lived code remains valid until consumed, locked, expired or invalidated by a contact update.
+
+## SSLCommerz boundary
+
+The verification API and worker establish real challenge issuance and confirmation. SSLCommerz checkout has not yet been switched to use these profiles. Until that integration is completed, the existing checkout endpoint continues to use operator-supplied contact values. Do not treat a profile as verified unless its channel's verification timestamp is present.
