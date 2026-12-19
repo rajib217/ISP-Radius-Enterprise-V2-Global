@@ -74,7 +74,7 @@ amount, order ID, provider account, environment or callback URLs from the reques
 Migration `0047_payment_gateway_checkout_sessions_v1.sql` adds one immutable checkout
 record per tenant/payment intent. A short creation lease prevents concurrent requests
 from creating multiple provider sessions. A successful provider response is stored
-once and repeated requests return the same hosted checkout URL.
+once with its credential version and repeated requests return the same hosted checkout URL.
 
 If the provider request times out, the process crashes during the request, or the
 response cannot be durably recorded, the session becomes (or expires into) `unknown`.
