@@ -48,8 +48,9 @@ class FakeStripeClient:
         return self.verified_event
 
 
-def _setup(monkeypatch, *, session_id="cs_test_1234567890"):
-    connection = FakeConnection(session_id=session_id)
+def _setup(monkeypatch, *, stored_session_id="cs_test_1234567890"):
+    connection = FakeConnection(session_id=stored_session_id)
+    session_id = "cs_test_1234567890"
     account = {
         "tenant_id": connection.tenant_id,
         "provider": "stripe",
@@ -83,21 +84,6 @@ def _setup(monkeypatch, *, session_id="cs_test_1234567890"):
             "secret_key": "sk_test_" + "k" * 24,
             "webhook_signing_secret": "whsec_" + "s" * 24,
             "environment": "sandbox",
-        },
-    )
-    monkeypatch.setattr(
-        "isp_radius.api.stripe.verify_webhook_signature",
-        lambda **kwargs: observed.setdefault("signature", kwargs) or {
-            "id": "evt_1234567890",
-            "type": "checkout.session.completed",
-            "created": 1_800_000_000,
-            "data": {"object": {
-                "id": session_id,
-                "metadata": {
-                    "intent_id": connection.intent_id,
-                    "tenant_id": connection.tenant_id,
-                },
-            }},
         },
     )
     # The verifier lambda returns its captured kwargs; replace it with an explicit fixture.
@@ -170,7 +156,7 @@ def test_stripe_webhook_reconciles_provider_objects_then_uses_verified_payment_p
 
 def test_stripe_webhook_rejects_checkout_session_binding_mismatch(monkeypatch):
     client, _connection, provider_client, _observed = _setup(
-        monkeypatch, session_id="cs_test_other_session",
+        monkeypatch, stored_session_id="cs_test_other_session",
     )
     response = client.post(
         "/webhooks/payments/stripe/stripe-bd",
