@@ -80,8 +80,11 @@ def _client(opener):
 
 def test_stripe_credentials_bind_key_mode_to_environment():
     StripeCredentials(API_KEY, SECRET, "sandbox")
+    StripeCredentials("rk_test_" + "r" * 24, SECRET, "sandbox")
     with pytest.raises(ValueError, match="mode"):
         StripeCredentials(API_KEY, SECRET, "live")
+    with pytest.raises(ValueError, match="mode"):
+        StripeCredentials("rk_live_" + "r" * 24, SECRET, "sandbox")
     with pytest.raises(ValueError, match="secret key"):
         StripeCredentials("sk_live_short", SECRET, "live")
 
