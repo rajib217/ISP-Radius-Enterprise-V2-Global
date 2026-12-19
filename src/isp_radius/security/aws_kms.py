@@ -129,6 +129,7 @@ def payment_gateway_credential_key_provider() -> AwsKmsPaymentCredentialKeyProvi
     """Reuse one configured KMS client per API process."""
     return AwsKmsPaymentCredentialKeyProvider.from_environment()
 
+
 class AwsKmsSubscriberContactKeyProvider:
     """AWS KMS envelope-key adapter dedicated to subscriber contact PII."""
 
