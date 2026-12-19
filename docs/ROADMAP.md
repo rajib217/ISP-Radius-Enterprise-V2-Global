@@ -490,7 +490,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Record the provider-specific lifecycle differences and security gates in `docs/MULTI_PROVIDER_PAYMENT_GATEWAY_ROLLOUT_V1.md`.
 - [x] Decide that checkout creation, notification authentication and server-side settlement reconciliation are separate adapter capabilities; the existing verified-event processor remains the only ledger boundary.
 - [x] Add provider-neutral checkout, bounded notification and settlement-reconciliation lifecycle contracts with exact intent matching (merged PR #102; CI green).
-- [ ] Complete SSLCommerz checkout and certify the provider end to end. Strict v4 HTTP client is merged in PR #103. The active IPN branch adds the dedicated form callback, mandatory server-side Order Validation API call, exact merchant-account credential resolution, normalized timestamp/digest handling, risk-level-1 review creation and risk-level-0 processing through the verified-payment processor. PR #107 adds controlled release for cleared reviews. Hosted checkout creation, subscriber contact data, platform callback URL configuration, PostgreSQL provider fixtures and official sandbox certification remain open.
+- [ ] Complete SSLCommerz rollout and certify end to end. Strict v4 client and dedicated validated IPN are merged. The active hosted-checkout branch adds authenticated operator checkout creation from server-owned intents, tenant-bound active credentials, platform-owned HTTPS callbacks, durable one-session-per-intent idempotency, PII-minimized contact handling and a default-off live-mode gate. Remaining: persistent/verified subscriber contact fields, full PostgreSQL end-to-end provider fixtures, official sandbox certification, reconciliation runbook and live enablement approval.
 - [ ] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
 - [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
 - [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
@@ -514,5 +514,17 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Route risk level 1 to durable immutable review evidence without posting payment or subscriber credit.
 - [x] Route risk level 0 through the existing verified-payment processor.
 - [x] Normalize provider-local timestamps to UTC using the documented Bangladesh timezone policy and digest normalized evidence.
-- [ ] Add hosted checkout route, customer data contract and platform-owned callback URL configuration.
+- [x] Add hosted checkout route, operator-supplied contact contract and platform-owned callback URL configuration (active PR #109).
 - [ ] Add full PostgreSQL end-to-end tests and certify against official SSLCommerz sandbox before live enablement.
+
+
+### SSLCommerz hosted checkout (implementation branch)
+- [x] Add authenticated operator checkout endpoint bound to a pending tenant-owned payment intent.
+- [x] Source amount, currency, order reference, subscriber display name and merchant account from server-side records.
+- [x] Build success/fail/cancel/IPN callbacks only from the platform HTTPS base URL.
+- [x] Persist one checkout session per intent with a short creation lease and immutable session identity.
+- [x] Return the same hosted URL on safe retries; mark ambiguous provider outcomes as unknown and never blindly retry.
+- [x] Accept operator-supplied email/phone under a strict contract; persist only a SHA-256 digest, not contact PII.
+- [x] Keep SSLCommerz live credentials disabled by default unless the explicit live enablement flag is set.
+- [ ] Add persistent subscriber email/phone and a verified customer-contact workflow.
+- [ ] Add full PostgreSQL end-to-end tests and complete official sandbox certification before live enablement.

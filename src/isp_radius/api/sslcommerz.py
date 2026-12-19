@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+import re
 from collections.abc import Callable
 from decimal import Decimal
+from urllib.parse import urlencode, urlsplit
+from uuid import uuid4
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from isp_radius.api.payments import _enforce_gateway_webhook_rate_limit
@@ -24,10 +30,25 @@ from isp_radius.billing.sslcommerz import (
     parse_transaction_timestamp,
     validation_payload_digest,
 )
+from isp_radius.persistence.payment_gateway_checkout_repository import (
+    complete_sslcommerz_checkout,
+    fail_sslcommerz_checkout,
+    reserve_sslcommerz_checkout,
+)
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
 )
+from isp_radius.security.operator_auth import OperatorPrincipal
 from isp_radius.security.payment_gateway_credentials import decrypt_gateway_credentials
+
+
+def _reject_duplicate_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
 
 
 def create_sslcommerz_webhook_router(
@@ -35,6 +56,9 @@ def create_sslcommerz_webhook_router(
     database_dependency,
     credential_key_provider_factory: Callable | None = None,
     client_factory: Callable | None = None,
+    require_permission: Callable | None = None,
+    csrf_guard: Callable | None = None,
+    origin_guard: Callable | None = None,
 ) -> APIRouter:
     """Register the provider-specific SSLCommerz IPN endpoint."""
     router = APIRouter()
@@ -95,6 +119,12 @@ def create_sslcommerz_webhook_router(
                 store_passwd=credentials["store_passwd"],
                 environment=credentials["environment"],
             )
+            if (
+                ssl_credentials.environment == "live"
+                and os.environ.get("SSLCOMMERZ_LIVE_ENABLED", "false").strip().lower()
+                != "true"
+            ):
+                raise ValueError("SSLCommerz live processing is disabled")
             client = (
                 client_factory(ssl_credentials)
                 if client_factory is not None
@@ -193,5 +223,331 @@ def create_sslcommerz_webhook_router(
                 status_code=409, detail="SSLCommerz transaction does not match its payment intent",
             ) from None
         return JSONResponse(content=response, status_code=status_code)
+
+
+    # Hosted checkout creation is operator-authenticated. Subscriber contact details
+    # are supplied explicitly because the subscriber schema has no email/phone fields.
+    if require_permission is not None and csrf_guard is not None and origin_guard is not None:
+        billing_write_injection = Depends(require_permission("billing:write"))
+
+        def callback_urls(*, account_key: str, intent_id: str) -> tuple[str, str, str, str]:
+            base = os.environ.get("SSLCOMMERZ_PUBLIC_BASE_URL", "").strip().rstrip("/")
+            parsed = urlsplit(base)
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+                or len(base) > 255
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail="SSLCommerz public callback URL is not configured",
+                )
+            root = base
+            query = urlencode({"intent_id": intent_id})
+            return (
+                f"{root}/payments/sslcommerz/return/success?{query}",
+                f"{root}/payments/sslcommerz/return/fail?{query}",
+                f"{root}/payments/sslcommerz/return/cancel?{query}",
+                f"{root}/webhooks/payments/sslcommerz/{account_key}",
+            )
+
+        def checkout_payload(raw_body: bytes) -> tuple[str, str, str]:
+            if len(raw_body) > 8192:
+                raise HTTPException(status_code=413, detail="Checkout request is too large")
+            try:
+                payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_pairs)
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+                raise HTTPException(status_code=400, detail="Invalid checkout request") from None
+            if (
+                not isinstance(payload, dict)
+                or set(payload) != {"customer_email", "customer_phone"}
+            ):
+                raise HTTPException(status_code=400, detail="Customer email and phone are required")
+            email = payload.get("customer_email")
+            phone = payload.get("customer_phone")
+            if (
+                not isinstance(email, str)
+                or len(email) > 100
+                or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip())
+            ):
+                raise HTTPException(status_code=422, detail="Customer email is invalid")
+            if not isinstance(phone, str) or len(phone) > 32:
+                raise HTTPException(status_code=422, detail="Customer phone is invalid")
+            normalized_phone = re.sub(r"[ ()-]", "", phone.strip())
+            if not re.fullmatch(r"\+?[0-9]{7,19}", normalized_phone):
+                raise HTTPException(status_code=422, detail="Customer phone is invalid")
+            normalized_email = email.strip().lower()
+            digest = hashlib.sha256(
+                json.dumps(
+                    {"email": normalized_email, "phone": normalized_phone},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            return normalized_email, normalized_phone, digest
+
+        @router.post("/operator/payment-intents/{intent_id}/sslcommerz-checkout")
+        async def create_sslcommerz_checkout(
+            intent_id: str,
+            request: Request,
+            connection: psycopg.Connection = database_injection,
+            principal: OperatorPrincipal = billing_write_injection,
+            csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        ):
+            origin_guard(request)
+            csrf_guard(request, principal, csrf_token)
+            try:
+                from uuid import UUID
+
+                normalized_intent_id = str(UUID(intent_id))
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=404, detail="Payment intent not found") from None
+            content_type = (
+                request.headers.get("content-type", "")
+                .split(";", 1)[0]
+                .strip()
+                .lower()
+            )
+            if content_type != "application/json":
+                raise HTTPException(
+                    status_code=415,
+                    detail="SSLCommerz checkout request must use application/json",
+                )
+            customer_email, customer_phone, customer_digest = checkout_payload(
+                await request.body()
+            )
+
+            # Resolve and decrypt the tenant-bound active account before reserving a
+            # provider call. No provider request is made if account/KMS configuration fails.
+            try:
+                with connection.transaction():
+                    intent_row = connection.execute(
+                        """
+                        SELECT provider, gateway_account_key
+                          FROM payment_intents
+                         WHERE tenant_id = %s AND id = %s
+                        """,
+                        (principal.tenant_id, normalized_intent_id),
+                    ).fetchone()
+                if intent_row is None or intent_row[0] != "sslcommerz":
+                    raise HTTPException(status_code=404, detail="Payment intent not found")
+                account_key = intent_row[1]
+                account = resolve_active_payment_gateway_credential(
+                    connection, provider="sslcommerz", account_key=account_key,
+                )
+                if account is None or account["tenant_id"] != principal.tenant_id:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="SSLCommerz merchant account is not active",
+                    )
+                credentials = decrypt_gateway_credentials(
+                    account["encrypted"],
+                    tenant_id=account["tenant_id"],
+                    provider=account["provider"],
+                    account_key=account["account_key"],
+                    credential_version=account["credential_version"],
+                    key_provider=key_provider(),
+                )
+                if set(credentials) != {"store_id", "store_passwd", "environment"}:
+                    raise ValueError("SSLCommerz credential fields are invalid")
+                ssl_credentials = SSLCommerzCredentials(
+                    store_id=credentials["store_id"],
+                    store_passwd=credentials["store_passwd"],
+                    environment=credentials["environment"],
+                )
+                if (
+                    ssl_credentials.environment == "live"
+                    and os.environ.get("SSLCOMMERZ_LIVE_ENABLED", "false").strip().lower()
+                    != "true"
+                ):
+                    raise ValueError("SSLCommerz live processing is disabled")
+                client = (
+                    client_factory(ssl_credentials)
+                    if client_factory is not None
+                    else SSLCommerzV4Client(ssl_credentials)
+                )
+            except HTTPException:
+                raise
+            except Exception:  # noqa: BLE001 - do not disclose KMS or credential details.
+                raise HTTPException(
+                    status_code=503,
+                    detail="SSLCommerz checkout service is unavailable",
+                ) from None
+
+            success_url, fail_url, cancel_url, ipn_url = callback_urls(
+                account_key=account_key,
+                intent_id=normalized_intent_id,
+            )
+            try:
+                with connection.transaction():
+                    reservation = reserve_sslcommerz_checkout(
+                        connection,
+                        tenant_id=principal.tenant_id,
+                        intent_id=normalized_intent_id,
+                        actor_user_id=principal.user_id,
+                        credential_version=account["credential_version"],
+                        customer_data_digest=customer_digest,
+                    )
+            except LookupError:
+                raise HTTPException(status_code=404, detail="Payment intent not found") from None
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from None
+
+            if reservation["status"] == "created":
+                return JSONResponse(
+                    status_code=200,
+                    content={
+                        "status": "created",
+                        "payment_intent_id": normalized_intent_id,
+                        "checkout_url": reservation["checkout_url"],
+                        "duplicate": True,
+                    },
+                )
+            if reservation["status"] == "creating" and reservation.get("duplicate"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Checkout creation is already in progress",
+                    headers={"Retry-After": "5"},
+                )
+            if reservation["status"] != "creating":
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Checkout creation is already in progress"
+                        if reservation["status"] == "creating"
+                        else (
+                            "Checkout outcome is uncertain or terminal; create a new "
+                            "payment intent after reconciliation"
+                        )
+                    ),
+                    headers={"Retry-After": "5"} if reservation["status"] == "creating" else None,
+                )
+
+            try:
+                checkout = client.create_checkout(
+                    transaction_id=reservation["order_reference"],
+                    amount=Decimal(reservation["amount"]),
+                    currency=reservation["currency"],
+                    success_url=success_url,
+                    fail_url=fail_url,
+                    cancel_url=cancel_url,
+                    ipn_url=ipn_url,
+                    customer_name=reservation["customer_name"],
+                    customer_email=customer_email,
+                    customer_phone=customer_phone,
+                )
+            except SSLCommerzUnavailable:
+                with connection.transaction():
+                    fail_sslcommerz_checkout(
+                        connection,
+                        tenant_id=principal.tenant_id,
+                        session_id=reservation["session_id"],
+                        uncertain=True,
+                    )
+                raise HTTPException(
+                    status_code=503,
+                    detail="SSLCommerz checkout outcome is uncertain; reconcile before retrying",
+                ) from None
+            except SSLCommerzError:
+                with connection.transaction():
+                    fail_sslcommerz_checkout(
+                        connection,
+                        tenant_id=principal.tenant_id,
+                        session_id=reservation["session_id"],
+                        uncertain=True,
+                    )
+                raise HTTPException(
+                    status_code=502,
+                    detail=(
+                        "SSLCommerz checkout response could not be safely confirmed; "
+                        "reconcile before retrying"
+                    ),
+                ) from None
+            except Exception:  # noqa: BLE001 - provider may have created a session.
+                with connection.transaction():
+                    fail_sslcommerz_checkout(
+                        connection,
+                        tenant_id=principal.tenant_id,
+                        session_id=reservation["session_id"],
+                        uncertain=True,
+                    )
+                raise HTTPException(
+                    status_code=503,
+                    detail="SSLCommerz checkout outcome is uncertain; reconcile before retrying",
+                ) from None
+
+            try:
+                with connection.transaction():
+                    complete_sslcommerz_checkout(
+                        connection,
+                        tenant_id=principal.tenant_id,
+                        session_id=reservation["session_id"],
+                        provider_session_key=checkout.session_key,
+                        checkout_url=checkout.gateway_page_url,
+                    )
+                    connection.execute(
+                        """
+                        INSERT INTO operator_audit_events (
+                            id, tenant_id, actor_user_id, actor_kind, action,
+                            target_type, target_id, correlation_id, remote_ip, metadata
+                        ) VALUES (
+                            %s, %s, %s, 'operator',
+                            'billing.payment_intent.sslcommerz_checkout_created',
+                            'payment_gateway_checkout_session', %s, %s, %s,
+                            jsonb_build_object(
+                                'payment_intent_id', %s,
+                                'provider', 'sslcommerz',
+                                'gateway_account_key', %s,
+                                'credential_version', %s
+                            )
+                        )
+                        """,
+                        (
+                            str(uuid4()),
+                            principal.tenant_id,
+                            principal.user_id,
+                            reservation["session_id"],
+                            request.headers.get("X-Request-ID", "")[:128] or None,
+                            normalized_intent_id,
+                            account_key,
+                            account["credential_version"],
+                            request.client.host if request.client else None,
+                        ),
+                    )
+            except Exception:  # noqa: BLE001 - leave the lease to expire as unknown.
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "Checkout was created but could not be safely recorded; "
+                        "reconcile before retrying"
+                    ),
+                ) from None
+
+            return JSONResponse(
+                status_code=201,
+                content={
+                    "status": "created",
+                    "payment_intent_id": normalized_intent_id,
+                    "checkout_url": checkout.gateway_page_url,
+                    "duplicate": False,
+                },
+            )
+
+        @router.get("/payments/sslcommerz/return/{outcome}")
+        def sslcommerz_browser_return(outcome: str):
+            if outcome not in {"success", "fail", "cancel"}:
+                raise HTTPException(status_code=404, detail="Return route not found")
+            return {
+                "status": "received",
+                "outcome": outcome,
+                "message": (
+                    "Return received. Payment status is determined only by the server-side "
+                    "SSLCommerz validation notification."
+                ),
+            }
 
     return router
