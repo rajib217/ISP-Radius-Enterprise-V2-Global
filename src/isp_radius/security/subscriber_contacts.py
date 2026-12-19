@@ -33,7 +33,7 @@ class EncryptedSubscriberContactProfile:
 
 def normalize_email(value: object) -> str:
     if not isinstance(value, str):
-        raise ValueError("subscriber email is invalid")
+        raise TypeError("subscriber email must be a string")
     email = value.strip().lower()
     if (
         len(email) > 254
@@ -46,7 +46,9 @@ def normalize_email(value: object) -> str:
 
 
 def normalize_phone(value: object) -> str:
-    if not isinstance(value, str) or len(value) > 32:
+    if not isinstance(value, str):
+        raise TypeError("subscriber phone must be a string")
+    if len(value) > 32:
         raise ValueError("subscriber phone is invalid")
     phone = re.sub(r"[ ()-]", "", value.strip())
     if not re.fullmatch(r"\+?[0-9]{7,19}", phone):
