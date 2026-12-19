@@ -134,10 +134,18 @@ def create_subscriber_contact_router(
                 version = get_next_subscriber_contact_version(
                     connection, tenant_id=principal.tenant_id, subscriber_id=normalized_id,
                 )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+
+        try:
             encrypted = encrypt_subscriber_contact_profile(
                 payload, tenant_id=principal.tenant_id, subscriber_id=normalized_id,
                 contact_version=version, key_provider=key_provider(),
             )
+        except Exception:  # noqa: BLE001 - sanitize KMS and encryption failures.
+            raise HTTPException(status_code=503, detail="Subscriber contact service unavailable") from None
+
+        try:
             with connection.transaction():
                 saved = save_subscriber_contact_profile(
                     connection, tenant_id=principal.tenant_id, subscriber_id=normalized_id,
@@ -166,8 +174,11 @@ def create_subscriber_contact_router(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         except psycopg.IntegrityError:
-            raise HTTPException(status_code=409, detail="Subscriber contact profile changed during update") from None
-        except Exception:  # noqa: BLE001 - sanitize KMS and persistence failures.
+            raise HTTPException(
+                status_code=409,
+                detail="Subscriber contact profile changed during update",
+            ) from None
+        except Exception:  # noqa: BLE001 - sanitize persistence failures.
             raise HTTPException(status_code=503, detail="Subscriber contact service unavailable") from None
         return {
             "subscriber_id": normalized_id,
