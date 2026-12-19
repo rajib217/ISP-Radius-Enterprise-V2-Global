@@ -2552,7 +2552,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 reserve_stripe_checkout(
                     connection, tenant_id=tenant_id, intent_id=str(pending_stripe_intent["id"]),
                     actor_user_id=operator_id, credential_version=stripe_version,
-                    customer_data_digest="g" * 64,
+                    customer_data_digest="9" * 64,
                     subscriber_contact_version=contact_version,
                 )
 
