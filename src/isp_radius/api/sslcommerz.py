@@ -540,7 +540,8 @@ def create_sslcommerz_webhook_router(
                                 'payment_intent_id', %s,
                                 'provider', 'sslcommerz',
                                 'gateway_account_key', %s,
-                                'credential_version', %s
+                                'credential_version', %s,
+                                'subscriber_contact_version', %s
                             )
                         )
                         """,
@@ -553,6 +554,7 @@ def create_sslcommerz_webhook_router(
                             normalized_intent_id,
                             account_key,
                             account["credential_version"],
+                            contact_metadata["contact_version"],
                             request.client.host if request.client else None,
                         ),
                     )
