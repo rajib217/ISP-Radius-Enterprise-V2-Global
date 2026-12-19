@@ -1796,29 +1796,6 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             )
             connection.execute(
                 """
-                INSERT INTO operator_users (id, email, password_hash)
-                VALUES
-                    (%s, %s, %s),
-                    (%s, %s, %s)
-                """,
-                (
-                    reviewer_id, f"reviewer-{reviewer_id[:8]}@example.test",
-                    hash_subscriber_password("reviewer-integration-password"),
-                    releaser_id, f"releaser-{releaser_id[:8]}@example.test",
-                    hash_subscriber_password("releaser-integration-password"),
-                ),
-            )
-            connection.execute(
-                """
-                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
-                VALUES
-                    (%s, %s, 'billing'),
-                    (%s, %s, 'owner')
-                """,
-                (tenant_id, reviewer_id, tenant_id, releaser_id),
-            )
-            connection.execute(
-                """
                 INSERT INTO service_plans (
                     id, tenant_id, code, name, price, currency,
                     billing_period_days, download_bps, upload_bps
@@ -2140,6 +2117,29 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 VALUES (%s, %s, 'billing')
                 """,
                 (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES
+                    (%s, %s, %s),
+                    (%s, %s, %s)
+                """,
+                (
+                    reviewer_id, f"reviewer-{reviewer_id[:8]}@example.test",
+                    hash_subscriber_password("reviewer-integration-password"),
+                    releaser_id, f"releaser-{releaser_id[:8]}@example.test",
+                    hash_subscriber_password("releaser-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES
+                    (%s, %s, 'billing'),
+                    (%s, %s, 'owner')
+                """,
+                (tenant_id, reviewer_id, tenant_id, releaser_id),
             )
             connection.execute(
                 """
