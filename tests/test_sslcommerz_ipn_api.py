@@ -355,6 +355,13 @@ def test_operator_checkout_uses_server_owned_intent_and_platform_callbacks(monke
     assert checkout_args["ipn_url"] == (
         "https://api.example.test/webhooks/payments/sslcommerz/merchant-bd-01"
     )
+    audit_params = next(
+        params for query, params in connection.executed
+        if "subscriber_contact_version" in query and "operator_audit_events" in query
+    )
+    assert audit_params[-1] == 4
+    assert "customer@example.com" not in str(audit_params)
+    assert "+8801700000000" not in str(audit_params)
     assert not any(
         "Customer@Example.com" in str(params) or "+880170000000" in str(params)
         for _query, params in connection.executed
@@ -420,10 +427,7 @@ def test_checkout_creation_in_progress_is_not_started_twice(monkeypatch):
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        json={
-            "customer_email": "customer@example.com",
-            "customer_phone": "+880170000000",
-        },
+        json={},
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 409
