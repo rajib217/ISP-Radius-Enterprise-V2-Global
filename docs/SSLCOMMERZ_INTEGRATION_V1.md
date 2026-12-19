@@ -99,7 +99,6 @@ can reach the verified-payment processor.
 
 ## Not yet implemented
 
-- Tenant-scoped encrypted contact profiles, one-time email/phone verification and SSLCommerz checkout gating are implemented in migrations 0048-0050. Checkout requires both verified channels and binds the durable session to the exact contact version. Phone verification delivery requires a configured compatible SMS provider.
 - A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 
