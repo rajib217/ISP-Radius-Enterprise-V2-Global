@@ -102,7 +102,7 @@ can reach the verified-payment processor.
 
 ## Not yet implemented
 
-- Subscriber contact profile storage is now implemented in migration 0048 with tenant-bound AES-256-GCM/KMS encryption, masked operator responses and audit events. A genuine email/SMS challenge delivery and confirmation workflow is still outstanding. Until that workflow is complete, checkout continues to require operator-supplied email/phone and does not treat stored profile existence as verification.
+- Tenant-scoped subscriber contact profiles and the one-time email/phone verification workflow are implemented in migrations 0048 and 0049. Checkout integration that requires verified profile values remains outstanding; current checkout still accepts validated operator-supplied contact details.
 - Subscriber contact challenge issuance and confirmation are now implemented with durable one-time challenges, KMS-encrypted delivery codes, HMAC digests, expiry/attempt limits, SMTP email delivery and a configurable HTTPS JSON SMS adapter. SMS requires a compatible provider configuration. Checkout integration that requires verified profile values remains outstanding; current checkout still accepts validated operator-supplied contact details.
 - A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
