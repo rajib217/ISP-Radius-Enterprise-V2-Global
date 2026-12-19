@@ -560,3 +560,16 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add sandbox certification matrix, evidence template and reconciliation runbook.
 - [ ] Run official SSLCommerz sandbox certification with an authorized merchant account.
 - [ ] Obtain provider approval and explicit production signoff before enabling live mode.
+
+
+### Stripe Checkout and webhook integration (foundation branch)
+
+- [x] Add strict Stripe credential mode validation and fixed-host API client.
+- [x] Create Checkout Sessions from immutable server-owned payment intents with stable idempotency keys.
+- [x] Verify exact raw-body webhook signatures, signed timestamps, bounded replay tolerance and key-rotation signature lists.
+- [x] Reconcile Checkout Session and PaymentIntent server-side before producing a canonical verified event.
+- [x] Add deterministic adapter tests and document the credential contract and release gates.
+- [x] Add tenant-bound durable checkout-session migration/repository, verified-contact binding and uncertain-outcome recovery.
+- [x] Add authenticated operator checkout API and public tenant/account-scoped webhook API with provider-object reconciliation and verified-ledger handoff.
+- [ ] Route reconciled events through the existing verified-payment processor and add PostgreSQL end-to-end exactly-once tests.
+- [ ] Complete Stripe test-mode interoperability, reconciliation runbook and explicit production approval. Live mode remains disabled.
