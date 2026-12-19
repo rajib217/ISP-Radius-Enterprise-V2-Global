@@ -222,3 +222,28 @@ def test_validation_digest_is_deterministic_and_covers_normalized_facts():
     digest = validation_payload_digest(validation, occurred_at=occurred_at)
     assert digest == validation_payload_digest(validation, occurred_at=occurred_at)
     assert len(digest) == 64
+
+
+
+def test_checkout_accepts_four_decimal_storage_when_value_is_exactly_two_decimals():
+    opener = _Opener(
+        b'{"status":"SUCCESS","sessionkey":"session-1",'
+        b'"GatewayPageURL":"https://sandbox.sslcommerz.com/gwprocess/v4/example"}'
+    )
+    client = SSLCommerzV4Client(_credentials(), opener_factory=lambda: opener)
+    args = {
+        "transaction_id": "ISPORDER1001",
+        "amount": __import__("decimal").Decimal("125.0000"),
+        "currency": "BDT",
+        "success_url": "https://billing.example.test/success",
+        "fail_url": "https://billing.example.test/fail",
+        "cancel_url": "https://billing.example.test/cancel",
+        "ipn_url": "https://billing.example.test/ipn",
+        "customer_name": "Customer",
+        "customer_email": "customer@example.test",
+        "customer_phone": "+8801700000000",
+    }
+    checkout = client.create_checkout(**args)
+    assert checkout.session_key == "session-1"
+    with pytest.raises(SSLCommerzError, match="limits"):
+        client.create_checkout(**{**args, "amount": __import__("decimal").Decimal("125.001")})
