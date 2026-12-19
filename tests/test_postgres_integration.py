@@ -3104,7 +3104,11 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         stripe_webhook_secret = "whsec_" + "s" * 24
         stripe_event_time = datetime.now(UTC)
 
-        def _post_stripe_event(event_id, *, external_transaction_id="pi_stripe_1001"):
+        def _post_stripe_event(
+            event_id, *, external_transaction_id="pi_stripe_1001",
+            amount=Decimal("125.5000"), currency="BDT",
+            order_reference="STRIPE-ORDER-1001", tenant_override=None,
+        ):
             occurred_at = stripe_event_time
             event_body = {
                 "id": event_id,
@@ -3114,7 +3118,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     "id": "cs_test_1234567890",
                     "metadata": {
                         "intent_id": str(stripe_intent["id"]),
-                        "tenant_id": str(tenant_id),
+                        "tenant_id": str(tenant_override or tenant_id),
                     },
                 }},
             }
@@ -3128,11 +3132,11 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
             ).hexdigest()
             stripe_provider_client.verified_event = VerifiedGatewayEvent(
                 event_id=event_id,
-                order_reference="STRIPE-ORDER-1001",
+                order_reference=order_reference,
                 external_transaction_id=external_transaction_id,
                 status="confirmed",
-                amount=Decimal("125.5000"),
-                currency="BDT",
+                amount=amount,
+                currency=currency,
                 occurred_at=occurred_at,
                 payload_digest=hashlib.sha256(raw_body).hexdigest(),
             )
@@ -3167,6 +3171,41 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 (tenant_id, stripe_intent["id"]),
             ).fetchone()[0]
         assert stripe_payment_count == 1
+
+        # Provider-object reconciliation is not enough by itself: the canonical
+        # event must also match the immutable intent facts at the ledger boundary.
+        stripe_wrong_amount = _post_stripe_event(
+            "evt_stripebadamount", amount=Decimal("125.4900"),
+        )
+        assert stripe_wrong_amount.status_code == 409
+        assert stripe_wrong_amount.json()["outcome"] == "rejected"
+        stripe_wrong_currency = _post_stripe_event(
+            "evt_stripebadcurrency", currency="USD",
+        )
+        assert stripe_wrong_currency.status_code == 409
+        assert stripe_wrong_currency.json()["outcome"] == "rejected"
+        stripe_wrong_order = _post_stripe_event(
+            "evt_stripebadorder", order_reference="STRIPE-ORDER-OTHER",
+        )
+        assert stripe_wrong_order.status_code == 409
+        assert stripe_wrong_order.json()["outcome"] == "rejected"
+        stripe_wrong_tenant = _post_stripe_event(
+            "evt_stripebadtenant", tenant_override=str(uuid4()),
+        )
+        assert stripe_wrong_tenant.status_code == 409
+        assert "tenant binding mismatch" in stripe_wrong_tenant.json()["detail"]
+        with connection.transaction():
+            stripe_payment_count_after_rejections = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'stripe'
+                   AND payment_intent_id = %s
+                   AND external_transaction_id = 'pi_stripe_1001'
+                """,
+                (tenant_id, stripe_intent["id"]),
+            ).fetchone()[0]
+        assert stripe_payment_count_after_rejections == 1
 
         with connection.transaction():
             risk_one_intent = create_payment_intent(
