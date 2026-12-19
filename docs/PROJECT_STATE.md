@@ -534,3 +534,10 @@ Last updated: 2026-12-18
 - Subscriber email/phone profiles and a genuine verification workflow remain outstanding. Operator-supplied checkout contact values are validated and digest-bound to the checkout attempt, but are not verified subscriber identity.
 - Remaining certification work: full PostgreSQL IPN/validation/risk-review/controlled-release lifecycle, real SSLCommerz sandbox scenarios, redacted evidence capture and reconciliation runbook.
 
+## Subscriber contact profile foundation (migration 0048)
+
+- Adds tenant-scoped subscriber contact profiles with AES-256-GCM envelope encryption and a dedicated AWS KMS encryption context.
+- Operator contact reads return masked email/phone only. Profile writes are audited without copying PII into audit metadata.
+- Contact changes rotate the authenticated encryption version and clear any prior email/phone verification timestamps.
+- Verification timestamps cannot be set by ordinary profile writes. A separate challenge delivery and confirmation workflow remains outstanding.
+- SSLCommerz checkout still accepts operator-supplied contact details and does not treat these profile records as verified identity. Do not enable live payment processing.
