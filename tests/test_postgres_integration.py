@@ -1944,6 +1944,128 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             )
 
             expiry = datetime.now(UTC) + timedelta(minutes=10)
+
+    # Exercise the SSLCommerz checkout-session schema and repository against real
+    # PostgreSQL, including durable retries and terminal-record immutability.
+    from isp_radius.persistence.payment_gateway_checkout_repository import (
+        complete_sslcommerz_checkout,
+        reserve_sslcommerz_checkout,
+    )
+
+    sslcommerz_version = get_next_payment_gateway_credential_version(
+        connection,
+        tenant_id=tenant_id,
+        provider="sslcommerz",
+        account_key="sslcommerz-main",
+    )
+    sslcommerz_encrypted = encrypt_gateway_credentials(
+        {
+            "store_id": "sandbox-store",
+            "store_passwd": "sandbox-password",
+            "environment": "sandbox",
+        },
+        tenant_id=tenant_id,
+        provider="sslcommerz",
+        account_key="sslcommerz-main",
+        credential_version=sslcommerz_version,
+        key_provider=_PaymentCredentialKeyProvider(),
+    )
+    with connection.transaction():
+        sslcommerz_account = create_or_rotate_payment_gateway_credentials(
+            connection,
+            tenant_id=tenant_id,
+            actor_user_id=operator_id,
+            provider="sslcommerz",
+            account_key="sslcommerz-main",
+            credential_version=sslcommerz_version,
+            encrypted=sslcommerz_encrypted,
+        )
+    assert sslcommerz_account["credential_version"] == 1
+
+    sslcommerz_intent = create_payment_intent(
+        connection,
+        tenant_id=tenant_id,
+        subscriber_id=subscriber_id,
+        created_by=operator_id,
+        idempotency_key="sslcommerz-checkout-integration-001",
+        provider="sslcommerz",
+        gateway_account_key="sslcommerz-main",
+        provider_order_reference="SSL-ORDER-1001",
+        amount=Decimal("125.0000"),
+        currency="BDT",
+        expires_at=expiry,
+    )
+    contact_digest = "c" * 64
+    with connection.transaction():
+        checkout_reservation = reserve_sslcommerz_checkout(
+            connection,
+            tenant_id=tenant_id,
+            intent_id=str(sslcommerz_intent["id"]),
+            actor_user_id=operator_id,
+            credential_version=sslcommerz_version,
+            customer_data_digest=contact_digest,
+        )
+    assert checkout_reservation["status"] == "creating"
+    assert checkout_reservation["duplicate"] is False
+    assert checkout_reservation["amount"] == Decimal("125.0000")
+    assert checkout_reservation["currency"] == "BDT"
+    assert checkout_reservation["order_reference"] == "SSL-ORDER-1001"
+
+    checkout_url = "https://sandbox.sslcommerz.com/gwprocess/v4/test-session"
+    with connection.transaction():
+        complete_sslcommerz_checkout(
+            connection,
+            tenant_id=tenant_id,
+            session_id=str(checkout_reservation["session_id"]),
+            provider_session_key="sandbox-session-1001",
+            checkout_url=checkout_url,
+        )
+    with connection.transaction():
+        checkout_retry = reserve_sslcommerz_checkout(
+            connection,
+            tenant_id=tenant_id,
+            intent_id=str(sslcommerz_intent["id"]),
+            actor_user_id=operator_id,
+            credential_version=sslcommerz_version,
+            customer_data_digest=contact_digest,
+        )
+    assert checkout_retry["status"] == "created"
+    assert checkout_retry["duplicate"] is True
+    assert checkout_retry["session_key"] == "sandbox-session-1001"
+    assert checkout_retry["checkout_url"] == checkout_url
+
+    with pytest.raises(ValueError, match="different customer contact data"):
+        with connection.transaction():
+            reserve_sslcommerz_checkout(
+                connection,
+                tenant_id=tenant_id,
+                intent_id=str(sslcommerz_intent["id"]),
+                actor_user_id=operator_id,
+                credential_version=sslcommerz_version,
+                customer_data_digest="d" * 64,
+            )
+    stored_checkout = connection.execute(
+        """
+        SELECT status, credential_version, customer_data_digest,
+               provider_session_key, checkout_url
+          FROM payment_gateway_checkout_sessions
+         WHERE tenant_id = %s AND payment_intent_id = %s
+        """,
+        (tenant_id, sslcommerz_intent["id"]),
+    ).fetchone()
+    assert stored_checkout == (
+        "created", 1, contact_digest, "sandbox-session-1001", checkout_url,
+    )
+    with pytest.raises(psycopg.errors.RaiseException, match="terminal"):
+        with connection.transaction():
+            connection.execute(
+                """
+                UPDATE payment_gateway_checkout_sessions
+                   SET checkout_url = 'https://sandbox.sslcommerz.com/gwprocess/v4/tampered'
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, sslcommerz_intent["id"]),
+            )
             intent = create_payment_intent(
                 connection,
                 tenant_id=tenant_id,
