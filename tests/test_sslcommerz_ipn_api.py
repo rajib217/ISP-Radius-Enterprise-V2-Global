@@ -201,6 +201,8 @@ class _CheckoutConnection(FakeConnection):
                 fetchone=lambda: ("sslcommerz", "merchant-bd-01", self.subscriber_id),
                 rowcount=1,
             )
+        if "SELECT status" in query and "payment_gateway_checkout_sessions" in query:
+            return SimpleNamespace(fetchone=lambda: ("creating",), rowcount=1)
         return SimpleNamespace(fetchone=lambda: None, rowcount=1)
 
 
@@ -380,7 +382,7 @@ def test_checkout_retry_returns_existing_session_without_provider_call(monkeypat
     assert provider_client.calls == []
 
 
-def test_checkout_rejects_duplicate_contact_json_keys(monkeypatch):
+def test_checkout_rejects_legacy_customer_contact_overrides(monkeypatch):
     reservation = {
         "status": "created",
         "session_id": str(uuid4()),
