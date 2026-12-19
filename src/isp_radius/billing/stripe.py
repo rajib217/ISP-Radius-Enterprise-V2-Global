@@ -261,8 +261,7 @@ class StripeCheckoutClient:
         if (intent.environment == "sandbox") != session_id.startswith("cs_test_"):
             raise StripeError("Stripe Checkout Session mode mismatch")
         session = self._request(
-            f"/checkout/sessions/{session_id}", method="GET",
-            fields={"expand[]": "payment_intent"},
+            f"/checkout/sessions/{session_id}?expand%5B%5D=payment_intent", method="GET",
         )
         metadata = session.get("metadata")
         if (
