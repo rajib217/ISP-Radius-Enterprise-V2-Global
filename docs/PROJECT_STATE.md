@@ -573,21 +573,21 @@ Last updated: 2026-12-18
 - Branch `feature/stripe-checkout-webhook-v1` adds `src/isp_radius/billing/stripe.py` with strict Stripe credential-mode validation, Checkout Session creation, exact-raw-body webhook signature verification, bounded timestamp/replay tolerance, duplicate-key rejection, and server-side Checkout Session/PaymentIntent reconciliation.
 - Checkout uses server-owned intent facts, a stable per-intent idempotency key and the fixed Stripe API host. Reconciliation requires exact tenant/intent/order/amount/currency/environment matches before producing a canonical `VerifiedGatewayEvent`.
 - Deterministic tests cover signatures, stale/tampered requests, secret-rotation signatures, currency minor units, checkout idempotency and settlement reconciliation.
-- The Stripe rollout branch now includes durable verified-contact-bound checkout persistence, the authenticated operator checkout API, the public signed webhook route, provider-object reconciliation and handoff through the existing verified-payment processor. PostgreSQL checkout persistence tests are added; end-to-end webhook-to-ledger settlement tests and official Stripe test-mode evidence remain outstanding. Stripe is not production-supported and live mode must remain disabled.
+- Stripe rollout branch adds durable verified-contact-bound checkout persistence, authenticated operator checkout, signed webhook intake and server-side provider reconciliation. PostgreSQL tests exercise replay, duplicate transactions, amount/currency/order mismatches and tenant isolation. Official Stripe test-mode evidence and production approval remain outstanding; live mode stays disabled.
 
 
 ## Stripe checkout persistence progress
 
 - Added migration `0051_stripe_checkout_sessions_v1.sql` with a dedicated tenant-scoped Stripe checkout table, one-session-per-intent uniqueness, active merchant credential binding, verified contact-version binding, creation leases, terminal immutability and contact-change invalidation.
 - Added `stripe_checkout_repository.py` for reservation, idempotent retry, completion and uncertain-outcome handling. Added deterministic repository tests.
-- Operator checkout API and public webhook orchestration are implemented. PostgreSQL checkout persistence lifecycle coverage is included; webhook-to-ledger exactly-once settlement tests remain outstanding. Stripe live mode remains disabled.
+
 
 
 ## Stripe API integration progress
 
 - Added `src/isp_radius/api/stripe.py` with MFA/CSRF/Origin-protected operator checkout, account-scoped signed webhook intake, provider-object reconciliation, browser-return-only routes and exactly-once handoff through the existing verified-payment processor.
 - Registered the Stripe router in the FastAPI application and added webhook API tests for successful verified settlement, signature rejection and stored Checkout Session mismatch.
-- PostgreSQL checkout persistence lifecycle tests now cover reservation, completion, safe retry, immutable terminal records and contact-change invalidation. Additional webhook-to-ledger exactly-once tests, operator checkout API tests, Stripe test-mode interoperability evidence and production approval remain outstanding. Live mode stays disabled.
+
 
 
 ## Stripe PostgreSQL settlement coverage
@@ -595,3 +595,9 @@ Last updated: 2026-12-18
 - Extended the real-PostgreSQL integration test to exercise the signed Stripe webhook route using the persisted encrypted merchant credentials and Checkout Session record.
 - Verified the canonical event is handed to the existing payment processor, repeated delivery of the same event is idempotent, a distinct provider event for the same transaction is treated as a duplicate, and exactly one payment is stored for the intent.
 - Negative settlement evidence cases and official Stripe test-mode interoperability remain release gates.
+
+
+## Stripe credential-rotation and settlement-negative controls
+
+- Webhook settlement now requires the Checkout Session's persisted credential version to match the currently active merchant credential version. A session created under an older credential version fails closed before provider-object reconciliation.
+- Added API coverage for credential rotation and PostgreSQL settlement cases for wrong amount, currency, order reference and cross-tenant event metadata. These cases must not create additional payments.
