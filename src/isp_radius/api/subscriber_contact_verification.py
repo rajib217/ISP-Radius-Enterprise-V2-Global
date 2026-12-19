@@ -103,11 +103,14 @@ def create_subscriber_contact_verification_router(
                 raise HTTPException(status_code=404, detail="Subscriber contact profile not found")
             verified_at = metadata[f"{channel}_verified_at"]
             if verified_at is not None:
-                return {
-                    "status": "already_verified",
-                    "channel": channel,
-                    "contact_version": metadata["contact_version"],
-                }
+                return JSONResponse(
+                    content={
+                        "status": "already_verified",
+                        "channel": channel,
+                        "contact_version": metadata["contact_version"],
+                    },
+                    status_code=200,
+                )
             provider = key_provider()
             profile = decrypt_subscriber_contact_profile(
                 metadata["encrypted"], tenant_id=principal.tenant_id,
@@ -160,6 +163,8 @@ def create_subscriber_contact_verification_router(
         except LookupError:
             raise HTTPException(status_code=404, detail="Subscriber contact profile not found") from None
         except ValueError as exc:
+            if "rate limit exceeded" in str(exc):
+                raise HTTPException(status_code=429, detail=str(exc)) from None
             raise HTTPException(status_code=409, detail=str(exc)) from None
         except Exception:  # noqa: BLE001 - sanitize KMS and persistence failures.
             raise HTTPException(
