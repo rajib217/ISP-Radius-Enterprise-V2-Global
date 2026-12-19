@@ -521,9 +521,9 @@ Last updated: 2026-12-18
 - Checkout creation uses a pending tenant-owned intent, active merchant credential version and server-side amount/order/currency/subscriber name. The request cannot supply amount, order reference, account, environment or callback URLs.
 - Callback URLs derive only from `SSLCOMMERZ_PUBLIC_BASE_URL`, which must be HTTPS. Browser success/fail/cancel returns never confirm payment; only validated IPN can reach the verified-payment processor.
 - One durable checkout session is allowed per intent. A short lease serializes concurrent creation. Safe retries return the same URL; ambiguous timeouts or crashes become `unknown` and are not blindly retried.
-- Subscriber records currently contain a name but no email/phone. This iteration requires operator-supplied email and phone, uses them only for the SSLCommerz request, and stores only a SHA-256 digest to bind retries to the same contact data. A verified subscriber contact profile remains a follow-up.
+- Subscriber email and phone are stored in a tenant-scoped KMS-encrypted profile. Both channels require one-time challenge verification before SSLCommerz checkout; checkout requests cannot override contact values and persist only a digest plus contact version.
 - `SSLCOMMERZ_LIVE_ENABLED` defaults to false. Live merchant traffic remains blocked until official sandbox certification and explicit production approval.
-- Remaining: full PostgreSQL end-to-end tests, persistent verified subscriber contact fields, sandbox certification and operational reconciliation runbook.
+- Remaining: full PostgreSQL IPN/risk-review lifecycle certification tests, official SSLCommerz sandbox certification and operational reconciliation runbook.
 
 ## SSLCommerz hosted checkout hardening (PR #109 and follow-up)
 
