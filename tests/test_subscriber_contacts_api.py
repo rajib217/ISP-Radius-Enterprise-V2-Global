@@ -68,7 +68,7 @@ def _client(monkeypatch):
     return TestClient(app), connection, tenant_id, subscriber_id
 
 
-def test_update_contact_profile_persists_only_encrypted_payload_and_returns_masked_data(monkeypatch):
+def test_update_contact_profile_returns_masked_data(monkeypatch):
     client, _connection, _tenant_id, subscriber_id = _client(monkeypatch)
     response = client.put(
         f"/operator/subscribers/{subscriber_id}/contact-profile",
@@ -110,6 +110,7 @@ def test_contact_profile_payload_rejects_unknown_fields(monkeypatch):
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 400
+
 
 def test_read_contact_profile_returns_masked_values_and_verification_state(monkeypatch):
     client, _connection, _tenant_id, subscriber_id = _client(monkeypatch)
