@@ -9,6 +9,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from isp_radius.billing.payment_gateway_lifecycle import GatewayPaymentIntent
 from isp_radius.billing.stripe import (
     StripeCheckoutClient,
     StripeCredentials,
@@ -16,7 +17,6 @@ from isp_radius.billing.stripe import (
     _minor_units,
     verify_webhook_signature,
 )
-from isp_radius.billing.payment_gateway_lifecycle import GatewayPaymentIntent
 
 
 SECRET = "whsec_" + "s" * 24
