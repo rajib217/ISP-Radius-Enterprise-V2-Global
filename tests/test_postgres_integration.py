@@ -2552,7 +2552,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     amount=Decimal(amount),
                     currency="BDT",
                     risk_level=risk_level,
-                    transaction_at=datetime.now(UTC).astimezone(
+                    transaction_at=(datetime.now(UTC) + timedelta(seconds=10)).astimezone(
                         ZoneInfo("Asia/Dhaka")
                     ).strftime("%Y-%m-%d %H:%M:%S"),
                 )
