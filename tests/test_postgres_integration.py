@@ -297,6 +297,93 @@ def test_all_migrations_and_accounting_session_lifecycle():
             """,
             (subscriber_id, tenant_id, plan_id),
         )
+
+        # Subscriber contact PII is tenant-bound, envelope-encrypted and re-verified
+        # whenever a new encrypted contact version is written.
+        from isp_radius.persistence.subscriber_contacts_repository import (
+            get_next_subscriber_contact_version,
+            get_subscriber_contact_profile_metadata,
+            save_subscriber_contact_profile,
+        )
+        from isp_radius.security.subscriber_contacts import (
+            decrypt_subscriber_contact_profile,
+            encrypt_subscriber_contact_profile,
+        )
+
+        class _SubscriberContactKeyProvider:
+            def generate_data_key(self):
+                return b"c" * 32, b"wrapped-contact-key", "contact-kms-test-v1"
+
+            def decrypt_data_key(self, *, wrapped_key, key_version):
+                assert wrapped_key == b"wrapped-contact-key"
+                assert key_version == "contact-kms-test-v1"
+                return b"c" * 32
+
+        contact_key_provider = _SubscriberContactKeyProvider()
+        contact_version = get_next_subscriber_contact_version(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        encrypted_contact = encrypt_subscriber_contact_profile(
+            {"email": "Customer@Example.com", "phone": "+880 1700-000-000"},
+            tenant_id=tenant_id, subscriber_id=subscriber_id,
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            save_subscriber_contact_profile(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                actor_user_id=operator_id, expected_version=contact_version,
+                encrypted=encrypted_contact,
+            )
+        contact_metadata = get_subscriber_contact_profile_metadata(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        assert contact_metadata is not None
+        assert decrypt_subscriber_contact_profile(
+            contact_metadata["encrypted"], tenant_id=tenant_id,
+            subscriber_id=subscriber_id, contact_version=contact_version,
+            key_provider=contact_key_provider,
+        ) == {"email": "customer@example.com", "phone": "+880170000000"}
+        assert b"customer@example.com" not in contact_metadata["encrypted"].ciphertext
+        with pytest.raises(psycopg.errors.RaiseException, match="verification challenge"), connection.transaction():
+            connection.execute(
+                """
+                UPDATE subscriber_contact_profiles
+                   SET email_verified_at = now()
+                 WHERE tenant_id = %s AND subscriber_id = %s
+                """,
+                (tenant_id, subscriber_id),
+            )
+        with connection.transaction():
+            connection.execute(
+                "SELECT set_config('isp_radius.contact_verification', 'verified', true)"
+            )
+            connection.execute(
+                """
+                UPDATE subscriber_contact_profiles
+                   SET email_verified_at = now(), phone_verified_at = now()
+                 WHERE tenant_id = %s AND subscriber_id = %s
+                """,
+                (tenant_id, subscriber_id),
+            )
+        contact_version = get_next_subscriber_contact_version(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        rotated_contact = encrypt_subscriber_contact_profile(
+            {"email": "new@example.com", "phone": "+8801700000001"},
+            tenant_id=tenant_id, subscriber_id=subscriber_id,
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            save_subscriber_contact_profile(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                actor_user_id=operator_id, expected_version=contact_version,
+                encrypted=rotated_contact,
+            )
+        rotated_metadata = get_subscriber_contact_profile_metadata(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        assert rotated_metadata["email_verified_at"] is None
+        assert rotated_metadata["phone_verified_at"] is None
         connection.execute(
             """
             INSERT INTO nas_devices (id, tenant_id, name, role, protocol, address)
