@@ -389,3 +389,90 @@ def test_checkout_rejects_duplicate_contact_json_keys(monkeypatch):
     )
     assert response.status_code == 400
     assert provider_client.calls == []
+
+
+
+def test_checkout_creation_in_progress_is_not_started_twice(monkeypatch):
+    reservation = {
+        "status": "creating",
+        "session_id": str(uuid4()),
+        "intent_id": str(uuid4()),
+        "duplicate": True,
+    }
+    client, _connection, _tenant_id, intent_id, provider_client, _observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        json={
+            "customer_email": "customer@example.com",
+            "customer_phone": "+880170000000",
+        },
+        headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
+    )
+    assert response.status_code == 409
+    assert response.headers["Retry-After"] == "5"
+    assert provider_client.calls == []
+
+
+def test_unknown_checkout_outcome_is_not_retried(monkeypatch):
+    reservation = {
+        "status": "unknown",
+        "session_id": str(uuid4()),
+        "intent_id": str(uuid4()),
+        "duplicate": True,
+    }
+    client, _connection, _tenant_id, intent_id, provider_client, _observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        json={
+            "customer_email": "customer@example.com",
+            "customer_phone": "+880170000000",
+        },
+        headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
+    )
+    assert response.status_code == 409
+    assert "uncertain" in response.json()["detail"]
+    assert provider_client.calls == []
+
+
+def test_browser_success_return_is_not_payment_confirmation(monkeypatch):
+    reservation = {
+        "status": "created",
+        "session_id": str(uuid4()),
+        "checkout_url": "https://sandbox.sslcommerz.com/gwprocess/v4/existing",
+        "intent_id": str(uuid4()),
+        "duplicate": True,
+    }
+    client, connection, _tenant_id, _intent_id, _provider_client, _observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.get("/payments/sslcommerz/return/success?status=VALID&amount=125.00")
+    assert response.status_code == 200
+    assert response.json()["status"] == "received"
+    assert "server-side" in response.json()["message"]
+    assert not any("UPDATE payment_intents" in query for query, _params in connection.executed)
+
+
+def test_live_sslcommerz_ipn_is_blocked_by_default(monkeypatch):
+    client, _connection, _tenant_id, provider_client = _client(
+        monkeypatch, _validation(risk_level=0),
+    )
+    monkeypatch.delenv("SSLCOMMERZ_LIVE_ENABLED", raising=False)
+    monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.decrypt_gateway_credentials",
+        lambda *_args, **_kwargs: {
+            "store_id": "test-store",
+            "store_passwd": "test-password",
+            "environment": "live",
+        },
+    )
+    response = client.post(
+        "/webhooks/payments/sslcommerz/merchant-a",
+        content="status=VALID&tran_id=order-001&val_id=validation-001",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert response.status_code == 503
+    assert provider_client.notifications == []
