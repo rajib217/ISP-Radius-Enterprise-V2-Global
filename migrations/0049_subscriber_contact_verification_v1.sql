@@ -64,8 +64,13 @@ BEGIN
         RAISE EXCEPTION 'Subscriber contact verification challenge evidence is immutable';
     END IF;
 
-    IF OLD.status <> 'pending' AND NEW.status IS DISTINCT FROM OLD.status THEN
+    IF OLD.status <> 'pending' AND NEW IS DISTINCT FROM OLD THEN
         RAISE EXCEPTION 'Terminal subscriber contact verification challenges are immutable';
+    END IF;
+    IF OLD.status = 'pending' AND NEW.status NOT IN (
+        'pending', 'consumed', 'locked', 'expired', 'cancelled'
+    ) THEN
+        RAISE EXCEPTION 'Invalid subscriber contact verification challenge transition';
     END IF;
     IF NEW.attempts < OLD.attempts OR NEW.attempts > 5 THEN
         RAISE EXCEPTION 'Subscriber contact verification attempts cannot move backwards';
@@ -94,6 +99,14 @@ BEGIN
        OR NEW.kms_key_version IS DISTINCT FROM OLD.kms_key_version THEN
         UPDATE subscriber_contact_verification_challenges
            SET status = 'cancelled',
+               delivery_status = CASE
+                   WHEN delivery_status IN ('pending', 'processing') THEN 'dead_letter'
+                   ELSE delivery_status
+               END,
+               last_error_code = CASE
+                   WHEN delivery_status IN ('pending', 'processing') THEN 'contact_changed'
+                   ELSE last_error_code
+               END,
                lease_token = NULL,
                lease_expires_at = NULL
          WHERE tenant_id = NEW.tenant_id
