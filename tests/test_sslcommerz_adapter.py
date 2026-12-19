@@ -8,6 +8,8 @@ from isp_radius.billing.sslcommerz import (
     SSLCommerzError,
     SSLCommerzV4Client,
     parse_ipn_form,
+    parse_transaction_timestamp,
+    validation_payload_digest,
 )
 
 
@@ -184,3 +186,39 @@ def test_validation_rejects_mismatched_ipn_transaction_and_currency():
         client.validate_notification(
             notification={"val_id": "val-1", "tran_id": "ISPORDER1001"}
         )
+
+
+
+def test_provider_local_transaction_timestamp_is_interpreted_as_dhaka_time():
+    from datetime import UTC, datetime
+
+    assert parse_transaction_timestamp("2026-12-18 10:30:00") == datetime(
+        2026, 12, 18, 4, 30, tzinfo=UTC,
+    )
+    assert parse_transaction_timestamp("2026-12-18T10:30:00+06:00") == datetime(
+        2026, 12, 18, 4, 30, tzinfo=UTC,
+    )
+    with pytest.raises(SSLCommerzError, match="unsupported format"):
+        parse_transaction_timestamp("2026-12-18T10:30:00")
+
+
+def test_validation_digest_is_deterministic_and_covers_normalized_facts():
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from isp_radius.billing.sslcommerz import SSLCommerzValidation
+
+    validation = SSLCommerzValidation(
+        validation_id="val-123",
+        transaction_id="ISPORDER1001",
+        bank_transaction_id="BANK-123",
+        status="VALID",
+        amount=Decimal("125.00"),
+        currency="BDT",
+        risk_level=1,
+        transaction_at="2026-12-18 10:30:00",
+    )
+    occurred_at = datetime(2026, 12, 18, 4, 30, tzinfo=UTC)
+    digest = validation_payload_digest(validation, occurred_at=occurred_at)
+    assert digest == validation_payload_digest(validation, occurred_at=occurred_at)
+    assert len(digest) == 64
