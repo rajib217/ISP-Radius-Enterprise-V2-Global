@@ -223,7 +223,7 @@ class SSLCommerzV4Client:
             )
             with response:
                 if response.status < 200 or response.status >= 300:
-                    raise SSLCommerzError("SSLCommerz returned an unsuccessful HTTP status")
+                    raise SSLCommerzUnavailable("SSLCommerz returned an unsuccessful HTTP status")
                 body = response.read(_MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
             raise SSLCommerzUnavailable("SSLCommerz returned an unsuccessful HTTP status") from exc
@@ -239,7 +239,7 @@ class SSLCommerzV4Client:
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             raise SSLCommerzUnavailable("SSLCommerz returned an invalid JSON response") from None
         if not isinstance(value, dict):
-            raise SSLCommerzError("SSLCommerz returned an invalid JSON response")
+            raise SSLCommerzUnavailable("SSLCommerz returned an invalid JSON response")
         return value
 
     def create_checkout(
