@@ -31,7 +31,10 @@ CREATE TABLE payment_gateway_checkout_sessions (
     CHECK (
         (status = 'created'
          AND provider_session_key IS NOT NULL
+         AND length(provider_session_key) BETWEEN 1 AND 128
          AND checkout_url IS NOT NULL
+         AND length(checkout_url) BETWEEN 1 AND 255
+         AND checkout_url ~ '^https://(sandbox|securepay)\\.sslcommerz\\.com/'
          AND lease_expires_at IS NULL
          AND completed_at IS NOT NULL)
         OR
@@ -48,6 +51,12 @@ CREATE TABLE payment_gateway_checkout_sessions (
          AND completed_at IS NOT NULL)
     )
 );
+
+CREATE UNIQUE INDEX payment_gateway_checkout_sessions_provider_key_idx
+    ON payment_gateway_checkout_sessions (
+        tenant_id, provider, gateway_account_key, provider_session_key
+    )
+    WHERE provider_session_key IS NOT NULL;
 
 CREATE INDEX payment_gateway_checkout_sessions_status_idx
     ON payment_gateway_checkout_sessions (status, lease_expires_at)
