@@ -304,7 +304,7 @@ def create_payment_intent(
         currency != "BDT"
         or amount < Decimal("10.00")
         or amount > Decimal("500000.00")
-        or amount.as_tuple().exponent < -2
+        or amount != amount.quantize(Decimal("0.01"))
     ):
         raise ValueError("SSLCommerz intents require a BDT amount from 10.00 to 500000.00 with two decimals or fewer")
     if not isinstance(gateway_account_key, str) or not re.fullmatch(
