@@ -2056,7 +2056,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
     assert stored_checkout == (
         "created", 1, contact_digest, "sandbox-session-1001", checkout_url,
     )
-    with pytest.raises(psycopg.errors.RaiseException, match="terminal"):
+    with pytest.raises(psycopg.errors.RaiseException, match="immutable"):
         with connection.transaction():
             connection.execute(
                 """
