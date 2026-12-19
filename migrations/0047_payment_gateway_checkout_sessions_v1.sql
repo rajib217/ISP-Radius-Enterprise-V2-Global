@@ -7,6 +7,8 @@ CREATE TABLE payment_gateway_checkout_sessions (
     payment_intent_id UUID NOT NULL,
     provider VARCHAR(64) NOT NULL CHECK (provider = 'sslcommerz'),
     gateway_account_key VARCHAR(64) NOT NULL,
+    credential_version INTEGER NOT NULL
+        CHECK (credential_version BETWEEN 1 AND 2147483647),
     status VARCHAR(16) NOT NULL
         CHECK (status IN ('creating', 'created', 'unknown', 'failed')),
     customer_data_digest CHAR(64) NOT NULL
@@ -24,6 +26,10 @@ CREATE TABLE payment_gateway_checkout_sessions (
     FOREIGN KEY (tenant_id, provider, gateway_account_key)
         REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
         ON DELETE RESTRICT,
+    FOREIGN KEY (tenant_id, provider, gateway_account_key, credential_version)
+        REFERENCES payment_gateway_credential_versions (
+            tenant_id, provider, account_key, credential_version
+        ) ON DELETE RESTRICT,
     FOREIGN KEY (created_by)
         REFERENCES operator_users (id) ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, created_by)
@@ -59,23 +65,40 @@ CREATE UNIQUE INDEX payment_gateway_checkout_sessions_provider_key_idx
     WHERE provider_session_key IS NOT NULL;
 
 CREATE FUNCTION validate_payment_gateway_checkout_session_binding()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
-    intent RECORD;
+    intent_provider VARCHAR(64);
+    intent_account_key VARCHAR(64);
+    intent_status VARCHAR(16);
+    intent_expires_at TIMESTAMPTZ;
+    active_credential_version INTEGER;
 BEGIN
-    SELECT provider, gateway_account_key
-      INTO intent
-      FROM payment_intents
-     WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_intent_id
-     FOR UPDATE;
-    IF NOT FOUND
-       OR intent.provider IS DISTINCT FROM NEW.provider
-       OR intent.gateway_account_key IS DISTINCT FROM NEW.gateway_account_key THEN
-        RAISE EXCEPTION 'Checkout session does not match its payment intent merchant binding';
+    SELECT intent.provider, intent.gateway_account_key, intent.status,
+           intent.expires_at, account.active_credential_version
+      INTO intent_provider, intent_account_key, intent_status,
+           intent_expires_at, active_credential_version
+      FROM payment_intents intent
+      JOIN payment_gateway_accounts account
+        ON account.tenant_id = intent.tenant_id
+       AND account.provider = intent.provider
+       AND account.account_key = intent.gateway_account_key
+       AND account.status = 'active'
+     WHERE intent.tenant_id = NEW.tenant_id
+       AND intent.id = NEW.payment_intent_id
+     FOR UPDATE OF intent, account;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Checkout session payment intent or active merchant account is missing';
+    END IF;
+    IF intent_provider IS DISTINCT FROM NEW.provider
+       OR intent_account_key IS DISTINCT FROM NEW.gateway_account_key
+       OR active_credential_version IS DISTINCT FROM NEW.credential_version
+       OR intent_status IS DISTINCT FROM 'pending'
+       OR intent_expires_at <= now() THEN
+        RAISE EXCEPTION 'Checkout session does not match its pending intent and active merchant binding';
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER payment_gateway_checkout_session_binding_guard
 BEFORE INSERT ON payment_gateway_checkout_sessions
@@ -96,6 +119,7 @@ BEGIN
        OR NEW.payment_intent_id IS DISTINCT FROM OLD.payment_intent_id
        OR NEW.provider IS DISTINCT FROM OLD.provider
        OR NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key
+       OR NEW.credential_version IS DISTINCT FROM OLD.credential_version
        OR NEW.customer_data_digest IS DISTINCT FROM OLD.customer_data_digest
        OR NEW.created_by IS DISTINCT FROM OLD.created_by
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
