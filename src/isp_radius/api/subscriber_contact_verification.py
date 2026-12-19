@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from isp_radius.persistence.subscriber_contact_verification_repository import (
     create_subscriber_contact_verification_challenge,
