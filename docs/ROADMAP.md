@@ -532,7 +532,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 ### Subscriber contact privacy and SSLCommerz verification
 
 - [x] Tenant-scoped subscriber contact profile storage with KMS envelope encryption, masked operator reads, RBAC and audit metadata.
-- [ ] Durable email/SMS verification challenge delivery, bounded attempts, expiry, one-time consumption and append-only verification evidence.
+- [x] Durable email/SMS verification challenge delivery, bounded attempts, expiry, one-time consumption and immutable challenge evidence.
 - [x] Bind SSLCommerz checkout to verified subscriber profile contacts; reject missing or unverified channels.
 - [x] End-to-end PostgreSQL tests for challenge replay, expiry, wrong-channel attempts, contact-change invalidation and checkout gating.
 
