@@ -2057,6 +2057,7 @@ def test_invoice_draft_issue_idempotency_and_immutability():
 
 def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
     from decimal import Decimal
+    from zoneinfo import ZoneInfo
 
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -2551,7 +2552,9 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     amount=Decimal(amount),
                     currency="BDT",
                     risk_level=risk_level,
-                    transaction_at=datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+                    transaction_at=datetime.now(UTC).astimezone(
+                        ZoneInfo("Asia/Dhaka")
+                    ).strftime("%Y-%m-%d %H:%M:%S"),
                 )
 
             provider_client.validation = _sslcommerz_validation(
