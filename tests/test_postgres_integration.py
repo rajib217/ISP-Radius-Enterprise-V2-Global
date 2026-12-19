@@ -2051,11 +2051,11 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
         get_next_payment_gateway_credential_version,
         resolve_active_payment_gateway_credential,
     )
-    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
     from isp_radius.persistence.subscriber_contacts_repository import (
         get_next_subscriber_contact_version,
         save_subscriber_contact_profile,
     )
+    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
     from isp_radius.security.subscriber_contacts import encrypt_subscriber_contact_profile
 
     connection = psycopg.connect(DATABASE_URL)
@@ -2449,7 +2449,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 expires_at=expiry,
             )
             with connection.transaction():
-                pending_contact_checkout = reserve_sslcommerz_checkout(
+                reserve_sslcommerz_checkout(
                     connection,
                     tenant_id=tenant_id,
                     intent_id=str(pending_contact_intent["id"]),
