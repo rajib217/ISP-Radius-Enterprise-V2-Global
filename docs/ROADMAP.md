@@ -490,7 +490,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Record the provider-specific lifecycle differences and security gates in `docs/MULTI_PROVIDER_PAYMENT_GATEWAY_ROLLOUT_V1.md`.
 - [x] Decide that checkout creation, notification authentication and server-side settlement reconciliation are separate adapter capabilities; the existing verified-event processor remains the only ledger boundary.
 - [x] Add provider-neutral checkout, bounded notification and settlement-reconciliation lifecycle contracts with exact intent matching (merged PR #102; CI green).
-- [ ] Implement and certify SSLCommerz session creation, IPN intake and mandatory server-side Order Validation API verification. Strict v4 HTTP client is merged in PR #103. Migration 0044 provides a durable, tenant/account-scoped risk-level-1 review queue with immutable provider evidence and database-enforced two-operator approval transitions; PR #105 provides reviewer APIs and MFA-protected decisions; PR #106 adds durable notifications. The active controlled-release branch adds a distinct MFA-protected release endpoint, deterministic review-scoped verified event, processor-level webhook bypass prevention, atomic ledger posting/release marker and database validation that the payment matches approved evidence. SSLCommerz lifecycle routes, risk-review creation from provider validation and official sandbox certification remain open.
+- [ ] Complete SSLCommerz checkout and certify the provider end to end. Strict v4 HTTP client is merged in PR #103. The active IPN branch adds the dedicated form callback, mandatory server-side Order Validation API call, exact merchant-account credential resolution, normalized timestamp/digest handling, risk-level-1 review creation and risk-level-0 processing through the verified-payment processor. PR #107 adds controlled release for cleared reviews. Hosted checkout creation, subscriber contact data, platform callback URL configuration, PostgreSQL provider fixtures and official sandbox certification remain open.
 - [ ] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
 - [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
 - [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
@@ -506,3 +506,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Keep the release event deterministic and idempotent, built only from immutable server-side evidence.
 - [ ] Run migration, PostgreSQL integration, full unit/Ruff, FreeRADIUS REST integration and Ubuntu 24.04 package CI on the final PR head.
 - [ ] Implement SSLCommerz-specific IPN validation and durable risk-review creation, then certify with official sandbox evidence before enabling the provider.
+
+
+### SSLCommerz validated IPN intake (implementation branch)
+- [x] Add dedicated form-IPN endpoint, bounded parser, rate limits and active merchant-account/KMS credential resolution.
+- [x] Call the server-side Order Validation API and reconcile validation ID and order identity with the IPN.
+- [x] Route risk level 1 to durable immutable review evidence without posting payment or subscriber credit.
+- [x] Route risk level 0 through the existing verified-payment processor.
+- [x] Normalize provider-local timestamps to UTC using the documented Bangladesh timezone policy and digest normalized evidence.
+- [ ] Add hosted checkout route, customer data contract and platform-owned callback URL configuration.
+- [ ] Add full PostgreSQL end-to-end tests and certify against official SSLCommerz sandbox before live enablement.

@@ -504,3 +504,12 @@ Last updated: 2026-12-18
 - The existing verified-payment processor is the only ledger boundary. It locks the intent and review, rejects ordinary webhook confirmation when a risk-review row exists, validates the exact approved evidence, then posts the payment and atomically marks the review released.
 - Migration 0046 adds a one-time release marker and a database trigger that verifies the linked payment matches the review's tenant, provider, merchant account, intent, transaction, amount and currency. Release is idempotent and audited.
 - This release path does not yet create risk-review rows or provide SSLCommerz IPN intake. Provider-specific validation, risk-review creation, customer data/checkout lifecycle, official sandbox certification and production enablement remain separate gates.
+
+
+## SSLCommerz validated IPN intake (PR in progress)
+- PR #107 merged as `4494aafa7a9c5968952b688850afe63992e2543c`; cleared risk reviews now release through the existing verified-payment processor with database-enforced evidence matching.
+- Active branch `feature/sslcommerz-ipn-risk-review-v1` adds the dedicated `POST /webhooks/payments/sslcommerz/{account_key}` form-IPN route. It rate-limits traffic, resolves the active merchant account, decrypts only the active KMS-backed credentials and calls the official Order Validation API.
+- Risk level 1 creates a durable review from normalized immutable evidence and does not post a payment. Risk level 0 creates a canonical verified event and calls the existing processor. Raw IPN bodies and merchant secrets are not persisted.
+- SSLCommerz `tran_date` in the documented naive local format is interpreted as `Asia/Dhaka`; explicit timezone offsets are normalized to UTC and unsupported naive formats are rejected.
+- The operator payment-intent endpoint now permits server-owned SSLCommerz intents even though the generic HMAC verifier registry does not apply to SSLCommerz form IPNs.
+- Hosted checkout creation, subscriber contact data, server-controlled callback base URL configuration, PostgreSQL end-to-end provider fixtures and official sandbox certification remain open. SSLCommerz remains disabled for live production use until those gates pass.
