@@ -1,11 +1,10 @@
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
 from isp_radius.billing.gateways import VerifiedGatewayEvent
-from isp_radius.billing.payments import process_verified_gateway_event
 from isp_radius.billing.payment_gateway_lifecycle import (
     AuthenticatedGatewayNotification,
     GatewayCheckoutSession,
@@ -14,6 +13,7 @@ from isp_radius.billing.payment_gateway_lifecycle import (
     GatewayPaymentIntent,
     validate_reconciled_event,
 )
+from isp_radius.billing.payments import process_verified_gateway_event
 
 
 def _intent(**overrides):
