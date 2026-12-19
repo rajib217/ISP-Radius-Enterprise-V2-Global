@@ -259,7 +259,17 @@ def verify_subscriber_contact_verification_challenge(
         connection.execute(
             """
             UPDATE subscriber_contact_verification_challenges
-               SET status = 'expired'
+               SET status = 'expired',
+                   delivery_status = CASE
+                       WHEN delivery_status IN ('pending', 'processing') THEN 'dead_letter'
+                       ELSE delivery_status
+                   END,
+                   last_error_code = CASE
+                       WHEN delivery_status IN ('pending', 'processing') THEN 'challenge_expired'
+                       ELSE last_error_code
+                   END,
+                   lease_token = NULL,
+                   lease_expires_at = NULL
              WHERE id = %s AND status = 'pending'
             """,
             (challenge,),
