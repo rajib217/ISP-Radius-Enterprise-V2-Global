@@ -73,7 +73,8 @@ def test_reserve_creates_one_checkout_attempt_without_contact_pii():
     assert result["customer_name"] == "Subscriber Name"
     assert result["amount"] == Decimal("125.00")
     assert result["order_reference"] == "ISPORDER1001"
-    assert insert[1][4] == "a" * 64
+    assert insert[1][4] == 1
+    assert insert[1][5] == "a" * 64
     assert "email" not in str(insert[1]).lower()
     assert "phone" not in str(insert[1]).lower()
 
