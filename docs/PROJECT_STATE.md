@@ -495,3 +495,12 @@ Last updated: 2026-12-18
 - PR #104 merged the persistence foundation. The current follow-up branch `feature/payment-gateway-risk-review-api-v1` adds tenant-scoped queue/detail APIs, MFA-protected request/decision actions, Origin/CSRF checks, role permission and append-only audit events.
 - A cleared review explicitly does not confirm the payment intent, create a payment, post a ledger entry or credit subscriber balance. Controlled release through the existing verified-payment processor remains a separate milestone.
 - PR #105 merged the tenant-scoped queue/detail APIs, MFA-protected request/decision actions, Origin/CSRF checks, role permission and append-only audit events. The follow-up branch adds deduplicated durable notifications to active owner/admin/billing reviewers and the original requester through the existing leased SMTP worker. Migration 0045 extends the outbox event allowlist. Controlled ledger release and SSLCommerz-specific checkout/IPN lifecycle routes remain open. SSLCommerz stays disabled pending official sandbox certification.
+
+
+## Controlled payment gateway risk release (PR in progress)
+- PR #106 merged as `cbc5de5f2c268e70b1874c8814dfd9ec80d7edb5`; durable notifications now cover risk-review requested, cleared and rejected events.
+- The active branch `feature/payment-gateway-controlled-risk-release-v1` adds migration 0046 and an MFA/CSRF/Origin-protected release endpoint for cleared reviews.
+- Release constructs a deterministic review-scoped `VerifiedGatewayEvent` from server-stored immutable evidence. Clients cannot submit or override provider, account, order, transaction, amount, currency, timestamp or digest.
+- The existing verified-payment processor is the only ledger boundary. It locks the intent and review, rejects ordinary webhook confirmation when a risk-review row exists, validates the exact approved evidence, then posts the payment and atomically marks the review released.
+- Migration 0046 adds a one-time release marker and a database trigger that verifies the linked payment matches the review's tenant, provider, merchant account, intent, transaction, amount and currency. Release is idempotent and audited.
+- This release path does not yet create risk-review rows or provide SSLCommerz IPN intake. Provider-specific validation, risk-review creation, customer data/checkout lifecycle, official sandbox certification and production enablement remain separate gates.
