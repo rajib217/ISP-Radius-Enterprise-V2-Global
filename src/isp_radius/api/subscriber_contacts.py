@@ -46,10 +46,6 @@ def _payload(body: bytes) -> dict[str, object]:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
-def _response(metadata: dict[str, object]) -> dict[str, object]:
-    raise RuntimeError("Contact profile response requires decrypted values")
-
-
 def create_subscriber_contact_router(
     *,
     database_dependency,
@@ -106,11 +102,12 @@ def create_subscriber_contact_router(
     ):
         try:
             normalized_id = str(UUID(subscriber_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid subscriber identifier") from None
+        try:
             profile = read_response(
                 connection, tenant_id=principal.tenant_id, subscriber_id=normalized_id,
             )
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid subscriber identifier") from None
         except Exception:  # noqa: BLE001 - never expose KMS or ciphertext details.
             raise HTTPException(status_code=503, detail="Subscriber contact service unavailable") from None
         if profile is None:
@@ -168,6 +165,8 @@ def create_subscriber_contact_router(
             raise HTTPException(status_code=404, detail="Subscriber not found") from None
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
+        except psycopg.IntegrityError:
+            raise HTTPException(status_code=409, detail="Subscriber contact profile changed during update") from None
         except Exception:  # noqa: BLE001 - sanitize KMS and persistence failures.
             raise HTTPException(status_code=503, detail="Subscriber contact service unavailable") from None
         return {
