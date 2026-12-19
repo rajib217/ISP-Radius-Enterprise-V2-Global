@@ -262,7 +262,10 @@ def create_sslcommerz_webhook_router(
                 payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_pairs)
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                 raise HTTPException(status_code=400, detail="Invalid checkout request") from None
-            if not isinstance(payload, dict) or set(payload) != {"customer_email", "customer_phone"}:
+            if (
+                not isinstance(payload, dict)
+                or set(payload) != {"customer_email", "customer_phone"}
+            ):
                 raise HTTPException(status_code=400, detail="Customer email and phone are required")
             email = payload.get("customer_email")
             phone = payload.get("customer_phone")
@@ -401,7 +404,10 @@ def create_sslcommerz_webhook_router(
                     detail=(
                         "Checkout creation is already in progress"
                         if reservation["status"] == "creating"
-                        else "Checkout outcome is uncertain or terminal; create a new payment intent after reconciliation"
+                        else (
+                            "Checkout outcome is uncertain or terminal; create a new "
+                            "payment intent after reconciliation"
+                        )
                     ),
                     headers={"Retry-After": "5"} if reservation["status"] == "creating" else None,
                 )
@@ -441,7 +447,10 @@ def create_sslcommerz_webhook_router(
                     )
                 raise HTTPException(
                     status_code=502,
-                    detail="SSLCommerz checkout response could not be safely confirmed; reconcile before retrying",
+                    detail=(
+                        "SSLCommerz checkout response could not be safely confirmed; "
+                        "reconcile before retrying"
+                    ),
                 ) from None
             except Exception:  # noqa: BLE001 - provider may have created a session.
                 with connection.transaction():
@@ -495,7 +504,10 @@ def create_sslcommerz_webhook_router(
             except Exception:  # noqa: BLE001 - leave the lease to expire as unknown.
                 raise HTTPException(
                     status_code=503,
-                    detail="Checkout was created but could not be safely recorded; reconcile before retrying",
+                    detail=(
+                        "Checkout was created but could not be safely recorded; "
+                        "reconcile before retrying"
+                    ),
                 ) from None
 
             return JSONResponse(
