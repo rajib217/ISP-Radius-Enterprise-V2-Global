@@ -40,6 +40,8 @@ CREATE TABLE stripe_checkout_sessions (
         (status = 'created'
          AND provider_session_id IS NOT NULL
          AND provider_session_id ~ '^cs_(test|live)_[A-Za-z0-9]+$'
+         AND checkout_url IS NOT NULL
+         AND length(checkout_url) BETWEEN 1 AND 2048
          AND checkout_url ~ '^https://checkout\.stripe\.com/'
          AND lease_expires_at IS NULL
          AND completed_at IS NOT NULL)
