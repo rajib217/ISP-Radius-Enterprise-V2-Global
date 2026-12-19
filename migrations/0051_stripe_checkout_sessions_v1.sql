@@ -38,6 +38,7 @@ CREATE TABLE stripe_checkout_sessions (
         REFERENCES operator_tenant_memberships (tenant_id, user_id) ON DELETE RESTRICT,
     CHECK (
         (status = 'created'
+         AND provider_session_id IS NOT NULL
          AND provider_session_id ~ '^cs_(test|live)_[A-Za-z0-9]+$'
          AND checkout_url ~ '^https://checkout\.stripe\.com/'
          AND lease_expires_at IS NULL
@@ -81,7 +82,7 @@ BEGIN
     SELECT intent.provider, intent.gateway_account_key, intent.status,
            intent.expires_at, intent.subscriber_id, account.active_credential_version
       INTO intent_provider, intent_account_key, intent_status,
-           intent_expires_at, intent_subscriber_id, account.active_credential_version
+           intent_expires_at, intent_subscriber_id, active_credential_version
       FROM payment_intents intent
       JOIN payment_gateway_accounts account
         ON account.tenant_id = intent.tenant_id
