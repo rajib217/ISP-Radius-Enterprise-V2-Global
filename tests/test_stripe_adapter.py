@@ -166,7 +166,7 @@ def test_checkout_rejects_payment_intent_expiry_outside_stripe_window():
         datetime.now(UTC) + timedelta(minutes=10),
         datetime.now(UTC) + timedelta(hours=25),
     ):
-        with pytest.raises(StripeError, match="between 31 minutes and 24 hours"):
+        with pytest.raises(StripeError, match="between 30 minutes and 24 hours"):
             client.create_checkout(
                 intent=_intent(expires_at=expiry),
                 success_url="https://isp.example/success",
