@@ -96,9 +96,10 @@ def create_subscriber_contact_verification_router(
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid subscriber identifier") from None
         try:
-            metadata = get_subscriber_contact_profile_metadata(
-                connection, tenant_id=principal.tenant_id, subscriber_id=normalized_id,
-            )
+            with connection.transaction():
+                metadata = get_subscriber_contact_profile_metadata(
+                    connection, tenant_id=principal.tenant_id, subscriber_id=normalized_id,
+                )
             if metadata is None:
                 raise HTTPException(status_code=404, detail="Subscriber contact profile not found")
             verified_at = metadata[f"{channel}_verified_at"]
