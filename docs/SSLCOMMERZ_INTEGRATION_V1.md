@@ -2,9 +2,10 @@
 
 ## Status
 
-The first provider-specific client foundation is implemented in
-`src/isp_radius/billing/sslcommerz.py`. It is not yet registered, enabled, or
-production-certified. It does not post payments or write ledger entries.
+The provider-specific client foundation is implemented in
+`src/isp_radius/billing/sslcommerz.py`; the dedicated IPN route and durable risk-level-1
+review intake are implemented on the active branch. The provider is not production-
+certified or enabled for live merchant traffic.
 
 ## Provider protocol
 
@@ -31,40 +32,57 @@ Browser success/fail/cancel returns are navigation signals, not settlement evide
   URLs, customer fields and returned hosted-checkout hostname.
 - Validation API response must be `VALID` or `VALIDATED`, match the IPN validation
   ID and transaction ID, provide a bounded bank transaction ID, and report BDT.
-- `risk_level=1` is preserved explicitly. It must never be treated as safe or
-  automatically confirmed.
+- `risk_level=1` is persisted as immutable risk-review evidence and returns HTTP 202;
+  it never confirms a payment or credits a subscriber.
+- `risk_level=0` is mapped to a canonical `VerifiedGatewayEvent` and processed only
+  through the existing verified-payment processor.
+- Naive SSLCommerz `tran_date` values in the documented `YYYY-MM-DD HH:MM:SS` form
+  are interpreted as Bangladesh time (`Asia/Dhaka`) and normalized to UTC; explicit
+  offsets are honored, and other naive formats are rejected.
+- IPN requests are bounded, rate-limited, form-only, and resolved to the active
+  server-owned merchant account before KMS decryption and Order Validation API use.
 
 ## Not yet implemented
 
-- Lifecycle API routes for creating a checkout and receiving SSLCommerz IPN.
-- Resolving the immutable payment intent by tenant, provider, merchant account and
-  provider order reference before validation/reconciliation.
-- Durable risk-review state and operator review workflow. Until that exists,
-  `risk_level=1` must remain uncredited and must not be converted into a confirmed
-  payment.
-- A complete customer-profile input contract for the operator checkout API.
-- Registration in the active provider factory, production enablement, merchant
-  sandbox certification and live merchant onboarding.
+- Lifecycle API route for creating a hosted checkout session from a server-owned intent.
+- Subscriber contact fields or a trusted customer-data contract for SSLCommerz checkout.
+- Server-controlled public callback base URL configuration for success/fail/cancel/IPN URLs.
+- PostgreSQL integration tests using a real validation response fixture and full risk-review lifecycle.
+- Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 
-These are deliberate release gates. The current generic webhook endpoint requires
-signature/timestamp headers and is not compatible with SSLCommerz IPN form callbacks.
-Do not route SSLCommerz notifications through that legacy endpoint.
+The dedicated callback is `POST /webhooks/payments/sslcommerz/{account_key}`. It is
+separate from the generic signature/timestamp webhook because SSLCommerz uses a form
+IPN followed by mandatory server-side Order Validation API verification. Do not route
+SSLCommerz notifications through the generic endpoint. Do not enable live traffic
+until checkout creation, official sandbox certification and operational reconciliation
+are complete.
+
+## Current IPN processing sequence
+
+1. Enforce source/account rate limits, form content type and bounded form parsing.
+2. Resolve the active `sslcommerz` merchant account by account key and decrypt only
+   its active KMS-backed credential version.
+3. Call SSLCommerz Order Validation API using the IPN `val_id`; never trust the
+   browser return or IPN fields as settlement evidence.
+4. Match the validation response to the IPN validation/order identifiers and
+   normalize the provider transaction timestamp.
+5. For risk level 1, lock and match the pending payment intent, then persist only
+   normalized immutable evidence and its SHA-256 digest in the risk-review queue.
+6. For risk level 0, build a canonical event from the validated facts and call the
+   existing verified-payment processor. That processor also blocks any event that
+   could bypass an existing risk-review row.
+7. Never store raw IPN bodies, store passwords, or KMS plaintext keys.
 
 ## Required next implementation steps
 
-1. Add a tenant-scoped payment-intent lookup by provider/account/order reference.
-2. Add a lifecycle checkout route that loads the server-owned intent and KMS-backed
-   merchant credentials, then calls the client using trusted platform callback URLs.
-3. Add an SSLCommerz-specific IPN route. Parse bounded form data, resolve the exact
-   active merchant account, call Order Validation API, and compare every validated
-   fact against the locked intent.
-4. Add a durable risk-review outcome before processing any risky validated payment.
-5. Map only safe, exact, validated outcomes to `VerifiedGatewayEvent`, then call
-   `process_verified_gateway_event` inside the existing transaction.
-6. Add PostgreSQL integration tests for tenant/account isolation, mismatched order,
-   amount/currency mismatch, expiry, event/transaction reuse, duplicate IPN,
-   validation outage, and risk review.
-7. Obtain and test against an SSLCommerz sandbox merchant account before certification.
+1. Add a checkout route that loads the server-owned intent and KMS-backed merchant
+   credentials, then calls the client using trusted platform callback URLs.
+2. Add subscriber contact information or a validated customer-data input contract
+   for the hosted checkout request.
+3. Add PostgreSQL integration tests for tenant/account isolation, mismatched order,
+   amount/currency mismatch, expiry, validation ID/transaction reuse, duplicate IPN,
+   provider outage, risk-level-1 review creation and risk-level-0 posting.
+4. Obtain and test against an SSLCommerz sandbox merchant account before certification.
 
 ## Official references
 
