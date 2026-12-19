@@ -330,7 +330,10 @@ def verify_subscriber_contact_verification_challenge(
             """,
             (new_attempts, new_status, challenge),
         )
-        return {"status": "invalid_code", "attempts": new_attempts}
+        return {
+            "status": "locked" if new_status == "locked" else "invalid_code",
+            "attempts": new_attempts,
+        }
 
     connection.execute(
         "SELECT set_config('isp_radius.contact_verification', 'verified', true)"

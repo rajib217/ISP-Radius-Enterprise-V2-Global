@@ -524,17 +524,17 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Build success/fail/cancel/IPN callbacks only from the platform HTTPS base URL.
 - [x] Persist one checkout session per intent with a short creation lease and immutable session identity.
 - [x] Return the same hosted URL on safe retries; mark ambiguous provider outcomes as unknown and never blindly retry.
-- [x] Accept operator-supplied email/phone under a strict contract; persist only a SHA-256 digest, not contact PII.
+- [x] Require both verified subscriber profile channels; reject contact overrides and persist only a SHA-256 digest plus contact version.
 - [x] Keep SSLCommerz live credentials disabled by default unless the explicit live enablement flag is set.
-- [ ] Add persistent subscriber email/phone and a verified customer-contact workflow.
+- [x] Add persistent encrypted subscriber email/phone profiles and a one-time verified customer-contact workflow.
 - [ ] Add full PostgreSQL end-to-end tests and complete official sandbox certification before live enablement.
 
 ### Subscriber contact privacy and SSLCommerz verification
 
 - [x] Tenant-scoped subscriber contact profile storage with KMS envelope encryption, masked operator reads, RBAC and audit metadata.
-- [ ] Durable email/SMS verification challenge delivery, bounded attempts, expiry, one-time consumption and append-only verification evidence.
-- [ ] Bind SSLCommerz checkout to verified subscriber profile contacts; reject missing or unverified channels.
-- [ ] End-to-end PostgreSQL tests for challenge replay, expiry, wrong-channel attempts, contact-change invalidation and checkout gating.
+- [x] Durable email/SMS verification challenge delivery, bounded attempts, expiry, one-time consumption and immutable challenge evidence.
+- [x] Bind SSLCommerz checkout to verified subscriber profile contacts; reject missing or unverified channels.
+- [x] End-to-end PostgreSQL tests for challenge replay, expiry, wrong-channel attempts, contact-change invalidation and checkout gating.
 
 ### Subscriber contact verification implementation
 
@@ -543,4 +543,13 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Ten-minute expiry, five attempts, three challenges/hour, one-time consumption and contact-change invalidation.
 - [x] SMTP email worker and configurable HTTPS JSON SMS delivery adapter.
 - [ ] Configure and test the production Bangladesh SMS provider contract.
-- [ ] Change SSLCommerz checkout to require verified profile email and phone, then add end-to-end checkout gating tests.
+- [x] Change SSLCommerz checkout to require verified profile email and phone, with end-to-end checkout gating tests.
+
+### SSLCommerz verified-contact checkout gate
+
+- [x] Checkout request no longer accepts operator-supplied customer email/phone.
+- [x] Require both verified subscriber contact channels and decrypt them only server-side.
+- [x] Bind each checkout session to the exact verified contact version and server-derived contact digest.
+- [x] Invalidate in-progress checkout sessions when the subscriber contact version changes.
+- [ ] Complete full PostgreSQL IPN validation/risk-review/controlled-release lifecycle certification tests.
+- [ ] Complete official SSLCommerz sandbox certification and production reconciliation signoff.

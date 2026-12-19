@@ -470,6 +470,158 @@ def test_all_migrations_and_accounting_session_lifecycle():
             (phone_challenge_id,),
         ).fetchone()
         assert cancelled_challenge == ("cancelled", "dead_letter")
+
+        # Verify both channels on the current contact version before testing
+        # SSLCommerz checkout reservation and retry behavior.
+        verified_codes = {"email": "24681357", "phone": "13572468"}
+        challenge_ids = {}
+        for channel, code in verified_codes.items():
+            challenge_id = str(uuid4())
+            challenge_ids[channel] = challenge_id
+            digest = hash_contact_verification_code(
+                code, pepper=contact_pepper, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, challenge_id=challenge_id,
+                channel=channel, contact_version=contact_version,
+            )
+            encrypted_code = encrypt_contact_verification_code(
+                code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=challenge_id, channel=channel,
+                contact_version=contact_version, key_provider=contact_key_provider,
+            )
+            with connection.transaction():
+                create_subscriber_contact_verification_challenge(
+                    connection, challenge_id=challenge_id, tenant_id=tenant_id,
+                    subscriber_id=subscriber_id, channel=channel,
+                    contact_version=contact_version, code_digest=digest,
+                    encrypted_code=encrypted_code,
+                    expires_at=datetime.now(UTC) + timedelta(minutes=10),
+                )
+        with connection.transaction():
+            verification_deliveries = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("email", "phone"), limit=2, lease_seconds=30,
+            )
+        assert {item["channel"] for item in verification_deliveries} == {"email", "phone"}
+        for delivery in verification_deliveries:
+            with connection.transaction():
+                assert finish_subscriber_contact_verification_delivery(
+                    connection, challenge_id=delivery["id"],
+                    lease_token=delivery["lease_token"], outcome="delivered",
+                )
+        for channel, code in verified_codes.items():
+            with connection.transaction():
+                verified_result = verify_subscriber_contact_verification_challenge(
+                    connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                    challenge_id=challenge_ids[channel], channel=channel, code=code,
+                    pepper=contact_pepper, actor_user_id=operator_id,
+                )
+            assert verified_result["status"] == "verified"
+        verified_contact_metadata = get_subscriber_contact_profile_metadata(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        assert verified_contact_metadata["email_verified_at"] is not None
+        assert verified_contact_metadata["phone_verified_at"] is not None
+
+        # Bound verification attempts, enforce challenge expiry and throttle issuance.
+        from time import sleep
+
+        locked_challenge_id = str(uuid4())
+        locked_code = "11112222"
+        locked_digest = hash_contact_verification_code(
+            locked_code, pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=locked_challenge_id,
+            channel="email", contact_version=contact_version,
+        )
+        encrypted_locked_code = encrypt_contact_verification_code(
+            locked_code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=locked_challenge_id, channel="email",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=locked_challenge_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="email",
+                contact_version=contact_version, code_digest=locked_digest,
+                encrypted_code=encrypted_locked_code,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+        with connection.transaction():
+            locked_delivery = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("email",), limit=1, lease_seconds=30,
+            )
+        assert len(locked_delivery) == 1
+        with connection.transaction():
+            assert finish_subscriber_contact_verification_delivery(
+                connection, challenge_id=locked_challenge_id,
+                lease_token=locked_delivery[0]["lease_token"], outcome="delivered",
+            )
+        for expected_attempt in range(1, 6):
+            with connection.transaction():
+                failed_attempt = verify_subscriber_contact_verification_challenge(
+                    connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                    challenge_id=locked_challenge_id, channel="email", code="00000000",
+                    pepper=contact_pepper, actor_user_id=operator_id,
+                )
+            assert failed_attempt["attempts"] == expected_attempt
+        assert failed_attempt["status"] == "locked"
+
+        expired_challenge_id = str(uuid4())
+        expired_code = "33334444"
+        expired_digest = hash_contact_verification_code(
+            expired_code, pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=expired_challenge_id,
+            channel="phone", contact_version=contact_version,
+        )
+        encrypted_expired_code = encrypt_contact_verification_code(
+            expired_code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=expired_challenge_id, channel="phone",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=expired_challenge_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="phone",
+                contact_version=contact_version, code_digest=expired_digest,
+                encrypted_code=encrypted_expired_code,
+                expires_at=datetime.now(UTC) + timedelta(seconds=2),
+            )
+        with connection.transaction():
+            expired_delivery = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("phone",), limit=1, lease_seconds=30,
+            )
+        assert len(expired_delivery) == 1
+        with connection.transaction():
+            assert finish_subscriber_contact_verification_delivery(
+                connection, challenge_id=expired_challenge_id,
+                lease_token=expired_delivery[0]["lease_token"], outcome="delivered",
+            )
+        sleep(2.1)
+        with connection.transaction():
+            expired_result = verify_subscriber_contact_verification_challenge(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=expired_challenge_id, channel="phone", code=expired_code,
+                pepper=contact_pepper, actor_user_id=operator_id,
+            )
+        assert expired_result["status"] == "expired"
+
+        throttled_id = str(uuid4())
+        throttled_digest = hash_contact_verification_code(
+            "55556666", pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=throttled_id,
+            channel="email", contact_version=contact_version,
+        )
+        throttled_encrypted = encrypt_contact_verification_code(
+            "55556666", tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=throttled_id, channel="email",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with pytest.raises(ValueError, match="rate limit exceeded"), connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=throttled_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="email",
+                contact_version=contact_version, code_digest=throttled_digest,
+                encrypted_code=throttled_encrypted,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
         connection.execute(
             """
             INSERT INTO nas_devices (id, tenant_id, name, role, protocol, address)
@@ -1899,7 +2051,12 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
         get_next_payment_gateway_credential_version,
         resolve_active_payment_gateway_credential,
     )
+    from isp_radius.persistence.subscriber_contacts_repository import (
+        get_next_subscriber_contact_version,
+        save_subscriber_contact_profile,
+    )
     from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+    from isp_radius.security.subscriber_contacts import encrypt_subscriber_contact_profile
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
@@ -1916,6 +2073,16 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             return b"z" * 32
 
     gateway_key_provider = _PaymentCredentialKeyProvider()
+    class _SubscriberContactKeyProvider:
+        def generate_data_key(self):
+            return b"s" * 32, b"wrapped-subscriber-contact", "test-contact-kms-version"
+
+        def decrypt_data_key(self, *, wrapped_key, key_version):
+            assert wrapped_key == b"wrapped-subscriber-contact"
+            assert key_version == "test-contact-kms-version"
+            return b"s" * 32
+
+    contact_key_provider = _SubscriberContactKeyProvider()
     try:
         with connection.transaction():
             connection.execute(
@@ -1959,6 +2126,30 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 ) VALUES (%s, %s, 'payment-user', 'Payment Customer', 'active', %s)
                 """,
                 (subscriber_id, tenant_id, plan_id),
+            )
+            contact_version = get_next_subscriber_contact_version(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            )
+            encrypted_contact = encrypt_subscriber_contact_profile(
+                {"email": "payment-customer@example.test", "phone": "+8801700000000"},
+                tenant_id=tenant_id, subscriber_id=subscriber_id,
+                contact_version=contact_version, key_provider=contact_key_provider,
+            )
+            save_subscriber_contact_profile(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                actor_user_id=operator_id, expected_version=contact_version,
+                encrypted=encrypted_contact,
+            )
+            connection.execute(
+                "SELECT set_config('isp_radius.contact_verification', 'verified', true)"
+            )
+            connection.execute(
+                """
+                UPDATE subscriber_contact_profiles
+                   SET email_verified_at = now(), phone_verified_at = now()
+                 WHERE tenant_id = %s AND subscriber_id = %s
+                """,
+                (tenant_id, subscriber_id),
             )
             connection.execute(
                 """
@@ -2177,6 +2368,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     actor_user_id=operator_id,
                     credential_version=sslcommerz_version,
                     customer_data_digest=contact_digest,
+                    subscriber_contact_version=contact_version,
                 )
             assert checkout_reservation["status"] == "creating"
             assert checkout_reservation["duplicate"] is False
@@ -2201,6 +2393,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     actor_user_id=operator_id,
                     credential_version=sslcommerz_version,
                     customer_data_digest=contact_digest,
+                    subscriber_contact_version=contact_version,
                 )
             assert checkout_retry["status"] == "created"
             assert checkout_retry["duplicate"] is True
@@ -2215,18 +2408,20 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     actor_user_id=operator_id,
                     credential_version=sslcommerz_version,
                     customer_data_digest="d" * 64,
+                    subscriber_contact_version=contact_version,
                 )
             stored_checkout = connection.execute(
                 """
                 SELECT status, credential_version, customer_data_digest,
-                       provider_session_key, checkout_url
+                       subscriber_contact_version, provider_session_key, checkout_url
                   FROM payment_gateway_checkout_sessions
                  WHERE tenant_id = %s AND payment_intent_id = %s
                 """,
                 (tenant_id, sslcommerz_intent["id"]),
             ).fetchone()
             assert stored_checkout == (
-                "created", 1, contact_digest, "sandbox-session-1001", checkout_url,
+                "created", 1, contact_digest, contact_version,
+                "sandbox-session-1001", checkout_url,
             )
             with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
                 connection.execute(
@@ -2237,6 +2432,55 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     """,
                     (tenant_id, sslcommerz_intent["id"]),
                 )
+
+            # A contact change during a second checkout's creation lease invalidates
+            # the lease. A provider result can no longer be committed or returned.
+            pending_contact_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="sslcommerz-contact-rotation-002",
+                provider="sslcommerz",
+                gateway_account_key="sslcommerz-main",
+                provider_order_reference="SSL-ORDER-1002",
+                amount=Decimal("50.0000"),
+                currency="BDT",
+                expires_at=expiry,
+            )
+            with connection.transaction():
+                reserve_sslcommerz_checkout(
+                    connection,
+                    tenant_id=tenant_id,
+                    intent_id=str(pending_contact_intent["id"]),
+                    actor_user_id=operator_id,
+                    credential_version=sslcommerz_version,
+                    customer_data_digest="e" * 64,
+                    subscriber_contact_version=contact_version,
+                )
+            next_contact_version = get_next_subscriber_contact_version(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            )
+            changed_contact = encrypt_subscriber_contact_profile(
+                {"email": "rotated@example.com", "phone": "+8801700000002"},
+                tenant_id=tenant_id, subscriber_id=subscriber_id,
+                contact_version=next_contact_version, key_provider=contact_key_provider,
+            )
+            with connection.transaction():
+                save_subscriber_contact_profile(
+                    connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                    actor_user_id=operator_id, expected_version=next_contact_version,
+                    encrypted=changed_contact,
+                )
+            invalidated_checkout = connection.execute(
+                """
+                SELECT status, lease_expires_at
+                  FROM payment_gateway_checkout_sessions
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, pending_contact_intent["id"]),
+            ).fetchone()
+            assert invalidated_checkout == ("unknown", None)
             intent = create_payment_intent(
                 connection,
                 tenant_id=tenant_id,

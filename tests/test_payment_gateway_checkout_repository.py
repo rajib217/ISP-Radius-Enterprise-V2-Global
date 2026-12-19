@@ -25,10 +25,13 @@ class _Connection:
         self.actor_id = str(uuid4())
         self.existing = existing
         self.lease_expiry = lease_expiry
+        self.contact_row = (1, datetime.now(UTC), datetime.now(UTC))
         self.calls = []
 
     def execute(self, query, params=None):
         self.calls.append((query, params))
+        if "FROM subscriber_contact_profiles" in query:
+            return _Cursor(self.contact_row)
         if "FROM payment_intents intent" in query:
             return _Cursor((
                 self.intent_id,
@@ -56,6 +59,7 @@ def _reserve(connection, digest="a" * 64):
         actor_user_id=connection.actor_id,
         credential_version=1,
         customer_data_digest=digest,
+        subscriber_contact_version=1,
     )
 
 
@@ -75,6 +79,7 @@ def test_reserve_creates_one_checkout_attempt_without_contact_pii():
     assert result["order_reference"] == "ISPORDER1001"
     assert insert[1][4] == 1
     assert insert[1][5] == "a" * 64
+    assert insert[1][6] == 1
     assert "email" not in str(insert[1]).lower()
     assert "phone" not in str(insert[1]).lower()
 
@@ -89,6 +94,7 @@ def test_created_checkout_retry_returns_same_session_without_new_insert():
             "session-123",
             "https://sandbox.sslcommerz.com/gwprocess/v4/example",
             None,
+            1,
         )
     )
     result = _reserve(connection)
@@ -113,6 +119,7 @@ def test_expired_checkout_creation_lease_becomes_unknown_not_retryable():
             None,
             None,
             datetime.now(UTC) - timedelta(seconds=1),
+            1,
         )
     )
     result = _reserve(connection)
@@ -134,6 +141,7 @@ def test_checkout_contact_digest_cannot_change_after_reservation():
             "session-123",
             "https://sandbox.sslcommerz.com/gwprocess/v4/example",
             None,
+            1,
         )
     )
     try:
@@ -162,3 +170,23 @@ def test_checkout_completion_and_uncertain_failure_are_durable():
 
     assert any("SET status = 'created'" in query for query, _params in connection.calls)
     assert any("SET status = %s" in query for query, _params in connection.calls)
+
+
+def test_reserve_rejects_unverified_or_changed_subscriber_contact_version():
+    connection = _Connection()
+    connection.contact_row = (1, None, datetime.now(UTC))
+    try:
+        _reserve(connection)
+    except ValueError as exc:
+        assert "unverified" in str(exc)
+    else:
+        raise AssertionError("unverified subscriber contacts must be rejected")
+
+    connection = _Connection()
+    connection.contact_row = (2, datetime.now(UTC), datetime.now(UTC))
+    try:
+        _reserve(connection)
+    except ValueError as exc:
+        assert "unverified" in str(exc)
+    else:
+        raise AssertionError("a changed subscriber contact version must be rejected")

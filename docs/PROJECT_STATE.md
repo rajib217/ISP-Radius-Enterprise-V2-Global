@@ -521,9 +521,9 @@ Last updated: 2026-12-18
 - Checkout creation uses a pending tenant-owned intent, active merchant credential version and server-side amount/order/currency/subscriber name. The request cannot supply amount, order reference, account, environment or callback URLs.
 - Callback URLs derive only from `SSLCOMMERZ_PUBLIC_BASE_URL`, which must be HTTPS. Browser success/fail/cancel returns never confirm payment; only validated IPN can reach the verified-payment processor.
 - One durable checkout session is allowed per intent. A short lease serializes concurrent creation. Safe retries return the same URL; ambiguous timeouts or crashes become `unknown` and are not blindly retried.
-- Subscriber records currently contain a name but no email/phone. This iteration requires operator-supplied email and phone, uses them only for the SSLCommerz request, and stores only a SHA-256 digest to bind retries to the same contact data. A verified subscriber contact profile remains a follow-up.
+- Subscriber email and phone are stored in a tenant-scoped KMS-encrypted profile. Both channels require one-time challenge verification before SSLCommerz checkout; checkout requests cannot override contact values and persist only a digest plus contact version.
 - `SSLCOMMERZ_LIVE_ENABLED` defaults to false. Live merchant traffic remains blocked until official sandbox certification and explicit production approval.
-- Remaining: full PostgreSQL end-to-end tests, persistent verified subscriber contact fields, sandbox certification and operational reconciliation runbook.
+- Remaining: full PostgreSQL IPN/risk-review lifecycle certification tests, official SSLCommerz sandbox certification and operational reconciliation runbook.
 
 ## SSLCommerz hosted checkout hardening (PR #109 and follow-up)
 
@@ -550,3 +550,11 @@ Last updated: 2026-12-18
 - Durable worker leases support SMTP email and an optional fixed HTTPS JSON SMS provider contract. Delivery is at-least-once and logs never include PII or codes.
 - Successful challenges are one-time and update only the matching channel verification timestamp. Any contact profile change cancels outstanding challenges and clears both verification timestamps.
 - SMS remains inactive until a compatible provider URL/token is configured. SSLCommerz checkout still needs a separate change to require and use verified profile contacts.
+
+## SSLCommerz checkout now requires verified subscriber contacts (migration 0050)
+
+- Checkout requests no longer accept email or phone values. The API loads the subscriber's encrypted profile and requires both channel verification timestamps.
+- The checkout digest is derived server-side from the decrypted verified profile. Checkout sessions persist only the digest and exact contact version, never contact PII.
+- Database insert guards verify the exact contact version and both verified channels. Contact edits invalidate any in-progress checkout session to `unknown`; existing created sessions remain immutable.
+- A final API state check prevents provider calls when a contact edit has already invalidated the reservation. A race during the provider call leaves an uncertain session for reconciliation, never a returned checkout URL.
+- Remaining payment gates: full PostgreSQL IPN lifecycle coverage, official SSLCommerz sandbox certification, reconciliation runbook and explicit live-mode approval. `SSLCOMMERZ_LIVE_ENABLED` remains false.

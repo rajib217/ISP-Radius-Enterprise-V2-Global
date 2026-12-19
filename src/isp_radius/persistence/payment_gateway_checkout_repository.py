@@ -18,6 +18,7 @@ def reserve_sslcommerz_checkout(
     actor_user_id: str,
     credential_version: int,
     customer_data_digest: str,
+    subscriber_contact_version: int,
 ) -> dict[str, object]:
     """Reserve exactly one provider session for a pending tenant-owned intent."""
     tenant, intent, actor = str(UUID(tenant_id)), str(UUID(intent_id)), str(UUID(actor_user_id))
@@ -68,10 +69,27 @@ def reserve_sslcommerz_checkout(
     if expires_at <= now:
         raise ValueError("payment intent has expired")
 
+    contact = connection.execute(
+        """
+        SELECT contact_version, email_verified_at, phone_verified_at
+          FROM subscriber_contact_profiles
+         WHERE tenant_id = %s AND subscriber_id = %s
+         FOR UPDATE
+        """,
+        (tenant, subscriber_id),
+    ).fetchone()
+    if (
+        contact is None
+        or contact[1] is None
+        or contact[2] is None
+        or int(contact[0]) != subscriber_contact_version
+    ):
+        raise ValueError("subscriber contact details are missing, unverified or have changed")
+
     existing = connection.execute(
         """
         SELECT id, status, customer_data_digest, provider_session_key,
-               checkout_url, lease_expires_at
+               checkout_url, lease_expires_at, subscriber_contact_version
           FROM payment_gateway_checkout_sessions
          WHERE tenant_id = %s AND payment_intent_id = %s
          FOR UPDATE
@@ -79,7 +97,12 @@ def reserve_sslcommerz_checkout(
         (tenant, intent),
     ).fetchone()
     if existing is not None:
-        session_id, status, digest, session_key, checkout_url, lease_expires_at = existing
+        (
+            session_id, status, digest, session_key, checkout_url,
+            lease_expires_at, existing_contact_version,
+        ) = existing
+        if existing_contact_version != subscriber_contact_version:
+            raise ValueError("checkout session belongs to a different subscriber contact version")
         if digest != customer_data_digest:
             raise ValueError(
                 "checkout intent was already used with different customer contact data"
@@ -92,6 +115,7 @@ def reserve_sslcommerz_checkout(
                 "checkout_url": checkout_url,
                 "intent_id": intent,
                 "subscriber_id": str(subscriber_id),
+                "subscriber_contact_version": subscriber_contact_version,
                 "customer_name": customer_name,
                 "amount": amount,
                 "currency": currency,
@@ -122,12 +146,13 @@ def reserve_sslcommerz_checkout(
         """
         INSERT INTO payment_gateway_checkout_sessions (
             id, tenant_id, payment_intent_id, provider, gateway_account_key,
-            credential_version, status, customer_data_digest, lease_expires_at, created_by
-        ) VALUES (%s, %s, %s, 'sslcommerz', %s, %s, 'creating', %s, %s, %s)
+            credential_version, status, customer_data_digest,
+            subscriber_contact_version, lease_expires_at, created_by
+        ) VALUES (%s, %s, %s, 'sslcommerz', %s, %s, 'creating', %s, %s, %s, %s)
         """,
         (
             session_id, tenant, intent, account_key, credential_version,
-            customer_data_digest, now + _CHECKOUT_LEASE, actor,
+            customer_data_digest, subscriber_contact_version, now + _CHECKOUT_LEASE, actor,
         ),
     )
     return {
@@ -135,6 +160,7 @@ def reserve_sslcommerz_checkout(
         "session_id": session_id,
         "intent_id": intent,
         "subscriber_id": str(subscriber_id),
+        "subscriber_contact_version": subscriber_contact_version,
         "customer_name": customer_name,
         "amount": amount,
         "currency": currency,

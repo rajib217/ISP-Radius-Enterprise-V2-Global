@@ -54,18 +54,15 @@ It requires the normal operator session, `billing:write` permission, origin vali
 and CSRF protection. The request body contains exactly:
 
 ```json
-{
-  "customer_email": "subscriber@example.com",
-  "customer_phone": "+8801700000000"
-}
+{}
 ```
 
-The subscriber's display name is read from the tenant-owned subscriber record. The
-current subscriber schema does not contain email or phone fields, so the operator
-must supply those two values from a trusted customer interaction. They are sent to
-SSLCommerz but are not stored in application tables or audit metadata. The durable
-checkout record stores only a SHA-256 digest of the normalized contact values so a
-retry cannot silently change the customer data associated with an intent.
+The request body must be an empty JSON object. The API loads the tenant-owned
+subscriber contact profile and requires both email and phone verification timestamps
+to be present. It decrypts the current profile using the dedicated subscriber-contact
+KMS key, then supplies those values to SSLCommerz. Operators cannot override either
+contact value in the checkout request. The durable checkout record stores only a
+SHA-256 digest and the exact verified contact version, never plaintext contact PII.
 
 The endpoint creates the checkout session from the server-owned intent amount,
 currency, order reference and active tenant merchant credentials. It never accepts
@@ -73,8 +70,9 @@ amount, order ID, provider account, environment or callback URLs from the reques
 
 ### Durable retry and failure behavior
 
-Migration `0047_payment_gateway_checkout_sessions_v1.sql` adds one immutable checkout
-record per tenant/payment intent. A short creation lease prevents concurrent requests
+Migration `0047_payment_gateway_checkout_sessions_v1.sql` adds one durable checkout
+record per tenant/payment intent. Migration `0050_sslcommerz_verified_contact_binding_v1.sql`
+binds new records to the exact verified subscriber contact version. A short creation lease prevents concurrent requests
 from creating multiple provider sessions. A successful provider response is stored
 once with its credential version and repeated requests return the same hosted checkout URL.
 
@@ -82,7 +80,9 @@ If the provider request times out, the process crashes during the request, or th
 response cannot be durably recorded, the session becomes (or expires into) `unknown`.
 The API deliberately does not retry an uncertain provider create call because the
 provider may already have created a session. Reconcile the transaction with SSLCommerz
-before creating a new payment intent. Provider responses that cannot be confirmed
+before creating a new payment intent. If the subscriber changes either contact while
+a checkout is still being created, the database moves that session to `unknown` and
+the API will not return a checkout URL. Provider responses that cannot be confirmed
 are treated as unknown, even if the response appears to be an error, because the
 provider may have created a session before the response was lost or malformed.
 
@@ -102,8 +102,6 @@ can reach the verified-payment processor.
 
 ## Not yet implemented
 
-- Tenant-scoped subscriber contact profiles and the one-time email/phone verification workflow are implemented in migrations 0048 and 0049. Checkout integration that requires verified profile values remains outstanding; current checkout still accepts validated operator-supplied contact details.
-- Subscriber contact challenge issuance and confirmation are now implemented with durable one-time challenges, KMS-encrypted delivery codes, HMAC digests, expiry/attempt limits, SMTP email delivery and a configurable HTTPS JSON SMS adapter. SMS requires a compatible provider configuration. Checkout integration that requires verified profile values remains outstanding; current checkout still accepts validated operator-supplied contact details.
 - A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 

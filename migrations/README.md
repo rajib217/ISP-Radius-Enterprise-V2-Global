@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0049 in filename order.
+- Apply every numbered migration from 0001 through 0050 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -284,3 +284,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - A contact profile update cancels all pending challenges for that subscriber and invalidates both channel verification timestamps.
 - A successful challenge is consumed once and updates only its matching channel's verification timestamp. Failed, expired, locked, cancelled and consumed challenges cannot be replayed.
 - The API and delivery worker must share the same `SUBSCRIBER_CONTACT_VERIFICATION_PEPPER` and dedicated subscriber contact KMS key. Never put the pepper or KMS credentials in source control.
+
+
+## 0050: Verified subscriber contact binding for SSLCommerz checkout
+
+- Adds the exact subscriber contact profile version to each new checkout session. Existing checkout records retain a null version and cannot be reused as verified-profile sessions.
+- The checkout insert trigger requires the intent's subscriber to have a current profile version with both email and phone verification timestamps set.
+- The checkout repository locks the current contact profile and confirms its version before reserving a provider session.
+- A contact profile version change marks any matching in-progress checkout session `unknown`. It is never silently completed or returned after its verified contact binding has changed.
+- Existing in-progress sessions created before this migration are moved to `unknown` because their contact verification provenance cannot be established.

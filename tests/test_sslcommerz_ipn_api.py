@@ -75,6 +75,7 @@ def _client(monkeypatch, validation):
         create_sslcommerz_webhook_router(
             database_dependency=database_dependency,
             credential_key_provider_factory=lambda: object(),
+            subscriber_contact_key_provider_factory=lambda: object(),
             client_factory=lambda _credentials: provider_client,
         )
     )
@@ -187,18 +188,21 @@ def test_ipn_rejects_invalid_provider_callback_status(monkeypatch):
 
 
 class _CheckoutConnection(FakeConnection):
-    def __init__(self, *, tenant_id, intent_id):
+    def __init__(self, *, tenant_id, intent_id, subscriber_id):
         self.tenant_id = tenant_id
         self.intent_id = intent_id
+        self.subscriber_id = subscriber_id
         self.executed = []
 
     def execute(self, query, params=None):
         self.executed.append((query, params))
-        if "SELECT provider, gateway_account_key" in query:
+        if "SELECT provider, gateway_account_key, subscriber_id" in query:
             return SimpleNamespace(
-                fetchone=lambda: ("sslcommerz", "merchant-bd-01"),
+                fetchone=lambda: ("sslcommerz", "merchant-bd-01", self.subscriber_id),
                 rowcount=1,
             )
+        if "SELECT status" in query and "payment_gateway_checkout_sessions" in query:
+            return SimpleNamespace(fetchone=lambda: ("creating",), rowcount=1)
         return SimpleNamespace(fetchone=lambda: None, rowcount=1)
 
 
@@ -214,11 +218,14 @@ class _FakeCheckoutClient:
         )
 
 
-def _checkout_app(monkeypatch, *, reservation):
+def _checkout_app(monkeypatch, *, reservation, contact_verified=True):
     tenant_id = str(uuid4())
     intent_id = str(uuid4())
+    subscriber_id = str(uuid4())
     actor_id = str(uuid4())
-    connection = _CheckoutConnection(tenant_id=tenant_id, intent_id=intent_id)
+    connection = _CheckoutConnection(
+        tenant_id=tenant_id, intent_id=intent_id, subscriber_id=subscriber_id,
+    )
     principal = OperatorPrincipal(
         user_id=actor_id,
         email="operator@example.test",
@@ -263,6 +270,22 @@ def _checkout_app(monkeypatch, *, reservation):
         "isp_radius.api.sslcommerz.reserve_sslcommerz_checkout", reserve,
     )
     monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.get_subscriber_contact_profile_metadata",
+        lambda *_args, **_kwargs: {
+            "contact_version": 4,
+            "email_verified_at": object() if contact_verified else None,
+            "phone_verified_at": object(),
+            "encrypted": object(),
+        },
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.sslcommerz.decrypt_subscriber_contact_profile",
+        lambda *_args, **_kwargs: {
+            "email": "customer@example.com",
+            "phone": "+8801700000000",
+        },
+    )
+    monkeypatch.setattr(
         "isp_radius.api.sslcommerz.complete_sslcommerz_checkout",
         lambda _connection, **kwargs: observed.update({"completed": kwargs}),
     )
@@ -271,6 +294,7 @@ def _checkout_app(monkeypatch, *, reservation):
         create_sslcommerz_webhook_router(
             database_dependency=database_dependency,
             credential_key_provider_factory=lambda: object(),
+            subscriber_contact_key_provider_factory=lambda: object(),
             client_factory=lambda _credentials: provider_client,
             require_permission=require_permission,
             csrf_guard=lambda *_args, **_kwargs: None,
@@ -301,10 +325,7 @@ def test_operator_checkout_uses_server_owned_intent_and_platform_callbacks(monke
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        json={
-            "customer_email": "Customer@Example.com",
-            "customer_phone": "+880 1700-000-000",
-        },
+        json={},
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
 
@@ -314,6 +335,7 @@ def test_operator_checkout_uses_server_owned_intent_and_platform_callbacks(monke
     )
     assert observed["reservation_args"]["tenant_id"] == tenant_id
     assert observed["reservation_args"]["intent_id"] == intent_id
+    assert observed["reservation_args"]["subscriber_contact_version"] == 4
     assert len(observed["reservation_args"]["customer_data_digest"]) == 64
     assert observed["completed"]["provider_session_key"] == "session-123"
     checkout_args = provider_client.calls[0]
@@ -333,6 +355,13 @@ def test_operator_checkout_uses_server_owned_intent_and_platform_callbacks(monke
     assert checkout_args["ipn_url"] == (
         "https://api.example.test/webhooks/payments/sslcommerz/merchant-bd-01"
     )
+    audit_params = next(
+        params for query, params in connection.executed
+        if "subscriber_contact_version" in query and "operator_audit_events" in query
+    )
+    assert audit_params[-1] == 4
+    assert "customer@example.com" not in str(audit_params)
+    assert "+8801700000000" not in str(audit_params)
     assert not any(
         "Customer@Example.com" in str(params) or "+880170000000" in str(params)
         for _query, params in connection.executed
@@ -352,10 +381,7 @@ def test_checkout_retry_returns_existing_session_without_provider_call(monkeypat
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        json={
-            "customer_email": "customer@example.com",
-            "customer_phone": "+880170000000",
-        },
+        json={},
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 200
@@ -364,7 +390,7 @@ def test_checkout_retry_returns_existing_session_without_provider_call(monkeypat
     assert provider_client.calls == []
 
 
-def test_checkout_rejects_duplicate_contact_json_keys(monkeypatch):
+def test_checkout_rejects_legacy_customer_contact_overrides(monkeypatch):
     reservation = {
         "status": "created",
         "session_id": str(uuid4()),
@@ -377,10 +403,7 @@ def test_checkout_rejects_duplicate_contact_json_keys(monkeypatch):
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        content=(
-            '{"customer_email":"a@example.com","customer_email":"b@example.com",'
-            '"customer_phone":"+880170000000"}'
-        ),
+        content='{"customer_email":"a@example.com"}',
         headers={
             "Origin": "https://operator.example.test",
             "X-CSRF-Token": "csrf",
@@ -404,10 +427,7 @@ def test_checkout_creation_in_progress_is_not_started_twice(monkeypatch):
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        json={
-            "customer_email": "customer@example.com",
-            "customer_phone": "+880170000000",
-        },
+        json={},
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 409
@@ -427,10 +447,7 @@ def test_unknown_checkout_outcome_is_not_retried(monkeypatch):
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        json={
-            "customer_email": "customer@example.com",
-            "customer_phone": "+880170000000",
-        },
+        json={},
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 409
@@ -476,3 +493,44 @@ def test_live_sslcommerz_ipn_is_blocked_by_default(monkeypatch):
     )
     assert response.status_code == 503
     assert provider_client.notifications == []
+
+
+def test_checkout_rejects_unverified_subscriber_contact_profile(monkeypatch):
+    reservation = {
+        "status": "creating",
+        "session_id": str(uuid4()),
+        "intent_id": str(uuid4()),
+        "duplicate": False,
+    }
+    client, _connection, _tenant_id, intent_id, provider_client, observed = _checkout_app(
+        monkeypatch, reservation=reservation, contact_verified=False,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        json={},
+        headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
+    )
+    assert response.status_code == 409
+    assert "both be verified" in response.json()["detail"]
+    assert provider_client.calls == []
+    assert "reservation_args" not in observed
+
+
+def test_checkout_rejects_contact_override_in_request_body(monkeypatch):
+    reservation = {
+        "status": "created",
+        "session_id": str(uuid4()),
+        "checkout_url": "https://sandbox.sslcommerz.com/gwprocess/v4/existing",
+        "intent_id": str(uuid4()),
+        "duplicate": True,
+    }
+    client, _connection, _tenant_id, intent_id, provider_client, _observed = _checkout_app(
+        monkeypatch, reservation=reservation,
+    )
+    response = client.post(
+        f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
+        json={"customer_email": "attacker@example.com", "customer_phone": "+8801700000000"},
+        headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
+    )
+    assert response.status_code == 400
+    assert provider_client.calls == []

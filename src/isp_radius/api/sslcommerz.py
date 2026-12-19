@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 from collections.abc import Callable
 from decimal import Decimal
 from urllib.parse import urlencode, urlsplit
@@ -38,8 +37,12 @@ from isp_radius.persistence.payment_gateway_checkout_repository import (
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
 )
+from isp_radius.persistence.subscriber_contacts_repository import (
+    get_subscriber_contact_profile_metadata,
+)
 from isp_radius.security.operator_auth import OperatorPrincipal
 from isp_radius.security.payment_gateway_credentials import decrypt_gateway_credentials
+from isp_radius.security.subscriber_contacts import decrypt_subscriber_contact_profile
 
 
 def _reject_duplicate_pairs(pairs):
@@ -55,6 +58,7 @@ def create_sslcommerz_webhook_router(
     *,
     database_dependency,
     credential_key_provider_factory: Callable | None = None,
+    subscriber_contact_key_provider_factory: Callable | None = None,
     client_factory: Callable | None = None,
     require_permission: Callable | None = None,
     csrf_guard: Callable | None = None,
@@ -70,6 +74,13 @@ def create_sslcommerz_webhook_router(
         from isp_radius.security.aws_kms import payment_gateway_credential_key_provider
 
         return payment_gateway_credential_key_provider()
+
+    def contact_key_provider():
+        if subscriber_contact_key_provider_factory is not None:
+            return subscriber_contact_key_provider_factory()
+        from isp_radius.security.aws_kms import subscriber_contact_key_provider
+
+        return subscriber_contact_key_provider()
 
     @router.post("/webhooks/payments/sslcommerz/{account_key}")
     async def receive_sslcommerz_ipn(
@@ -255,40 +266,20 @@ def create_sslcommerz_webhook_router(
                 f"{root}/webhooks/payments/sslcommerz/{account_key}",
             )
 
-        def checkout_payload(raw_body: bytes) -> tuple[str, str, str]:
-            if len(raw_body) > 8192:
+        def validate_checkout_request(raw_body: bytes) -> None:
+            if len(raw_body) > 1024:
                 raise HTTPException(status_code=413, detail="Checkout request is too large")
+            if raw_body.strip() in {b"", b"{}"}:
+                return
             try:
                 payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_pairs)
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                 raise HTTPException(status_code=400, detail="Invalid checkout request") from None
-            if (
-                not isinstance(payload, dict)
-                or set(payload) != {"customer_email", "customer_phone"}
-            ):
-                raise HTTPException(status_code=400, detail="Customer email and phone are required")
-            email = payload.get("customer_email")
-            phone = payload.get("customer_phone")
-            if (
-                not isinstance(email, str)
-                or len(email) > 100
-                or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip())
-            ):
-                raise HTTPException(status_code=422, detail="Customer email is invalid")
-            if not isinstance(phone, str) or len(phone) > 32:
-                raise HTTPException(status_code=422, detail="Customer phone is invalid")
-            normalized_phone = re.sub(r"[ ()-]", "", phone.strip())
-            if not re.fullmatch(r"\+?[0-9]{7,19}", normalized_phone):
-                raise HTTPException(status_code=422, detail="Customer phone is invalid")
-            normalized_email = email.strip().lower()
-            digest = hashlib.sha256(
-                json.dumps(
-                    {"email": normalized_email, "phone": normalized_phone},
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-            ).hexdigest()
-            return normalized_email, normalized_phone, digest
+            if not isinstance(payload, dict) or payload:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Checkout request must be empty; verified subscriber contacts are loaded from the profile",
+                )
 
         @router.post("/operator/payment-intents/{intent_id}/sslcommerz-checkout")
         async def create_sslcommerz_checkout(
@@ -317,33 +308,60 @@ def create_sslcommerz_webhook_router(
                     status_code=415,
                     detail="SSLCommerz checkout request must use application/json",
                 )
-            customer_email, customer_phone, customer_digest = checkout_payload(
-                await request.body()
-            )
+            validate_checkout_request(await request.body())
 
-            # Resolve and decrypt the tenant-bound active account before reserving a
-            # provider call. No provider request is made if account/KMS configuration fails.
+            # Resolve the intent and require both verified subscriber channels before
+            # any merchant credential is decrypted or a provider session is reserved.
             try:
                 with connection.transaction():
                     intent_row = connection.execute(
                         """
-                        SELECT provider, gateway_account_key
+                        SELECT provider, gateway_account_key, subscriber_id
                           FROM payment_intents
                          WHERE tenant_id = %s AND id = %s
                         """,
                         (principal.tenant_id, normalized_intent_id),
                     ).fetchone()
-                if intent_row is None or intent_row[0] != "sslcommerz":
-                    raise HTTPException(status_code=404, detail="Payment intent not found")
-                account_key = intent_row[1]
-                account = resolve_active_payment_gateway_credential(
-                    connection, provider="sslcommerz", account_key=account_key,
-                )
+                    if intent_row is None or intent_row[0] != "sslcommerz":
+                        raise HTTPException(status_code=404, detail="Payment intent not found")
+                    account_key = intent_row[1]
+                    subscriber_id = str(intent_row[2])
+                    contact_metadata = get_subscriber_contact_profile_metadata(
+                        connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
+                    )
+                    account = resolve_active_payment_gateway_credential(
+                        connection, provider="sslcommerz", account_key=account_key,
+                    )
+                if (
+                    contact_metadata is None
+                    or contact_metadata["email_verified_at"] is None
+                    or contact_metadata["phone_verified_at"] is None
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Subscriber email and phone must both be verified before checkout",
+                    )
                 if account is None or account["tenant_id"] != principal.tenant_id:
                     raise HTTPException(
                         status_code=409,
                         detail="SSLCommerz merchant account is not active",
                     )
+                subscriber_contacts = decrypt_subscriber_contact_profile(
+                    contact_metadata["encrypted"],
+                    tenant_id=principal.tenant_id,
+                    subscriber_id=subscriber_id,
+                    contact_version=contact_metadata["contact_version"],
+                    key_provider=contact_key_provider(),
+                )
+                customer_email = subscriber_contacts["email"]
+                customer_phone = subscriber_contacts["phone"]
+                customer_digest = hashlib.sha256(
+                    json.dumps(
+                        {"email": customer_email, "phone": customer_phone},
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                ).hexdigest()
                 credentials = decrypt_gateway_credentials(
                     account["encrypted"],
                     tenant_id=account["tenant_id"],
@@ -391,6 +409,7 @@ def create_sslcommerz_webhook_router(
                         actor_user_id=principal.user_id,
                         credential_version=account["credential_version"],
                         customer_data_digest=customer_digest,
+                        subscriber_contact_version=contact_metadata["contact_version"],
                     )
             except LookupError:
                 raise HTTPException(status_code=404, detail="Payment intent not found") from None
@@ -425,6 +444,25 @@ def create_sslcommerz_webhook_router(
                         )
                     ),
                     headers={"Retry-After": "5"} if reservation["status"] == "creating" else None,
+                )
+
+            # A contact edit can invalidate a creating reservation after it commits.
+            # Re-check before the provider call; the database trigger also marks any
+            # in-flight reservation unknown if the contact changes during the call.
+            with connection.transaction():
+                checkout_state = connection.execute(
+                    """
+                    SELECT status
+                      FROM payment_gateway_checkout_sessions
+                     WHERE tenant_id = %s AND id = %s
+                     FOR UPDATE
+                    """,
+                    (principal.tenant_id, reservation["session_id"]),
+                ).fetchone()
+            if checkout_state is None or checkout_state[0] != "creating":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Verified subscriber contacts changed; reconcile checkout before retrying",
                 )
 
             try:
@@ -502,7 +540,8 @@ def create_sslcommerz_webhook_router(
                                 'payment_intent_id', %s,
                                 'provider', 'sslcommerz',
                                 'gateway_account_key', %s,
-                                'credential_version', %s
+                                'credential_version', %s,
+                                'subscriber_contact_version', %s
                             )
                         )
                         """,
@@ -512,10 +551,11 @@ def create_sslcommerz_webhook_router(
                             principal.user_id,
                             reservation["session_id"],
                             request.headers.get("X-Request-ID", "")[:128] or None,
+                            request.client.host if request.client else None,
                             normalized_intent_id,
                             account_key,
                             account["credential_version"],
-                            request.client.host if request.client else None,
+                            contact_metadata["contact_version"],
                         ),
                     )
             except Exception:  # noqa: BLE001 - leave the lease to expire as unknown.
