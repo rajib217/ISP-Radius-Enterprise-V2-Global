@@ -588,3 +588,10 @@ Last updated: 2026-12-18
 - Added `src/isp_radius/api/stripe.py` with MFA/CSRF/Origin-protected operator checkout, account-scoped signed webhook intake, provider-object reconciliation, browser-return-only routes and exactly-once handoff through the existing verified-payment processor.
 - Registered the Stripe router in the FastAPI application and added webhook API tests for successful verified settlement, signature rejection and stored Checkout Session mismatch.
 - PostgreSQL checkout persistence lifecycle tests now cover reservation, completion, safe retry, immutable terminal records and contact-change invalidation. Additional webhook-to-ledger exactly-once tests, operator checkout API tests, Stripe test-mode interoperability evidence and production approval remain outstanding. Live mode stays disabled.
+
+
+## Stripe PostgreSQL settlement coverage
+
+- Extended the real-PostgreSQL integration test to exercise the signed Stripe webhook route using the persisted encrypted merchant credentials and Checkout Session record.
+- Verified the canonical event is handed to the existing payment processor, repeated delivery of the same event is idempotent, a distinct provider event for the same transaction is treated as a duplicate, and exactly one payment is stored for the intent.
+- Negative settlement evidence cases and official Stripe test-mode interoperability remain release gates.
