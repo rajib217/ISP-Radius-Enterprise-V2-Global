@@ -14,6 +14,7 @@ from isp_radius.persistence.subscriber_contacts_repository import (
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
 from isp_radius.security.subscriber_contacts import (
+    decrypt_subscriber_contact_profile,
     encrypt_subscriber_contact_profile,
     mask_email,
     mask_phone,
@@ -71,7 +72,6 @@ def create_subscriber_contact_router(
         )
         if metadata is None:
             return None
-        from isp_radius.security.subscriber_contacts import decrypt_subscriber_contact_profile
         profile = decrypt_subscriber_contact_profile(
             metadata["encrypted"], tenant_id=tenant_id, subscriber_id=subscriber_id,
             contact_version=metadata["contact_version"], key_provider=key_provider(),
