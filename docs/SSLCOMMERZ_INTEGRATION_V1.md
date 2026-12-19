@@ -2,10 +2,12 @@
 
 ## Status
 
-The provider-specific client and dedicated, server-validated IPN route are implemented.
-The active hosted-checkout branch adds an authenticated operator checkout endpoint,
-platform-owned callback URLs and a durable one-session-per-intent record. The provider
-is not production-certified or enabled for live merchant traffic.
+The provider-specific client, dedicated server-validated IPN route and authenticated
+hosted-checkout endpoint are implemented. Hosted checkout uses platform-owned callback
+URLs and a durable one-session-per-intent record. PostgreSQL integration coverage now
+exercises checkout reservation, successful completion, idempotent retry, changed-contact
+rejection and terminal-record immutability. The provider is not production-certified or
+enabled for live merchant traffic.
 
 ## Provider protocol
 
@@ -101,7 +103,8 @@ can reach the verified-payment processor.
 ## Not yet implemented
 
 - Persistent subscriber email/phone fields and subscriber self-service contact verification. Until then, checkout requires operator-supplied email/phone, validates them, uses them only in the provider request and persists only a SHA-256 digest.
-- Full PostgreSQL integration tests using a real validation response fixture and complete checkout/IPN/risk-review lifecycle.
+- Verified subscriber email/phone profiles and a real verification workflow. Current checkout still accepts validated operator-supplied contact details and binds retries to their digest; these values are not treated as verified subscriber identity.
+- A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 
 The dedicated callback is `POST /webhooks/payments/sslcommerz/{account_key}`. It is
@@ -129,14 +132,17 @@ are complete.
 
 ## Required next implementation steps
 
-1. Add a checkout route that loads the server-owned intent and KMS-backed merchant
-   credentials, then calls the client using trusted platform callback URLs.
-2. Add subscriber contact information or a validated customer-data input contract
-   for the hosted checkout request.
-3. Add PostgreSQL integration tests for tenant/account isolation, mismatched order,
-   amount/currency mismatch, expiry, validation ID/transaction reuse, duplicate IPN,
-   provider outage, risk-level-1 review creation and risk-level-0 posting.
-4. Obtain and test against an SSLCommerz sandbox merchant account before certification.
+1. Implement tenant-scoped subscriber contact profiles with encryption at rest,
+   masked operator read responses, explicit verification state and an auditable
+   verification workflow. Do not let an operator write a verification timestamp.
+2. Extend PostgreSQL integration coverage through the dedicated SSLCommerz IPN,
+   server-side Order Validation API response matching, risk-level-1 review and
+   controlled release, duplicate notification handling and exactly-once ledger posting.
+3. Obtain an authorized SSLCommerz sandbox merchant account and run the official
+   certification scenarios. Record redacted request/response evidence and a
+   reconciliation runbook.
+4. Keep `SSLCOMMERZ_LIVE_ENABLED=false` until certification, operational readiness
+   review and explicit production approval are complete.
 
 ## Official references
 
