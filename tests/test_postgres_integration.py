@@ -298,8 +298,8 @@ def test_all_migrations_and_accounting_session_lifecycle():
             (subscriber_id, tenant_id, plan_id),
         )
 
-        # Subscriber contact PII is tenant-bound, envelope-encrypted and re-verified
-        # whenever a new encrypted contact version is written.
+        # Subscriber contact PII is tenant-bound, envelope-encrypted and requires
+        # re-verification whenever a new encrypted contact version is written.
         from isp_radius.persistence.subscriber_contacts_repository import (
             get_next_subscriber_contact_version,
             get_subscriber_contact_profile_metadata,
