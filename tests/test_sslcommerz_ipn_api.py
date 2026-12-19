@@ -320,7 +320,7 @@ def test_operator_checkout_uses_server_owned_intent_and_platform_callbacks(monke
     assert checkout_args["transaction_id"] == "ISPORDER1001"
     assert checkout_args["customer_name"] == "Subscriber Name"
     assert checkout_args["customer_email"] == "customer@example.com"
-    assert checkout_args["customer_phone"] == "+880170000000"
+    assert checkout_args["customer_phone"] == "+8801700000000"
     assert checkout_args["success_url"] == (
         f"https://api.example.test/payments/sslcommerz/return/success?intent_id={intent_id}"
     )
