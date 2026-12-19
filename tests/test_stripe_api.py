@@ -26,7 +26,7 @@ class FakeConnection:
             return _Cursor((
                 self.intent_id, "stripe", "stripe-bd", "order-001",
                 Decimal("125.50"), "BDT", datetime.now(UTC) + timedelta(minutes=10),
-                "created", self.session_id,
+                "created", self.session_id, 2,
             ))
         raise AssertionError(f"Unexpected SQL in webhook test: {query}")
 
@@ -241,3 +241,33 @@ def test_operator_stripe_checkout_rejects_client_supplied_payment_facts():
     )
     assert response.status_code == 400
     assert "must be empty" in response.json()["detail"]
+
+
+def test_stripe_webhook_rejects_checkout_created_under_rotated_credentials(monkeypatch):
+    client, _connection, provider_client, _observed = _setup(monkeypatch)
+    monkeypatch.setattr(
+        "isp_radius.api.stripe.resolve_active_payment_gateway_credential",
+        lambda *_args, **_kwargs: {
+            "tenant_id": UUID(_connection.tenant_id),
+            "provider": "stripe",
+            "account_key": "stripe-bd",
+            "credential_version": 3,
+            "encrypted": object(),
+        },
+    )
+    response = client.post(
+        "/webhooks/payments/stripe/stripe-bd",
+        content=(
+            '{"id":"evt_1234567890","type":"checkout.session.completed",'
+            '"data":{"object":{"id":"cs_test_1234567890","metadata":{'
+            '"intent_id":"' + _connection.intent_id + '","tenant_id":"' +
+            _connection.tenant_id + '"}}}}'
+        ),
+        headers={
+            "Content-Type": "application/json",
+            "Stripe-Signature": "t=1800000000,v1=" + "0" * 64,
+        },
+    )
+    assert response.status_code == 409
+    assert "binding mismatch" in response.json()["detail"]
+    assert provider_client.calls == []
