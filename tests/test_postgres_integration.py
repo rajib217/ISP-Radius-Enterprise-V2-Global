@@ -1796,6 +1796,29 @@ def test_invoice_draft_issue_idempotency_and_immutability():
             )
             connection.execute(
                 """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES
+                    (%s, %s, %s),
+                    (%s, %s, %s)
+                """,
+                (
+                    reviewer_id, f"reviewer-{reviewer_id[:8]}@example.test",
+                    hash_subscriber_password("reviewer-integration-password"),
+                    releaser_id, f"releaser-{releaser_id[:8]}@example.test",
+                    hash_subscriber_password("releaser-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES
+                    (%s, %s, 'billing'),
+                    (%s, %s, 'owner')
+                """,
+                (tenant_id, reviewer_id, tenant_id, releaser_id),
+            )
+            connection.execute(
+                """
                 INSERT INTO service_plans (
                     id, tenant_id, code, name, price, currency,
                     billing_period_days, download_bps, upload_bps
@@ -2032,11 +2055,17 @@ def test_invoice_draft_issue_idempotency_and_immutability():
         connection.close()
 
 
-def test_payment_manual_gateway_idempotency_and_ledger_posting():
+def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
     from decimal import Decimal
 
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
     from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.api.payment_gateway_accounts import create_payment_gateway_account_router
+    from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
     from isp_radius.billing.gateways import VerifiedGatewayEvent
+    from isp_radius.billing.sslcommerz import SSLCommerzValidation
     from isp_radius.billing.payments import (
         create_payment_intent,
         get_payment,
@@ -2057,9 +2086,11 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
     )
     from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
     from isp_radius.security.subscriber_contacts import encrypt_subscriber_contact_profile
+    from isp_radius.security.operator_auth import OperatorPrincipal
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
+    reviewer_id, releaser_id = str(uuid4()), str(uuid4())
     plan_id, subscriber_id = str(uuid4()), str(uuid4())
     settlement_id, credit_id = str(uuid4()), str(uuid4())
 
@@ -2481,6 +2512,247 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 (tenant_id, pending_contact_intent["id"]),
             ).fetchone()
             assert invalidated_checkout == ("unknown", None)
+
+            # Exercise the actual SSLCommerz IPN route against PostgreSQL. Provider
+            # validation is represented by a deterministic sandbox response fixture.
+            class _FakeSSLCommerzClient:
+                def __init__(self):
+                    self.validation = None
+                    self.notifications = []
+
+                def validate_notification(self, *, notification):
+                    self.notifications.append(notification)
+                    return self.validation
+
+            provider_client = _FakeSSLCommerzClient()
+
+            def _ipn_database_dependency():
+                yield connection
+
+            ipn_app = FastAPI()
+            ipn_app.include_router(
+                create_sslcommerz_webhook_router(
+                    database_dependency=_ipn_database_dependency,
+                    credential_key_provider_factory=lambda: gateway_key_provider,
+                    client_factory=lambda _credentials: provider_client,
+                )
+            )
+            ipn_client = TestClient(ipn_app)
+
+            def _sslcommerz_validation(
+                *, validation_id, order_reference, transaction_id,
+                amount, risk_level,
+            ):
+                return SSLCommerzValidation(
+                    validation_id=validation_id,
+                    transaction_id=order_reference,
+                    bank_transaction_id=transaction_id,
+                    status="VALID",
+                    amount=Decimal(amount),
+                    currency="BDT",
+                    risk_level=risk_level,
+                    transaction_at=datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+                )
+
+            provider_client.validation = _sslcommerz_validation(
+                validation_id="VAL-SSL-1001",
+                order_reference="SSL-ORDER-1001",
+                transaction_id="BANK-SSL-1001",
+                amount="125.00",
+                risk_level=0,
+            )
+            risk_zero_form = (
+                "status=VALID&tran_id=SSL-ORDER-1001&val_id=VAL-SSL-1001"
+            )
+            risk_zero_response = ipn_client.post(
+                "/webhooks/payments/sslcommerz/sslcommerz-main",
+                content=risk_zero_form,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            assert risk_zero_response.status_code == 200
+            assert risk_zero_response.json()["outcome"] == "confirmed"
+            assert risk_zero_response.json()["duplicate"] is False
+            duplicate_zero_response = ipn_client.post(
+                "/webhooks/payments/sslcommerz/sslcommerz-main",
+                content=risk_zero_form,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            assert duplicate_zero_response.status_code == 200
+            assert duplicate_zero_response.json()["duplicate"] is True
+            risk_zero_payment_count = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND external_transaction_id = 'BANK-SSL-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
+            assert risk_zero_payment_count == 1
+
+            risk_one_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="sslcommerz-risk-review-integration-001",
+                provider="sslcommerz",
+                gateway_account_key="sslcommerz-main",
+                provider_order_reference="SSL-ORDER-RISK-1001",
+                amount=Decimal("75.0000"),
+                currency="BDT",
+                expires_at=expiry,
+            )
+            provider_client.validation = _sslcommerz_validation(
+                validation_id="VAL-SSL-RISK-1001",
+                order_reference="SSL-ORDER-RISK-1001",
+                transaction_id="BANK-SSL-RISK-1001",
+                amount="75.00",
+                risk_level=1,
+            )
+            risk_one_form = (
+                "status=VALID&tran_id=SSL-ORDER-RISK-1001&val_id=VAL-SSL-RISK-1001"
+            )
+            risk_one_response = ipn_client.post(
+                "/webhooks/payments/sslcommerz/sslcommerz-main",
+                content=risk_one_form,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            assert risk_one_response.status_code == 202
+            assert risk_one_response.json()["outcome"] == "risk_review_required"
+            review_id = risk_one_response.json()["risk_review_id"]
+            pending_risk_intent = connection.execute(
+                """
+                SELECT status FROM payment_intents
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, risk_one_intent["id"]),
+            ).fetchone()
+            assert pending_risk_intent == ("pending",)
+            risk_one_payment_count = connection.execute(
+                """
+                SELECT count(*) FROM payments
+                 WHERE tenant_id = %s AND external_transaction_id = 'BANK-SSL-RISK-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
+            assert risk_one_payment_count == 0
+
+            monkeypatch.setattr(
+                "isp_radius.api.payment_gateway_accounts._require_recent_mfa",
+                lambda *_args, **_kwargs: None,
+            )
+            monkeypatch.setattr(
+                "isp_radius.api.payment_gateway_accounts._enqueue_risk_review_notifications",
+                lambda *_args, **_kwargs: None,
+            )
+
+            def _risk_review_client(actor_id, role):
+                principal = OperatorPrincipal(
+                    user_id=actor_id,
+                    email=f"{actor_id[:8]}@example.test",
+                    tenant_id=tenant_id,
+                    role=role,
+                    session_id=str(uuid4()),
+                    csrf_token_hash="f" * 64,
+                )
+
+                def _operator_database_dependency():
+                    yield connection
+
+                app = FastAPI()
+                app.include_router(
+                    create_payment_gateway_account_router(
+                        database_dependency=_operator_database_dependency,
+                        require_permission=lambda _permission: (lambda: principal),
+                        csrf_guard=lambda *_args, **_kwargs: None,
+                        origin_guard=lambda *_args, **_kwargs: None,
+                        key_provider_factory=lambda: gateway_key_provider,
+                    )
+                )
+                return TestClient(app)
+
+            request_client = _risk_review_client(operator_id, "billing")
+            reviewer_client = _risk_review_client(reviewer_id, "billing")
+            releaser_client = _risk_review_client(releaser_id, "owner")
+            risk_headers = {
+                "Origin": "https://operator.example.test",
+                "X-CSRF-Token": "integration-csrf",
+            }
+            request_review_response = request_client.post(
+                f"/operator/payment-gateway-risk-reviews/{review_id}/request",
+                headers=risk_headers,
+            )
+            assert request_review_response.status_code == 200
+            assert request_review_response.json()["status"] == "approval_pending"
+            decision_response = reviewer_client.post(
+                f"/operator/payment-gateway-risk-reviews/{review_id}/decision",
+                json={"decision": "cleared", "reason": "Sandbox validation evidence matched"},
+                headers=risk_headers,
+            )
+            assert decision_response.status_code == 200
+            assert decision_response.json()["status"] == "cleared"
+            assert decision_response.json()["ledger_posted"] is False
+            review_before_release = connection.execute(
+                """
+                SELECT status, released_at, released_payment_id
+                  FROM payment_gateway_risk_reviews
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, review_id),
+            ).fetchone()
+            assert review_before_release == ("cleared", None, None)
+
+            release_response = releaser_client.post(
+                f"/operator/payment-gateway-risk-reviews/{review_id}/release",
+                headers=risk_headers,
+            )
+            assert release_response.status_code == 200
+            assert release_response.json()["status"] == "released"
+            assert release_response.json()["duplicate"] is False
+            duplicate_release_response = releaser_client.post(
+                f"/operator/payment-gateway-risk-reviews/{review_id}/release",
+                headers=risk_headers,
+            )
+            assert duplicate_release_response.status_code == 200
+            assert duplicate_release_response.json()["duplicate"] is True
+
+            risk_one_payment_count = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND external_transaction_id = 'BANK-SSL-RISK-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
+            assert risk_one_payment_count == 1
+            released_risk_intent = connection.execute(
+                """
+                SELECT status FROM payment_intents
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, risk_one_intent["id"]),
+            ).fetchone()
+            assert released_risk_intent == ("confirmed",)
+
+            duplicate_risk_ipn = ipn_client.post(
+                "/webhooks/payments/sslcommerz/sslcommerz-main",
+                content=risk_one_form,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            assert duplicate_risk_ipn.status_code == 200
+            assert duplicate_risk_ipn.json()["outcome"] == "confirmed"
+            assert duplicate_risk_ipn.json()["duplicate"] is True
+            final_risk_payment_count = connection.execute(
+                """
+                SELECT count(*) FROM payments
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND external_transaction_id = 'BANK-SSL-RISK-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
+            assert final_risk_payment_count == 1
             intent = create_payment_intent(
                 connection,
                 tenant_id=tenant_id,
