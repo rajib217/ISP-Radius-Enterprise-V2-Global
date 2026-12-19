@@ -573,18 +573,18 @@ Last updated: 2026-12-18
 - Branch `feature/stripe-checkout-webhook-v1` adds `src/isp_radius/billing/stripe.py` with strict Stripe credential-mode validation, Checkout Session creation, exact-raw-body webhook signature verification, bounded timestamp/replay tolerance, duplicate-key rejection, and server-side Checkout Session/PaymentIntent reconciliation.
 - Checkout uses server-owned intent facts, a stable per-intent idempotency key and the fixed Stripe API host. Reconciliation requires exact tenant/intent/order/amount/currency/environment matches before producing a canonical `VerifiedGatewayEvent`.
 - Deterministic tests cover signatures, stale/tampered requests, secret-rotation signatures, currency minor units, checkout idempotency and settlement reconciliation.
-- This is the provider-client foundation only. Durable Stripe checkout persistence, operator checkout API, public webhook route, database-to-ledger orchestration, PostgreSQL lifecycle tests and official Stripe test-mode evidence remain outstanding. Stripe is not production-supported and live mode must remain disabled.
+- The Stripe rollout branch now includes durable verified-contact-bound checkout persistence, the authenticated operator checkout API, the public signed webhook route, provider-object reconciliation and handoff through the existing verified-payment processor. PostgreSQL checkout persistence tests are added; end-to-end webhook-to-ledger settlement tests and official Stripe test-mode evidence remain outstanding. Stripe is not production-supported and live mode must remain disabled.
 
 
 ## Stripe checkout persistence progress
 
 - Added migration `0051_stripe_checkout_sessions_v1.sql` with a dedicated tenant-scoped Stripe checkout table, one-session-per-intent uniqueness, active merchant credential binding, verified contact-version binding, creation leases, terminal immutability and contact-change invalidation.
 - Added `stripe_checkout_repository.py` for reservation, idempotent retry, completion and uncertain-outcome handling. Added deterministic repository tests.
-- Operator checkout API, public webhook orchestration and PostgreSQL end-to-end settlement tests remain outstanding. Stripe live mode remains disabled.
+- Operator checkout API and public webhook orchestration are implemented. PostgreSQL checkout persistence lifecycle coverage is included; webhook-to-ledger exactly-once settlement tests remain outstanding. Stripe live mode remains disabled.
 
 
 ## Stripe API integration progress
 
 - Added `src/isp_radius/api/stripe.py` with MFA/CSRF/Origin-protected operator checkout, account-scoped signed webhook intake, provider-object reconciliation, browser-return-only routes and exactly-once handoff through the existing verified-payment processor.
 - Registered the Stripe router in the FastAPI application and added webhook API tests for successful verified settlement, signature rejection and stored Checkout Session mismatch.
-- PostgreSQL end-to-end Stripe lifecycle tests, checkout API tests, Stripe test-mode interoperability evidence and production approval remain outstanding. Live mode stays disabled.
+- PostgreSQL checkout persistence lifecycle tests now cover reservation, completion, safe retry, immutable terminal records and contact-change invalidation. Additional webhook-to-ledger exactly-once tests, operator checkout API tests, Stripe test-mode interoperability evidence and production approval remain outstanding. Live mode stays disabled.
