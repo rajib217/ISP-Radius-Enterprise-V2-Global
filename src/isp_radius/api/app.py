@@ -37,6 +37,7 @@ from isp_radius.api.fiscal_periods import create_fiscal_period_router
 from isp_radius.api.invoices import create_invoice_router
 from isp_radius.api.payment_gateway_accounts import create_payment_gateway_account_router
 from isp_radius.api.payments import create_payment_router
+from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
 from isp_radius.api.receipts import create_receipt_router
 from isp_radius.api.reconciliation import create_reconciliation_router
 from isp_radius.api.refunds import create_refund_router
@@ -2667,6 +2668,14 @@ app.include_router(
         csrf_guard=_operator_csrf_guard,
         origin_guard=_operator_origin_guard,
         gateway_factory_registry=payment_gateway_adapter_factories,
+    )
+)
+
+
+# SSLCommerz uses its documented form IPN and mandatory Order Validation API, not generic HMAC webhooks.
+app.include_router(
+    create_sslcommerz_webhook_router(
+        database_dependency=_database_connection,
     )
 )
 
