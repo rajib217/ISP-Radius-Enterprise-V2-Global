@@ -26,6 +26,7 @@ class _Connection:
         self.intent_id = str(uuid4())
         self.actor_id = str(uuid4())
         self.existing = existing
+        self.intent_expires_at = datetime.now(UTC) + timedelta(minutes=35)
         self.contact_row = (3, datetime.now(UTC), datetime.now(UTC))
         self.calls = []
 
@@ -41,7 +42,7 @@ class _Connection:
                 Decimal("125.50"),
                 "BDT",
                 "pending",
-                datetime.now(UTC) + timedelta(minutes=35),
+                self.intent_expires_at,
                 "Subscriber Name",
                 2,
             ))
@@ -147,3 +148,15 @@ def test_stripe_checkout_completion_validates_provider_session_and_fixed_host():
     )
     assert any("SET status = 'created'" in query for query, _ in connection.calls)
     assert any("SET status = %s" in query for query, _ in connection.calls)
+
+
+
+def test_stripe_checkout_reservation_rejects_intent_expiring_before_session_window():
+    connection = _Connection()
+    connection.intent_expires_at = datetime.now(UTC) + timedelta(minutes=10)
+    with pytest.raises(ValueError, match="between 31 minutes and 24 hours"):
+        _reserve(connection)
+    assert not any(
+        "INSERT INTO stripe_checkout_sessions" in query
+        for query, _ in connection.calls
+    )
