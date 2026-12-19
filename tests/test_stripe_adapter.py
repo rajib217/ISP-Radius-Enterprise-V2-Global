@@ -33,7 +33,7 @@ def _intent(**overrides):
         "order_reference": "order-789",
         "amount": Decimal("125.50"),
         "currency": "BDT",
-        "expires_at": datetime.now(UTC) + timedelta(minutes=15),
+        "expires_at": datetime.now(UTC) + timedelta(minutes=35),
         "environment": "sandbox",
     }
     values.update(overrides)
@@ -142,8 +142,9 @@ def test_checkout_uses_server_owned_amount_and_stable_idempotency_key():
         "id": "cs_test_1234567890",
         "url": "https://checkout.stripe.com/c/pay/cs_test_1234567890",
     }])
+    intent = _intent()
     result = _client(opener).create_checkout(
-        intent=_intent(),
+        intent=intent,
         success_url="https://isp.example/payments/success?session_id={CHECKOUT_SESSION_ID}",
         cancel_url="https://isp.example/payments/cancel",
     )
@@ -152,9 +153,26 @@ def test_checkout_uses_server_owned_amount_and_stable_idempotency_key():
     assert result.provider_session_id == "cs_test_1234567890"
     assert fields["line_items[0][price_data][unit_amount]"] == ["12550"]
     assert fields["metadata[intent_id]"] == ["intent-123"]
+    assert fields["expires_at"] == [str(int(intent.expires_at.timestamp()))]
     assert fields["client_reference_id"] == ["order-789"]
     assert request.get_header("Idempotency-key") == "isp-radius-checkout-intent-123"
     assert timeout == 8.0
+
+
+def test_checkout_rejects_payment_intent_expiry_outside_stripe_window():
+    opener = _Opener([])
+    client = _client(opener)
+    for expiry in (
+        datetime.now(UTC) + timedelta(minutes=10),
+        datetime.now(UTC) + timedelta(hours=25),
+    ):
+        with pytest.raises(StripeError, match="between 30 minutes and 24 hours"):
+            client.create_checkout(
+                intent=_intent(expires_at=expiry),
+                success_url="https://isp.example/success",
+                cancel_url="https://isp.example/cancel",
+            )
+    assert opener.requests == []
 
 
 def test_checkout_rejects_untrusted_stripe_redirect_host():
