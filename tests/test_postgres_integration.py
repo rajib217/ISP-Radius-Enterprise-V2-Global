@@ -2065,7 +2065,6 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
     from isp_radius.api.payment_gateway_accounts import create_payment_gateway_account_router
     from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
     from isp_radius.billing.gateways import VerifiedGatewayEvent
-    from isp_radius.billing.sslcommerz import SSLCommerzValidation
     from isp_radius.billing.payments import (
         create_payment_intent,
         get_payment,
@@ -2074,6 +2073,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         process_verified_gateway_event,
         record_manual_payment,
     )
+    from isp_radius.billing.sslcommerz import SSLCommerzValidation
     from isp_radius.persistence.payment_gateway_credentials_repository import (
         create_or_rotate_payment_gateway_credentials,
         disable_payment_gateway_account,
@@ -2084,9 +2084,9 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         get_next_subscriber_contact_version,
         save_subscriber_contact_profile,
     )
+    from isp_radius.security.operator_auth import OperatorPrincipal
     from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
     from isp_radius.security.subscriber_contacts import encrypt_subscriber_contact_profile
-    from isp_radius.security.operator_auth import OperatorPrincipal
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
