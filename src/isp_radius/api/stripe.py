@@ -187,7 +187,7 @@ def create_stripe_router(
                     status_code=409,
                     detail="Subscriber email and phone must both be verified before checkout",
                 )
-            if account is None or account["tenant_id"] != principal.tenant_id:
+            if account is None or str(account["tenant_id"]) != str(principal.tenant_id):
                 raise HTTPException(status_code=409, detail="Stripe merchant account is not active")
             contacts = decrypt_subscriber_contact_profile(
                 contact_metadata["encrypted"],
@@ -414,7 +414,7 @@ def create_stripe_router(
             normalized_tenant_id = str(UUID(tenant_metadata))
         except (ValueError, TypeError):
             raise HTTPException(status_code=422, detail="Stripe event metadata is invalid") from None
-        if normalized_tenant_id != account["tenant_id"]:
+        if normalized_tenant_id != str(account["tenant_id"]):
             raise HTTPException(status_code=409, detail="Stripe event tenant binding mismatch")
 
         row = connection.execute(
@@ -446,7 +446,7 @@ def create_stripe_router(
             raise HTTPException(status_code=409, detail="Stripe Checkout Session binding mismatch")
         intent = GatewayPaymentIntent(
             intent_id=normalized_intent_id,
-            tenant_id=account["tenant_id"],
+            tenant_id=str(account["tenant_id"]),
             provider=provider,
             account_key=bound_account,
             order_reference=order_reference,
@@ -473,7 +473,7 @@ def create_stripe_router(
             with connection.transaction():
                 result = process_verified_gateway_event(
                     connection,
-                    tenant_id=account["tenant_id"],
+                    tenant_id=str(account["tenant_id"]),
                     provider="stripe",
                     gateway_account_key=account_key,
                     event=verified_event,
