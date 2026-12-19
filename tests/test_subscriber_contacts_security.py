@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import pytest
+
 from isp_radius.security.subscriber_contacts import (
     decrypt_subscriber_contact_profile,
     encrypt_subscriber_contact_profile,
