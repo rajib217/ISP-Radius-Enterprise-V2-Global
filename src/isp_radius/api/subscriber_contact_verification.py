@@ -117,6 +117,8 @@ def create_subscriber_contact_verification_router(
                 subscriber_id=normalized_id, contact_version=metadata["contact_version"],
                 key_provider=provider,
             )
+            if not profile.get(channel):
+                raise HTTPException(status_code=422, detail="Subscriber contact channel is empty")
             challenge_id = str(uuid4())
             code = f"{secrets.randbelow(100_000_000):08d}"
             pepper = _pepper()
