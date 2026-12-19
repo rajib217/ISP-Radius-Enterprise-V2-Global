@@ -512,7 +512,7 @@ Last updated: 2026-12-18
 - Risk level 1 creates a durable review from normalized immutable evidence and does not post a payment. Risk level 0 creates a canonical verified event and calls the existing processor. Raw IPN bodies and merchant secrets are not persisted.
 - SSLCommerz `tran_date` in the documented naive local format is interpreted as `Asia/Dhaka`; explicit timezone offsets are normalized to UTC and unsupported naive formats are rejected.
 - The operator payment-intent endpoint now permits server-owned SSLCommerz intents even though the generic HMAC verifier registry does not apply to SSLCommerz form IPNs.
-- Hosted checkout creation, subscriber contact data, server-controlled callback base URL configuration, PostgreSQL end-to-end provider fixtures and official sandbox certification remain open. SSLCommerz remains disabled for live production use until those gates pass.
+- Hosted checkout creation, operator-supplied contact input and platform callback URL configuration are implemented on the active branch. Persistent verified subscriber contact fields, full PostgreSQL end-to-end provider fixtures and official sandbox certification remain open. SSLCommerz remains disabled for live production use until those gates pass.
 
 
 ## SSLCommerz hosted checkout (implementation branch)
