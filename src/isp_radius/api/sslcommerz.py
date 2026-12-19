@@ -263,13 +263,13 @@ def create_sslcommerz_webhook_router(
             if (
                 not isinstance(email, str)
                 or len(email) > 100
-                or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email.strip())
+                or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip())
             ):
                 raise HTTPException(status_code=422, detail="Customer email is invalid")
             if not isinstance(phone, str) or len(phone) > 32:
                 raise HTTPException(status_code=422, detail="Customer phone is invalid")
             normalized_phone = re.sub(r"[ ()-]", "", phone.strip())
-            if not re.fullmatch(r"\\+?[0-9]{7,19}", normalized_phone):
+            if not re.fullmatch(r"\+?[0-9]{7,19}", normalized_phone):
                 raise HTTPException(status_code=422, detail="Customer phone is invalid")
             normalized_email = email.strip().lower()
             digest = hashlib.sha256(
