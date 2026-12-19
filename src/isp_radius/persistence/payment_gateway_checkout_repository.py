@@ -16,6 +16,7 @@ def reserve_sslcommerz_checkout(
     tenant_id: str,
     intent_id: str,
     actor_user_id: str,
+    credential_version: int,
     customer_data_digest: str,
 ) -> dict[str, object]:
     """Reserve exactly one provider session for a pending tenant-owned intent."""
@@ -30,7 +31,7 @@ def reserve_sslcommerz_checkout(
         SELECT intent.id, intent.subscriber_id, intent.provider,
                intent.gateway_account_key, intent.provider_order_reference,
                intent.amount, intent.currency, intent.status, intent.expires_at,
-               subscriber.full_name
+               subscriber.full_name, account.active_credential_version
           FROM payment_intents intent
           JOIN subscribers subscriber
             ON subscriber.tenant_id = intent.tenant_id
@@ -50,9 +51,12 @@ def reserve_sslcommerz_checkout(
     (
         _intent_id, subscriber_id, provider, account_key, order_reference,
         amount, currency, intent_status, expires_at, customer_name,
+        active_credential_version,
     ) = row
     if provider != "sslcommerz":
         raise ValueError("payment intent is not an SSLCommerz intent")
+    if active_credential_version != credential_version:
+        raise ValueError("SSLCommerz merchant credentials changed; retry with the active version")
     if intent_status != "pending":
         raise ValueError("payment intent is not pending")
     if (
