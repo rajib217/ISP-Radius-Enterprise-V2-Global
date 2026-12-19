@@ -2,7 +2,7 @@
 
 ## Scope
 
-Migration 0048 and the operator API provide tenant-scoped encrypted storage for subscriber email and phone. This milestone deliberately does not mark either channel verified. A profile update is not proof that the subscriber controls the supplied address or number.
+Migrations 0048 and 0049 provide tenant-scoped encrypted storage and a durable email/phone challenge workflow. Migration 0050 binds SSLCommerz checkout to both verified channels and the exact contact version. A profile update alone never marks a channel verified.
 
 ## API
 
@@ -33,7 +33,7 @@ A new or changed contact starts unverified. The challenge API and worker deliver
 
 ## Deployment
 
-Apply migrations 0048 and 0049 after a verified backup. Deploy the API with the dedicated KMS key and permissions. Test encryption/decryption and key access in staging before production. Existing subscribers have no profile until an authorized operator creates one.
+Apply migrations 0048, 0049 and 0050 after a verified backup. Deploy the API with the dedicated KMS key and permissions. Test encryption/decryption and key access in staging before production. Existing subscribers have no profile until an authorized operator creates one.
 
 
 ## Verification challenge workflow (migration 0049)
