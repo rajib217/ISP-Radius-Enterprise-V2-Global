@@ -90,7 +90,9 @@ def encrypt_subscriber_contact_profile(
         normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
     ).encode("utf-8")
     data_key, wrapped_key, key_version = key_provider.generate_data_key()
-    if not isinstance(data_key, bytes) or len(data_key) != _KEY_BYTES:
+    if not isinstance(data_key, bytes):
+        raise TypeError("KMS data key must be bytes")
+    if len(data_key) != _KEY_BYTES:
         raise ValueError("KMS data key must be 256 bits")
     if not isinstance(wrapped_key, bytes) or not 1 <= len(wrapped_key) <= 4096:
         raise ValueError("KMS wrapped data key is invalid")
@@ -191,9 +193,13 @@ def hash_contact_verification_code(
     channel: str,
     contact_version: int,
 ) -> str:
-    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{8}", code):
+    if not isinstance(code, str):
+        raise TypeError("subscriber contact verification code must be a string")
+    if not re.fullmatch(r"[0-9]{8}", code):
         raise ValueError("subscriber contact verification code must be eight digits")
-    if not isinstance(pepper, bytes) or len(pepper) < 32:
+    if not isinstance(pepper, bytes):
+        raise TypeError("subscriber contact verification pepper must be bytes")
+    if len(pepper) < 32:
         raise ValueError("subscriber contact verification pepper must be at least 32 bytes")
     message = _verification_aad(
         tenant_id=tenant_id, subscriber_id=subscriber_id, challenge_id=challenge_id,
