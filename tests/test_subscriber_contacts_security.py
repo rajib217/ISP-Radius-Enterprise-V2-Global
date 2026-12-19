@@ -1,8 +1,6 @@
 from uuid import uuid4
 
 import pytest
-from cryptography.exceptions import InvalidTag
-
 from isp_radius.security.subscriber_contacts import (
     decrypt_subscriber_contact_profile,
     encrypt_subscriber_contact_profile,
