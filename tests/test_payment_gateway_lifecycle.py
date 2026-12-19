@@ -13,7 +13,10 @@ from isp_radius.billing.payment_gateway_lifecycle import (
     GatewayPaymentIntent,
     validate_reconciled_event,
 )
-from isp_radius.billing.payments import process_verified_gateway_event
+from isp_radius.billing.payments import (
+    process_verified_gateway_event,
+    record_gateway_risk_review,
+)
 
 
 def _intent(**overrides):
@@ -288,3 +291,88 @@ def test_risk_release_rejects_evidence_that_differs_from_review(monkeypatch, fie
             risk_review_id=review_id,
         )
     assert posted == []
+
+
+
+class _RiskReviewInsertConnection:
+    def __init__(self, *, intent, existing=None):
+        self.intent = intent
+        self.existing = existing
+        self.calls = []
+
+    def execute(self, query, params=None):
+        self.calls.append((query, params))
+        if "SELECT id, payload_digest, status, released_at, released_payment_id" in query:
+            return _Cursor(row=self.existing)
+        if "FROM payment_intents" in query and "FOR UPDATE" in query:
+            return _Cursor(row=self.intent)
+        if "FROM payments" in query:
+            return _Cursor(row=None)
+        return _Cursor()
+
+
+def test_risk_level_one_validation_is_persisted_without_payment_posting():
+    tenant_id = str(uuid4())
+    intent_id = str(uuid4())
+    now = datetime.now(UTC)
+    occurred_at = now - timedelta(minutes=1)
+    intent = (
+        intent_id, Decimal("125.00"), "BDT", "pending",
+        now - timedelta(minutes=3), now + timedelta(minutes=10),
+    )
+    connection = _RiskReviewInsertConnection(intent=intent)
+    result = record_gateway_risk_review(
+        connection,
+        tenant_id=tenant_id,
+        provider="sslcommerz",
+        gateway_account_key="merchant-a",
+        provider_order_reference="order-1",
+        provider_validation_id="validation-1",
+        external_transaction_id="bank-transaction-1",
+        amount=Decimal("125.00"),
+        currency="BDT",
+        occurred_at=occurred_at,
+        payload_digest="d" * 64,
+    )
+
+    insert_query, insert_params = next(
+        (query, params) for query, params in connection.calls
+        if "INSERT INTO payment_gateway_risk_reviews" in query
+    )
+    assert result["status"] == "pending"
+    assert result["duplicate"] is False
+    assert str(insert_params[1]) == tenant_id
+    assert str(insert_params[4]) == intent_id
+    assert insert_params[11] == "d" * 64
+    assert "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, 'pending')" in insert_query
+    assert not any("INSERT INTO payments" in query for query, _ in connection.calls)
+
+
+def test_duplicate_risk_validation_returns_existing_review_without_reinserting():
+    tenant_id = str(uuid4())
+    review_id = str(uuid4())
+    connection = _RiskReviewInsertConnection(
+        intent=None,
+        existing=(review_id, "d" * 64, "approval_pending", None, None),
+    )
+    result = record_gateway_risk_review(
+        connection,
+        tenant_id=tenant_id,
+        provider="sslcommerz",
+        gateway_account_key="merchant-a",
+        provider_order_reference="order-1",
+        provider_validation_id="validation-1",
+        external_transaction_id="bank-transaction-1",
+        amount=Decimal("125.00"),
+        currency="BDT",
+        occurred_at=datetime.now(UTC),
+        payload_digest="d" * 64,
+    )
+
+    assert result == {
+        "risk_review_id": review_id,
+        "status": "approval_pending",
+        "duplicate": True,
+        "payment_id": None,
+    }
+    assert not any("INSERT INTO payment_gateway_risk_reviews" in query for query, _ in connection.calls)
