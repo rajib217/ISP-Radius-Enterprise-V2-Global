@@ -551,11 +551,11 @@ def create_sslcommerz_webhook_router(
                             principal.user_id,
                             reservation["session_id"],
                             request.headers.get("X-Request-ID", "")[:128] or None,
+                            request.client.host if request.client else None,
                             normalized_intent_id,
                             account_key,
                             account["credential_version"],
                             contact_metadata["contact_version"],
-                            request.client.host if request.client else None,
                         ),
                     )
             except Exception:  # noqa: BLE001 - leave the lease to expire as unknown.
