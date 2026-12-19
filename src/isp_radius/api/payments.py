@@ -196,9 +196,14 @@ def create_payment_router(
             provider = payload.get("provider")
             gateway_account_key = payload.get("gateway_account_key")
             if (
-                gateway_factory_registry is None
-                or not isinstance(provider, str)
-                or not gateway_factory_registry.has_factory(provider)
+                not isinstance(provider, str)
+                or (
+                    provider != "sslcommerz"
+                    and (
+                        gateway_factory_registry is None
+                        or not gateway_factory_registry.has_factory(provider)
+                    )
+                )
             ):
                 raise HTTPException(
                     status_code=422,
