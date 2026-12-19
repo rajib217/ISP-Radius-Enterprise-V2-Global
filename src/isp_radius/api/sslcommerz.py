@@ -306,6 +306,12 @@ def create_sslcommerz_webhook_router(
                 normalized_intent_id = str(UUID(intent_id))
             except (ValueError, TypeError):
                 raise HTTPException(status_code=404, detail="Payment intent not found") from None
+            content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                raise HTTPException(
+                    status_code=415,
+                    detail="SSLCommerz checkout request must use application/json",
+                )
             customer_email, customer_phone, customer_digest = checkout_payload(
                 await request.body()
             )
