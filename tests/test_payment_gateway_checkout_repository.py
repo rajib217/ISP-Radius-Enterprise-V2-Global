@@ -119,6 +119,7 @@ def test_expired_checkout_creation_lease_becomes_unknown_not_retryable():
             None,
             None,
             datetime.now(UTC) - timedelta(seconds=1),
+            1,
         )
     )
     result = _reserve(connection)
