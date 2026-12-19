@@ -2538,7 +2538,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     client_factory=lambda _credentials: provider_client,
                 )
             )
-            ipn_client = TestClient(ipn_app)
+            ipn_client = TestClient(ipn_app, client=("127.0.0.1", 50001))
 
             def _sslcommerz_validation(
                 *, validation_id, order_reference, transaction_id,
@@ -2673,7 +2673,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                         key_provider_factory=lambda: gateway_key_provider,
                     )
                 )
-                return TestClient(app)
+                return TestClient(app, client=("127.0.0.1", 50000))
 
             request_client = _risk_review_client(operator_id, "billing")
             reviewer_client = _risk_review_client(reviewer_id, "billing")
