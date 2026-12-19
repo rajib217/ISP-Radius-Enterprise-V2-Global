@@ -187,3 +187,15 @@ def test_stripe_webhook_rejects_invalid_signature_before_database_reconciliation
     )
     assert response.status_code == 400
     assert provider_client.calls == []
+
+
+
+def test_stripe_webhook_rejects_oversized_body_while_streaming(monkeypatch):
+    client, _connection, provider_client, _observed = _setup(monkeypatch)
+    response = client.post(
+        "/webhooks/payments/stripe/stripe-bd",
+        content=b"x" * 65_537,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert provider_client.calls == []
