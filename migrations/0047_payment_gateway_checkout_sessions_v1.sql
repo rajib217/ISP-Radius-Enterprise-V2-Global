@@ -58,6 +58,29 @@ CREATE UNIQUE INDEX payment_gateway_checkout_sessions_provider_key_idx
     )
     WHERE provider_session_key IS NOT NULL;
 
+CREATE FUNCTION validate_payment_gateway_checkout_session_binding()
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+DECLARE
+    intent RECORD;
+BEGIN
+    SELECT provider, gateway_account_key
+      INTO intent
+      FROM payment_intents
+     WHERE tenant_id = NEW.tenant_id AND id = NEW.payment_intent_id
+     FOR UPDATE;
+    IF NOT FOUND
+       OR intent.provider IS DISTINCT FROM NEW.provider
+       OR intent.gateway_account_key IS DISTINCT FROM NEW.gateway_account_key THEN
+        RAISE EXCEPTION 'Checkout session does not match its payment intent merchant binding';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER payment_gateway_checkout_session_binding_guard
+BEFORE INSERT ON payment_gateway_checkout_sessions
+FOR EACH ROW EXECUTE FUNCTION validate_payment_gateway_checkout_session_binding();
+
 CREATE INDEX payment_gateway_checkout_sessions_status_idx
     ON payment_gateway_checkout_sessions (status, lease_expires_at)
     WHERE status IN ('creating', 'unknown');
