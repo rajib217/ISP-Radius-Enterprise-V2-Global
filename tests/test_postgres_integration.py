@@ -2052,6 +2052,11 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
         resolve_active_payment_gateway_credential,
     )
     from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+    from isp_radius.persistence.subscriber_contacts_repository import (
+        get_next_subscriber_contact_version,
+        save_subscriber_contact_profile,
+    )
+    from isp_radius.security.subscriber_contacts import encrypt_subscriber_contact_profile
 
     connection = psycopg.connect(DATABASE_URL)
     tenant_id, operator_id = str(uuid4()), str(uuid4())
@@ -2068,6 +2073,16 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             return b"z" * 32
 
     gateway_key_provider = _PaymentCredentialKeyProvider()
+    class _SubscriberContactKeyProvider:
+        def generate_data_key(self):
+            return b"s" * 32, b"wrapped-subscriber-contact", "test-contact-kms-version"
+
+        def decrypt_data_key(self, *, wrapped_key, key_version):
+            assert wrapped_key == b"wrapped-subscriber-contact"
+            assert key_version == "test-contact-kms-version"
+            return b"s" * 32
+
+    contact_key_provider = _SubscriberContactKeyProvider()
     try:
         with connection.transaction():
             connection.execute(
@@ -2111,6 +2126,30 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 ) VALUES (%s, %s, 'payment-user', 'Payment Customer', 'active', %s)
                 """,
                 (subscriber_id, tenant_id, plan_id),
+            )
+            contact_version = get_next_subscriber_contact_version(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            )
+            encrypted_contact = encrypt_subscriber_contact_profile(
+                {"email": "payment-customer@example.test", "phone": "+8801700000000"},
+                tenant_id=tenant_id, subscriber_id=subscriber_id,
+                contact_version=contact_version, key_provider=contact_key_provider,
+            )
+            save_subscriber_contact_profile(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                actor_user_id=operator_id, expected_version=contact_version,
+                encrypted=encrypted_contact,
+            )
+            connection.execute(
+                "SELECT set_config('isp_radius.contact_verification', 'verified', true)"
+            )
+            connection.execute(
+                """
+                UPDATE subscriber_contact_profiles
+                   SET email_verified_at = now(), phone_verified_at = now()
+                 WHERE tenant_id = %s AND subscriber_id = %s
+                """,
+                (tenant_id, subscriber_id),
             )
             connection.execute(
                 """
