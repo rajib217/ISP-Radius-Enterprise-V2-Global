@@ -2492,12 +2492,13 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 )
             assert stripe_account["credential_version"] == 1
 
+            stripe_expiry = datetime.now(UTC) + timedelta(minutes=35)
             stripe_intent = create_payment_intent(
                 connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
                 created_by=operator_id, idempotency_key="stripe-checkout-integration-001",
                 provider="stripe", gateway_account_key="stripe-main",
                 provider_order_reference="STRIPE-ORDER-1001",
-                amount=Decimal("125.5000"), currency="BDT", expires_at=expiry,
+                amount=Decimal("125.5000"), currency="BDT", expires_at=stripe_expiry,
             )
             stripe_contact_digest = "f" * 64
             with connection.transaction():
@@ -2546,7 +2547,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 created_by=operator_id, idempotency_key="stripe-contact-rotation-002",
                 provider="stripe", gateway_account_key="stripe-main",
                 provider_order_reference="STRIPE-ORDER-1002",
-                amount=Decimal("50.0000"), currency="BDT", expires_at=expiry,
+                amount=Decimal("50.0000"), currency="BDT", expires_at=stripe_expiry,
             )
             with connection.transaction():
                 reserve_stripe_checkout(
