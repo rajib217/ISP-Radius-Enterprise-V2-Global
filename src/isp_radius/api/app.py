@@ -41,8 +41,10 @@ from isp_radius.api.receipts import create_receipt_router
 from isp_radius.api.reconciliation import create_reconciliation_router
 from isp_radius.api.refunds import create_refund_router
 from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
+from isp_radius.api.subscriber_contact_verification import (
+    create_subscriber_contact_verification_router,
+)
 from isp_radius.api.subscriber_contacts import create_subscriber_contact_router
-from isp_radius.api.subscriber_contact_verification import create_subscriber_contact_verification_router
 from isp_radius.billing.gateways import payment_gateway_adapter_factories
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
