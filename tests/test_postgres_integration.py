@@ -2465,6 +2465,103 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     (tenant_id, sslcommerz_intent["id"]),
                 )
 
+            # Stripe uses a separate durable checkout table and the same verified
+            # subscriber-contact provenance, without changing SSLCommerz persistence.
+            from isp_radius.persistence.payment_gateway_credentials_repository import (
+                create_or_rotate_payment_gateway_credentials,
+                get_next_payment_gateway_credential_version,
+            )
+            from isp_radius.persistence.stripe_checkout_repository import (
+                complete_stripe_checkout,
+                reserve_stripe_checkout,
+            )
+            from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+
+            stripe_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="stripe", account_key="stripe-main",
+            )
+            stripe_encrypted = encrypt_gateway_credentials(
+                {
+                    "secret_key": "sk_test_" + "k" * 24,
+                    "webhook_signing_secret": "whsec_" + "s" * 24,
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="stripe", account_key="stripe-main",
+                credential_version=stripe_version,
+                key_provider=_PaymentCredentialKeyProvider(),
+            )
+            with connection.transaction():
+                stripe_account = create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="stripe", account_key="stripe-main",
+                    credential_version=stripe_version, encrypted=stripe_encrypted,
+                )
+            assert stripe_account["credential_version"] == 1
+
+            stripe_intent = create_payment_intent(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                created_by=operator_id, idempotency_key="stripe-checkout-integration-001",
+                provider="stripe", gateway_account_key="stripe-main",
+                provider_order_reference="STRIPE-ORDER-1001",
+                amount=Decimal("125.5000"), currency="BDT", expires_at=expiry,
+            )
+            stripe_contact_digest = "f" * 64
+            with connection.transaction():
+                stripe_reservation = reserve_stripe_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(stripe_intent["id"]),
+                    actor_user_id=operator_id, credential_version=stripe_version,
+                    customer_data_digest=stripe_contact_digest,
+                    subscriber_contact_version=contact_version,
+                )
+            assert stripe_reservation["status"] == "creating"
+            assert stripe_reservation["duplicate"] is False
+            assert stripe_reservation["amount"] == Decimal("125.5000")
+            assert stripe_reservation["order_reference"] == "STRIPE-ORDER-1001"
+
+            stripe_checkout_url = "https://checkout.stripe.com/c/pay/cs_test_1234567890"
+            with connection.transaction():
+                complete_stripe_checkout(
+                    connection, tenant_id=tenant_id,
+                    session_id=str(stripe_reservation["session_id"]),
+                    provider_session_id="cs_test_1234567890",
+                    checkout_url=stripe_checkout_url,
+                )
+            with connection.transaction():
+                stripe_retry = reserve_stripe_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(stripe_intent["id"]),
+                    actor_user_id=operator_id, credential_version=stripe_version,
+                    customer_data_digest=stripe_contact_digest,
+                    subscriber_contact_version=contact_version,
+                )
+            assert stripe_retry["status"] == "created"
+            assert stripe_retry["duplicate"] is True
+            assert stripe_retry["provider_session_id"] == "cs_test_1234567890"
+            assert stripe_retry["checkout_url"] == stripe_checkout_url
+            with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE stripe_checkout_sessions
+                       SET checkout_url = 'https://checkout.stripe.com/c/pay/tampered'
+                     WHERE tenant_id = %s AND payment_intent_id = %s
+                    """,
+                    (tenant_id, stripe_intent["id"]),
+                )
+
+            pending_stripe_intent = create_payment_intent(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                created_by=operator_id, idempotency_key="stripe-contact-rotation-002",
+                provider="stripe", gateway_account_key="stripe-main",
+                provider_order_reference="STRIPE-ORDER-1002",
+                amount=Decimal("50.0000"), currency="BDT", expires_at=expiry,
+            )
+            with connection.transaction():
+                reserve_stripe_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(pending_stripe_intent["id"]),
+                    actor_user_id=operator_id, credential_version=stripe_version,
+                    customer_data_digest="g" * 64,
+                    subscriber_contact_version=contact_version,
+                )
+
             # A contact change during a second checkout's creation lease invalidates
             # the lease. A provider result can no longer be committed or returned.
             pending_contact_intent = create_payment_intent(
@@ -2513,6 +2610,16 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 (tenant_id, pending_contact_intent["id"]),
             ).fetchone()
             assert invalidated_checkout == ("unknown", None)
+
+            invalidated_stripe_checkout = connection.execute(
+                """
+                SELECT status, lease_expires_at
+                  FROM stripe_checkout_sessions
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, pending_stripe_intent["id"]),
+            ).fetchone()
+            assert invalidated_stripe_checkout == ("unknown", None)
 
 
             intent = create_payment_intent(
