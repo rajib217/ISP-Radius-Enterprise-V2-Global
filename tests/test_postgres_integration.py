@@ -2572,7 +2572,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 content=risk_zero_form,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
-            assert risk_zero_response.status_code == 200
+            assert risk_zero_response.status_code == 200, risk_zero_response.text
             assert risk_zero_response.json()["outcome"] == "confirmed"
             assert risk_zero_response.json()["duplicate"] is False
             duplicate_zero_response = ipn_client.post(
@@ -2621,7 +2621,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 content=risk_one_form,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
-            assert risk_one_response.status_code == 202
+            assert risk_one_response.status_code == 202, risk_one_response.text
             assert risk_one_response.json()["outcome"] == "risk_review_required"
             review_id = risk_one_response.json()["risk_review_id"]
             pending_risk_intent = connection.execute(
