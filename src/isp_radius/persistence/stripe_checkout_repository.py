@@ -71,6 +71,11 @@ def reserve_stripe_checkout(
     now = datetime.now(UTC)
     if expires_at <= now:
         raise ValueError("payment intent has expired")
+    remaining = expires_at - now
+    if remaining < timedelta(minutes=31) or remaining > timedelta(hours=24):
+        raise ValueError(
+            "Stripe Checkout requires payment intent expiry between 31 minutes and 24 hours"
+        )
 
     contact = connection.execute(
         """
