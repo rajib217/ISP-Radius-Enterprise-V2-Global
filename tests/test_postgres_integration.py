@@ -3144,14 +3144,14 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 },
             )
 
-        stripe_first = _post_stripe_event("evt_stripe_1001")
+        stripe_first = _post_stripe_event("evt_stripe1001")
         assert stripe_first.status_code == 200, stripe_first.text
         assert stripe_first.json()["outcome"] == "confirmed"
         assert stripe_first.json()["duplicate"] is False
-        stripe_replay = _post_stripe_event("evt_stripe_1001")
+        stripe_replay = _post_stripe_event("evt_stripe1001")
         assert stripe_replay.status_code == 200
         assert stripe_replay.json()["duplicate"] is True
-        stripe_second_event_same_transaction = _post_stripe_event("evt_stripe_1002")
+        stripe_second_event_same_transaction = _post_stripe_event("evt_stripe1002")
         assert stripe_second_event_same_transaction.status_code == 200
         assert stripe_second_event_same_transaction.json()["duplicate"] is True
         with connection.transaction():
