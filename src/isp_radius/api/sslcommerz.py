@@ -375,6 +375,7 @@ def create_sslcommerz_webhook_router(
                         tenant_id=principal.tenant_id,
                         intent_id=normalized_intent_id,
                         actor_user_id=principal.user_id,
+                        credential_version=account["credential_version"],
                         customer_data_digest=customer_digest,
                     )
             except LookupError:
