@@ -203,7 +203,7 @@ def test_stripe_webhook_rejects_oversized_body_while_streaming(monkeypatch):
 
 
 
-def test_operator_stripe_checkout_rejects_client_supplied_payment_facts(monkeypatch):
+def test_operator_stripe_checkout_rejects_client_supplied_payment_facts():
     connection = FakeConnection()
     principal = OperatorPrincipal(
         user_id=str(uuid4()),
