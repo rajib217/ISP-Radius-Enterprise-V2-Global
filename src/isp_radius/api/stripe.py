@@ -421,7 +421,8 @@ def create_stripe_router(
             """
             SELECT intent.id, intent.provider, intent.gateway_account_key,
                    intent.provider_order_reference, intent.amount, intent.currency,
-                   intent.expires_at, checkout.status, checkout.provider_session_id
+                   intent.expires_at, checkout.status, checkout.provider_session_id,
+                   checkout.credential_version
               FROM payment_intents intent
               JOIN stripe_checkout_sessions checkout
                 ON checkout.tenant_id = intent.tenant_id
@@ -436,12 +437,13 @@ def create_stripe_router(
             raise HTTPException(status_code=404, detail="Stripe payment intent not found")
         (
             _intent_id, provider, bound_account, order_reference, amount, currency,
-            expires_at, checkout_status, stored_session_id,
+            expires_at, checkout_status, stored_session_id, checkout_credential_version,
         ) = row
         if (
             checkout_status != "created"
             or stored_session_id != provider_session_id
             or bound_account != account_key
+            or checkout_credential_version != account["credential_version"]
         ):
             raise HTTPException(status_code=409, detail="Stripe Checkout Session binding mismatch")
         intent = GatewayPaymentIntent(
