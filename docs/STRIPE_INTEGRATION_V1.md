@@ -1,6 +1,6 @@
 # Stripe Integration v1
 
-Status: Stripe provider client, deterministic adapter tests, durable checkout persistence and verified-contact binding are implemented on the Stripe rollout branch. The operator API, public webhook-to-ledger orchestration, PostgreSQL end-to-end settlement tests and sandbox certification remain outstanding. Stripe is not production-supported by this milestone.
+Status: Stripe provider client, durable checkout persistence, verified-contact binding, operator checkout API, public signed webhook intake and deterministic adapter/API tests are implemented on the Stripe rollout branch. PostgreSQL end-to-end settlement tests and official test-mode certification remain outstanding. Stripe is not production-supported by this milestone.
 
 ## Implemented foundation
 
@@ -11,6 +11,15 @@ Status: Stripe provider client, deterministic adapter tests, durable checkout pe
 - Duplicate JSON keys, malformed event identity, oversized payloads, invalid signatures and stale timestamps fail closed.
 - Settlement reconciliation retrieves the Checkout Session and its PaymentIntent from Stripe. It requires completed/paid status, exact order reference, tenant and payment-intent metadata, amount, currency and live-mode agreement before returning a canonical `VerifiedGatewayEvent`.
 - Pending, unpaid, unrelated or mismatched events do not produce a confirmed event. The adapter never writes payments or ledger entries.
+
+
+## API contract
+
+- `POST /operator/payment-intents/{intent_id}/stripe-checkout`: requires an authenticated operator with `billing:write`, an MFA-verified session, allowed Origin and CSRF token. The JSON body must be empty. The route loads the pending Stripe intent, active merchant credentials and verified subscriber contacts from tenant-owned records.
+- `POST /webhooks/payments/stripe/{account_key}`: public provider callback. Requires `application/json` and the `Stripe-Signature` header. The route resolves the active tenant/account credential binding, verifies the exact raw body before interpreting event facts, then checks the stored checkout-session binding and retrieves the provider Checkout Session and PaymentIntent.
+- `GET /payments/stripe/return/{outcome}`: browser navigation only. It never confirms payment.
+- Only a canonical event returned by provider-object reconciliation is passed to the existing `process_verified_gateway_event` processor. The route does not write a parallel payment or ledger entry.
+- Configure `STRIPE_PUBLIC_BASE_URL` as the platform-owned HTTPS callback origin. `STRIPE_LIVE_ENABLED` defaults to `false`; keep it false until certification and production approval.
 
 ## Credential contract
 
@@ -25,9 +34,9 @@ Never expose decrypted values in API responses, logs, audit metadata or browser 
 ## Remaining implementation gates
 
 1. Implemented: migration `0051_stripe_checkout_sessions_v1.sql` and `stripe_checkout_repository.py` provide one tenant-bound session per intent, active credential binding, verified contact-version binding, a creation lease, immutable terminal state, safe idempotent retries and terminal `unknown` handling.
-2. Add an MFA/CSRF/Origin-protected operator checkout endpoint. Load pending payment intent and verified subscriber contact details from server-owned records; do not accept amount, currency, order, tenant, environment, callback URLs or contact overrides from the request.
-3. Add the public Stripe webhook route. Resolve `(stripe, account_key)` to the active tenant credential version, verify the exact raw body before parsing business facts, enforce bounded request size and rate limits, and reject inactive accounts.
-4. Retrieve and reconcile the provider objects, then pass only the canonical event to `process_verified_gateway_event` inside the existing database transaction. Never create a parallel ledger path.
+2. Implemented: add an MFA/CSRF/Origin-protected operator checkout endpoint. Load pending payment intent and verified subscriber contact details from server-owned records; do not accept amount, currency, order, tenant, environment, callback URLs or contact overrides from the request.
+3. Implemented: add the public account-scoped Stripe webhook route with raw-body signature verification and provider-object reconciliation. Resolve `(stripe, account_key)` to the active tenant credential version, verify the exact raw body before parsing business facts, enforce bounded request size and rate limits, and reject inactive accounts.
+4. Implemented: retrieve and reconcile provider objects, then pass only the canonical event to `process_verified_gateway_event` inside the existing database transaction. No parallel ledger path is used.
 5. Add PostgreSQL end-to-end tests for tenant/account isolation, duplicate event and transaction handling, wrong amount/currency/metadata, replay, key rotation, uncertain checkout creation and exactly-one payment posting.
 6. Run Stripe test-mode scenarios with an authorized test account and Stripe CLI/webhook forwarding. Capture redacted evidence and reconciliation results.
 7. Keep live mode disabled until sandbox evidence, operations monitoring, reconciliation and explicit production approval are complete.
