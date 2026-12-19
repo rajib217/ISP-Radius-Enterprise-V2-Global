@@ -52,7 +52,7 @@ class StripeCredentials:
 
     def __post_init__(self) -> None:
         if not isinstance(self.secret_key, str) or not re.fullmatch(
-            r"sk_(test|live)_[A-Za-z0-9]{16,}", self.secret_key
+            r"(?:sk|rk)_(test|live)_[A-Za-z0-9]{16,}", self.secret_key
         ):
             raise ValueError("Stripe secret key is invalid")
         if (
@@ -63,7 +63,7 @@ class StripeCredentials:
             raise ValueError("Stripe webhook signing secret is invalid")
         if self.environment not in {"sandbox", "live"}:
             raise ValueError("Stripe environment must be sandbox or live")
-        if (self.environment == "sandbox") != self.secret_key.startswith("sk_test_"):
+        if (self.environment == "sandbox") != (self.secret_key.split("_", 2)[1] == "test"):
             raise ValueError("Stripe key mode does not match gateway environment")
 
 
