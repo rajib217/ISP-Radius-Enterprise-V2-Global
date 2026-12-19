@@ -34,7 +34,7 @@ CREATE TABLE payment_gateway_checkout_sessions (
          AND length(provider_session_key) BETWEEN 1 AND 128
          AND checkout_url IS NOT NULL
          AND length(checkout_url) BETWEEN 1 AND 255
-         AND checkout_url ~ '^https://(sandbox|securepay)\\.sslcommerz\\.com/'
+         AND checkout_url ~ '^https://(sandbox|securepay)\.sslcommerz\.com/'
          AND lease_expires_at IS NULL
          AND completed_at IS NOT NULL)
         OR
