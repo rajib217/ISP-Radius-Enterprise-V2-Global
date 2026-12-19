@@ -300,6 +300,13 @@ def create_payment_intent(
     now = datetime.now(UTC)
     if not isinstance(provider, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", provider):
         raise ValueError("provider key must be a lowercase provider slug")
+    if provider == "sslcommerz" and (
+        currency != "BDT"
+        or amount < Decimal("10.00")
+        or amount > Decimal("500000.00")
+        or amount.as_tuple().exponent < -2
+    ):
+        raise ValueError("SSLCommerz intents require a BDT amount from 10.00 to 500000.00 with two decimals or fewer")
     if not isinstance(gateway_account_key, str) or not re.fullmatch(
         r"[a-z0-9][a-z0-9_-]{7,63}", gateway_account_key
     ):
@@ -319,6 +326,11 @@ def create_payment_intent(
     provider_order_reference = provider_order_reference.strip()
     if not 1 <= len(provider_order_reference) <= 128:
         raise ValueError("provider order reference is required")
+    if provider == "sslcommerz" and (
+        len(provider_order_reference) > 30
+        or not re.fullmatch(r"[A-Za-z0-9_-]+", provider_order_reference)
+    ):
+        raise ValueError("SSLCommerz order reference must be 1 to 30 alphanumeric characters, hyphens or underscores")
     if not now < expires_at <= now + timedelta(days=7):
         raise ValueError("payment intent expiry must be within the next seven days")
     if not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128:
