@@ -78,16 +78,9 @@ BEGIN
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'Payment gateway checkout identity is immutable';
     END IF;
-    IF OLD.status = 'created' AND (
-        NEW.status IS DISTINCT FROM OLD.status
-        OR NEW.provider_session_key IS DISTINCT FROM OLD.provider_session_key
-        OR NEW.checkout_url IS DISTINCT FROM OLD.checkout_url
-        OR NEW.completed_at IS DISTINCT FROM OLD.completed_at
-    ) THEN
-        RAISE EXCEPTION 'Created payment gateway checkout sessions are immutable';
-    END IF;
-    IF OLD.status IN ('unknown', 'failed') AND NEW.status IS DISTINCT FROM OLD.status THEN
-        RAISE EXCEPTION 'Uncertain or failed checkout sessions are terminal';
+    IF OLD.status IN ('created', 'unknown', 'failed')
+       AND NEW IS DISTINCT FROM OLD THEN
+        RAISE EXCEPTION 'Terminal payment gateway checkout sessions are immutable';
     END IF;
     IF OLD.status = 'creating' AND NEW.status NOT IN ('creating', 'created', 'unknown', 'failed') THEN
         RAISE EXCEPTION 'Invalid payment gateway checkout state transition';
