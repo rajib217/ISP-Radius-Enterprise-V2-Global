@@ -68,8 +68,10 @@ BEGIN
               INTO posted_payment
               FROM payments
              WHERE tenant_id = NEW.tenant_id AND id = NEW.released_payment_id;
-            IF NOT FOUND
-               OR posted_payment.source_kind IS DISTINCT FROM 'gateway'
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Released payment does not exist';
+            END IF;
+            IF posted_payment.source_kind IS DISTINCT FROM 'gateway'
                OR posted_payment.provider IS DISTINCT FROM NEW.provider
                OR posted_payment.gateway_account_key IS DISTINCT FROM NEW.gateway_account_key
                OR posted_payment.external_transaction_id IS DISTINCT FROM NEW.external_transaction_id
