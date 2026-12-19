@@ -17,7 +17,6 @@ from isp_radius.billing.stripe import (
     verify_webhook_signature,
 )
 
-
 SECRET = "whsec_" + "s" * 24
 API_KEY = "sk_test_" + "k" * 24
 
