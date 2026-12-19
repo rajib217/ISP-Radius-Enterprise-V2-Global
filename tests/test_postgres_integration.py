@@ -470,6 +470,56 @@ def test_all_migrations_and_accounting_session_lifecycle():
             (phone_challenge_id,),
         ).fetchone()
         assert cancelled_challenge == ("cancelled", "dead_letter")
+
+        # Verify both channels on the current contact version before testing
+        # SSLCommerz checkout reservation and retry behavior.
+        verified_codes = {"email": "24681357", "phone": "13572468"}
+        challenge_ids = {}
+        for channel, code in verified_codes.items():
+            challenge_id = str(uuid4())
+            challenge_ids[channel] = challenge_id
+            digest = hash_contact_verification_code(
+                code, pepper=contact_pepper, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, challenge_id=challenge_id,
+                channel=channel, contact_version=contact_version,
+            )
+            encrypted_code = encrypt_contact_verification_code(
+                code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=challenge_id, channel=channel,
+                contact_version=contact_version, key_provider=contact_key_provider,
+            )
+            with connection.transaction():
+                create_subscriber_contact_verification_challenge(
+                    connection, challenge_id=challenge_id, tenant_id=tenant_id,
+                    subscriber_id=subscriber_id, channel=channel,
+                    contact_version=contact_version, code_digest=digest,
+                    encrypted_code=encrypted_code,
+                    expires_at=datetime.now(UTC) + timedelta(minutes=10),
+                )
+        with connection.transaction():
+            verification_deliveries = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("email", "phone"), limit=2, lease_seconds=30,
+            )
+        assert {item["channel"] for item in verification_deliveries} == {"email", "phone"}
+        for delivery in verification_deliveries:
+            with connection.transaction():
+                assert finish_subscriber_contact_verification_delivery(
+                    connection, challenge_id=delivery["id"],
+                    lease_token=delivery["lease_token"], outcome="delivered",
+                )
+        for channel, code in verified_codes.items():
+            with connection.transaction():
+                verified_result = verify_subscriber_contact_verification_challenge(
+                    connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                    challenge_id=challenge_ids[channel], channel=channel, code=code,
+                    pepper=contact_pepper, actor_user_id=operator_id,
+                )
+            assert verified_result["status"] == "verified"
+        verified_contact_metadata = get_subscriber_contact_profile_metadata(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        assert verified_contact_metadata["email_verified_at"] is not None
+        assert verified_contact_metadata["phone_verified_at"] is not None
         connection.execute(
             """
             INSERT INTO nas_devices (id, tenant_id, name, role, protocol, address)
@@ -2177,6 +2227,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     actor_user_id=operator_id,
                     credential_version=sslcommerz_version,
                     customer_data_digest=contact_digest,
+                    subscriber_contact_version=contact_version,
                 )
             assert checkout_reservation["status"] == "creating"
             assert checkout_reservation["duplicate"] is False
@@ -2226,7 +2277,8 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                 (tenant_id, sslcommerz_intent["id"]),
             ).fetchone()
             assert stored_checkout == (
-                "created", 1, contact_digest, "sandbox-session-1001", checkout_url,
+                "created", 1, contact_digest, contact_version,
+                "sandbox-session-1001", checkout_url,
             )
             with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
                 connection.execute(
