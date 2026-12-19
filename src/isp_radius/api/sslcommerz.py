@@ -322,13 +322,16 @@ def create_sslcommerz_webhook_router(
                         """,
                         (principal.tenant_id, normalized_intent_id),
                     ).fetchone()
-                if intent_row is None or intent_row[0] != "sslcommerz":
-                    raise HTTPException(status_code=404, detail="Payment intent not found")
-                account_key = intent_row[1]
-                subscriber_id = str(intent_row[2])
-                contact_metadata = get_subscriber_contact_profile_metadata(
-                    connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
-                )
+                    if intent_row is None or intent_row[0] != "sslcommerz":
+                        raise HTTPException(status_code=404, detail="Payment intent not found")
+                    account_key = intent_row[1]
+                    subscriber_id = str(intent_row[2])
+                    contact_metadata = get_subscriber_contact_profile_metadata(
+                        connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
+                    )
+                    account = resolve_active_payment_gateway_credential(
+                        connection, provider="sslcommerz", account_key=account_key,
+                    )
                 if (
                     contact_metadata is None
                     or contact_metadata["email_verified_at"] is None
@@ -337,6 +340,11 @@ def create_sslcommerz_webhook_router(
                     raise HTTPException(
                         status_code=409,
                         detail="Subscriber email and phone must both be verified before checkout",
+                    )
+                if account is None or account["tenant_id"] != principal.tenant_id:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="SSLCommerz merchant account is not active",
                     )
                 subscriber_contacts = decrypt_subscriber_contact_profile(
                     contact_metadata["encrypted"],
@@ -354,14 +362,6 @@ def create_sslcommerz_webhook_router(
                         separators=(",", ":"),
                     ).encode("utf-8")
                 ).hexdigest()
-                account = resolve_active_payment_gateway_credential(
-                    connection, provider="sslcommerz", account_key=account_key,
-                )
-                if account is None or account["tenant_id"] != principal.tenant_id:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="SSLCommerz merchant account is not active",
-                    )
                 credentials = decrypt_gateway_credentials(
                     account["encrypted"],
                     tenant_id=account["tenant_id"],
