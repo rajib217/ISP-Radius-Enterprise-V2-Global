@@ -409,6 +409,124 @@ def _insert_gateway_event(
     )
 
 
+def record_gateway_risk_review(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    provider: str,
+    gateway_account_key: str,
+    provider_order_reference: str,
+    provider_validation_id: str,
+    external_transaction_id: str,
+    amount: Decimal,
+    currency: str,
+    occurred_at: datetime,
+    payload_digest: str,
+) -> dict[str, object]:
+    """Persist immutable provider-validated risk-level-1 evidence without posting money."""
+    tenant_id = str(UUID(tenant_id))
+    if not isinstance(provider, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", provider):
+        raise ValueError("provider key must be a lowercase provider slug")
+    if not isinstance(gateway_account_key, str) or not re.fullmatch(
+        r"[a-z0-9][a-z0-9_-]{7,63}", gateway_account_key
+    ):
+        raise ValueError("payment gateway account key is invalid")
+    amount, currency = _money(amount), _currency(currency)
+    occurred_at = _aware(occurred_at, "provider transaction timestamp")
+    for value, field, maximum in (
+        (provider_order_reference, "provider order reference", 128),
+        (provider_validation_id, "provider validation ID", 160),
+        (external_transaction_id, "provider transaction ID", 160),
+    ):
+        if (
+            not isinstance(value, str)
+            or not value
+            or value != value.strip()
+            or len(value) > maximum
+        ):
+            raise ValueError(f"{field} is invalid")
+    if not isinstance(payload_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", payload_digest):
+        raise ValueError("provider validation digest must be a SHA-256 hex digest")
+    if occurred_at > datetime.now(UTC) + timedelta(minutes=5):
+        raise ValueError("provider transaction timestamp is too far in the future")
+
+    connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (
+            f"gateway-risk-review:{tenant_id}:{provider}:{gateway_account_key}:"
+            f"{provider_validation_id}",
+        ),
+    )
+    existing = connection.execute(
+        """
+        SELECT id, payload_digest, status, released_at, released_payment_id
+          FROM payment_gateway_risk_reviews
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND provider_validation_id = %s
+        """,
+        (tenant_id, provider, gateway_account_key, provider_validation_id),
+    ).fetchone()
+    if existing is not None:
+        if existing[1] != payload_digest:
+            raise ValueError("provider validation ID was reused with different evidence")
+        return {
+            "risk_review_id": str(existing[0]),
+            "status": "released" if existing[3] is not None else existing[2],
+            "duplicate": True,
+            "payment_id": str(existing[4]) if existing[4] is not None else None,
+        }
+
+    intent = connection.execute(
+        """
+        SELECT id, amount, currency, status, created_at, expires_at
+          FROM payment_intents
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND provider_order_reference = %s
+         FOR UPDATE
+        """,
+        (tenant_id, provider, gateway_account_key, provider_order_reference),
+    ).fetchone()
+    if intent is None:
+        raise LookupError("payment intent not found for provider order reference")
+    if intent[3] != "pending":
+        raise ValueError("risk review must be recorded before payment confirmation")
+    if amount != intent[1]:
+        raise ValueError("provider amount does not match the payment intent")
+    if currency != intent[2]:
+        raise ValueError("provider currency does not match the payment intent")
+    if occurred_at < intent[4] or occurred_at > intent[5]:
+        raise ValueError("provider transaction timestamp is outside the payment intent validity window")
+
+    reused_payment = connection.execute(
+        """
+        SELECT 1 FROM payments
+         WHERE tenant_id = %s AND provider = %s AND gateway_account_key = %s
+           AND external_transaction_id = %s
+        """,
+        (tenant_id, provider, gateway_account_key, external_transaction_id),
+    ).fetchone()
+    if reused_payment is not None:
+        raise ValueError("provider transaction ID has already been posted")
+
+    review_id = str(uuid4())
+    connection.execute(
+        """
+        INSERT INTO payment_gateway_risk_reviews (
+            id, tenant_id, provider, gateway_account_key, payment_intent_id,
+            provider_order_reference, provider_validation_id,
+            external_transaction_id, amount, currency, provider_occurred_at,
+            payload_digest, risk_level, status
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, 'pending')
+        """,
+        (
+            review_id, tenant_id, provider, gateway_account_key, str(intent[0]),
+            provider_order_reference, provider_validation_id,
+            external_transaction_id, amount, currency, occurred_at, payload_digest,
+        ),
+    )
+    return {"risk_review_id": review_id, "status": "pending", "duplicate": False, "payment_id": None}
+
+
 def process_verified_gateway_event(
     connection: psycopg.Connection,
     *,
