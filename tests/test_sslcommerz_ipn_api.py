@@ -294,6 +294,7 @@ def _checkout_app(monkeypatch, *, reservation, contact_verified=True):
         create_sslcommerz_webhook_router(
             database_dependency=database_dependency,
             credential_key_provider_factory=lambda: object(),
+            subscriber_contact_key_provider_factory=lambda: object(),
             client_factory=lambda _credentials: provider_client,
             require_permission=require_permission,
             csrf_guard=lambda *_args, **_kwargs: None,
