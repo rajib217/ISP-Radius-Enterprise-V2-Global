@@ -44,14 +44,14 @@ class FakeConnection:
         self.calls.append((query, params))
         if "SELECT status, review_requested_by" in query:
             return FakeCursor(row=self.decision_row)
+        if "FROM payment_gateway_risk_reviews" in query and "ORDER BY received_at" in query:
+            return FakeCursor(rows=self.list_rows)
         if "SELECT id, provider, gateway_account_key" in query:
             return FakeCursor(row=self.release_row)
         if "SELECT id, payment_number" in query:
             return FakeCursor(row=self.payment_row)
         if "UPDATE payment_gateway_risk_reviews" in query:
             return FakeCursor(row=self.update_row)
-        if "FROM payment_gateway_risk_reviews" in query and "ORDER BY received_at" in query:
-            return FakeCursor(rows=self.list_rows)
         return FakeCursor()
 
 
