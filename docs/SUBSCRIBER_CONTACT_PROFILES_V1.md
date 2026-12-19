@@ -29,11 +29,11 @@ Do not log request bodies, decrypted profile objects, KMS plaintext keys or raw 
 
 ## Verification boundary
 
-A new or changed contact starts unverified. Database guards reject direct verification timestamp changes unless the dedicated verification transaction context is present. Updating encrypted contact data always clears both verification timestamps. The verification challenge and delivery workflow is a separate required milestone; this API does not provide that workflow and checkout must not infer verification from profile existence.
+A new or changed contact starts unverified. The challenge API and worker deliver an eight-digit one-time code, and the confirmation endpoint updates only the matching channel's verification timestamp after validating the HMAC digest, expiry, attempt count and current contact version. Database guards reject verification timestamp changes outside the dedicated verification transaction context. Updating encrypted contact data always clears both verification timestamps.
 
 ## Deployment
 
-Apply migration 0048 after a verified backup. Deploy the API with the dedicated KMS key and permissions. Test encryption/decryption and key access in staging before production. Existing subscribers have no profile until an authorized operator creates one.
+Apply migrations 0048 and 0049 after a verified backup. Deploy the API with the dedicated KMS key and permissions. Test encryption/decryption and key access in staging before production. Existing subscribers have no profile until an authorized operator creates one.
 
 
 ## Verification challenge workflow (migration 0049)
