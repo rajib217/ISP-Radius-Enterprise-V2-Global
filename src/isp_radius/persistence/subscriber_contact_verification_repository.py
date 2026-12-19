@@ -143,8 +143,8 @@ def lease_subscriber_contact_verification_deliveries(
                    (delivery_status = 'processing' AND lease_expires_at <= now())
                )
              ORDER BY next_attempt_at, created_at, id
-             FOR UPDATE SKIP LOCKED
              LIMIT %s
+             FOR UPDATE SKIP LOCKED
         )
         UPDATE subscriber_contact_verification_challenges AS challenge
            SET delivery_status = 'processing',
