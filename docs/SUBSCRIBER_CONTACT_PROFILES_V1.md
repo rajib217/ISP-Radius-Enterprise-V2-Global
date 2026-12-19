@@ -51,6 +51,10 @@ The email worker uses the existing SMTP host/from settings with TLS. Phone deliv
 
 Delivery is durable and at-least-once. A provider may receive the same challenge twice if a worker crashes after delivery but before acknowledging the queue lease. The same short-lived code remains valid until consumed, locked, expired or invalidated by a contact update.
 
-## SSLCommerz boundary
+## SSLCommerz checkout binding (migration 0050)
 
-The verification API and worker establish real challenge issuance and confirmation. SSLCommerz checkout has not yet been switched to use these profiles. Until that integration is completed, the existing checkout endpoint continues to use operator-supplied contact values. Do not treat a profile as verified unless its channel's verification timestamp is present.
+The SSLCommerz checkout endpoint accepts an empty JSON object only. It loads the current profile for the payment intent's subscriber and requires both email and phone verification timestamps. Contact values are decrypted server-side and sent to SSLCommerz; the operator cannot override them in the request.
+
+The checkout session stores only the SHA-256 contact digest and the exact contact profile version. The database insert guard checks that both channels are verified. If a contact changes while checkout creation is in progress, the session becomes `unknown` and must be reconciled before another checkout is attempted. Existing created sessions are immutable.
+
+Phone challenges remain queued until a compatible SMS provider is configured. Do not enable SSLCommerz live mode until the provider's delivery contract and official sandbox certification are complete.
