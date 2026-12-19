@@ -237,30 +237,44 @@ class SubscriberContactVerificationWorker:
             )
 
     def _deliver(self, row) -> None:
-        with self.pool.connection() as connection:
+        with self.pool.connection() as connection, connection.transaction():
+            locked_profile = connection.execute(
+                """
+                SELECT contact_version
+                  FROM subscriber_contact_profiles
+                 WHERE tenant_id = %s AND subscriber_id = %s
+                 FOR SHARE
+                """,
+                (row["tenant_id"], row["subscriber_id"]),
+            ).fetchone()
+            if locked_profile is None or int(locked_profile[0]) != row["contact_version"]:
+                raise PermanentDeliveryError("contact_profile_changed")
             metadata = get_subscriber_contact_profile_metadata(
                 connection, tenant_id=row["tenant_id"], subscriber_id=row["subscriber_id"],
             )
-        if metadata is None or metadata["contact_version"] != row["contact_version"]:
-            self._finish(row, "dead_letter", error_code="contact_profile_changed")
-            return
-        profile = decrypt_subscriber_contact_profile(
-            metadata["encrypted"], tenant_id=row["tenant_id"],
-            subscriber_id=row["subscriber_id"], contact_version=row["contact_version"],
-            key_provider=self.key_provider,
-        )
-        code = decrypt_contact_verification_code(
-            row["encrypted_code"], tenant_id=row["tenant_id"],
-            subscriber_id=row["subscriber_id"], challenge_id=row["id"],
-            channel=row["channel"], contact_version=row["contact_version"],
-            key_provider=self.key_provider,
-        )
-        destination = profile["email"] if row["channel"] == "email" else profile["phone"]
-        if row["channel"] == "email":
-            self.sender.send_email(destination, code, challenge_id=row["id"])
-        else:
-            self.sender.send_sms(destination, code, challenge_id=row["id"])
-        if not self._finish(row, "delivered"):
+            if metadata is None or metadata["contact_version"] != row["contact_version"]:
+                raise PermanentDeliveryError("contact_profile_changed")
+            profile = decrypt_subscriber_contact_profile(
+                metadata["encrypted"], tenant_id=row["tenant_id"],
+                subscriber_id=row["subscriber_id"], contact_version=row["contact_version"],
+                key_provider=self.key_provider,
+            )
+            code = decrypt_contact_verification_code(
+                row["encrypted_code"], tenant_id=row["tenant_id"],
+                subscriber_id=row["subscriber_id"], challenge_id=row["id"],
+                channel=row["channel"], contact_version=row["contact_version"],
+                key_provider=self.key_provider,
+            )
+            destination = profile["email"] if row["channel"] == "email" else profile["phone"]
+            if row["channel"] == "email":
+                self.sender.send_email(destination, code, challenge_id=row["id"])
+            else:
+                self.sender.send_sms(destination, code, challenge_id=row["id"])
+            finished = finish_subscriber_contact_verification_delivery(
+                connection, challenge_id=row["id"], lease_token=row["lease_token"],
+                outcome="delivered",
+            )
+        if not finished:
             logger.warning(
                 "subscriber_contact_delivery_lease_rejected challenge_id=%s",
                 row["id"],
