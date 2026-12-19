@@ -79,6 +79,7 @@ def test_reserve_creates_one_checkout_attempt_without_contact_pii():
     assert result["order_reference"] == "ISPORDER1001"
     assert insert[1][4] == 1
     assert insert[1][5] == "a" * 64
+    assert insert[1][6] == 1
     assert "email" not in str(insert[1]).lower()
     assert "phone" not in str(insert[1]).lower()
 
@@ -168,3 +169,23 @@ def test_checkout_completion_and_uncertain_failure_are_durable():
 
     assert any("SET status = 'created'" in query for query, _params in connection.calls)
     assert any("SET status = %s" in query for query, _params in connection.calls)
+
+
+def test_reserve_rejects_unverified_or_changed_subscriber_contact_version():
+    connection = _Connection()
+    connection.contact_row = (1, None, datetime.now(UTC))
+    try:
+        _reserve(connection)
+    except ValueError as exc:
+        assert "unverified" in str(exc)
+    else:
+        raise AssertionError("unverified subscriber contacts must be rejected")
+
+    connection = _Connection()
+    connection.contact_row = (2, datetime.now(UTC), datetime.now(UTC))
+    try:
+        _reserve(connection)
+    except ValueError as exc:
+        assert "unverified" in str(exc)
+    else:
+        raise AssertionError("a changed subscriber contact version must be rejected")
