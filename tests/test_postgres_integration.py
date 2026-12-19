@@ -2034,16 +2034,15 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             assert checkout_retry["session_key"] == "sandbox-session-1001"
             assert checkout_retry["checkout_url"] == checkout_url
 
-            with pytest.raises(ValueError, match="different customer contact data"):
-                with connection.transaction():
-                    reserve_sslcommerz_checkout(
-                        connection,
-                        tenant_id=tenant_id,
-                        intent_id=str(sslcommerz_intent["id"]),
-                        actor_user_id=operator_id,
-                        credential_version=sslcommerz_version,
-                        customer_data_digest="d" * 64,
-                    )
+            with pytest.raises(ValueError, match="different customer contact data"), connection.transaction():
+                reserve_sslcommerz_checkout(
+                    connection,
+                    tenant_id=tenant_id,
+                    intent_id=str(sslcommerz_intent["id"]),
+                    actor_user_id=operator_id,
+                    credential_version=sslcommerz_version,
+                    customer_data_digest="d" * 64,
+                )
             stored_checkout = connection.execute(
                 """
                 SELECT status, credential_version, customer_data_digest,
@@ -2056,16 +2055,15 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
             assert stored_checkout == (
                 "created", 1, contact_digest, "sandbox-session-1001", checkout_url,
             )
-            with pytest.raises(psycopg.errors.RaiseException, match="immutable"):
-                with connection.transaction():
-                    connection.execute(
-                        """
-                        UPDATE payment_gateway_checkout_sessions
-                           SET checkout_url = 'https://sandbox.sslcommerz.com/gwprocess/v4/tampered'
-                         WHERE tenant_id = %s AND payment_intent_id = %s
-                        """,
-                        (tenant_id, sslcommerz_intent["id"]),
-                    )
+            with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE payment_gateway_checkout_sessions
+                       SET checkout_url = 'https://sandbox.sslcommerz.com/gwprocess/v4/tampered'
+                     WHERE tenant_id = %s AND payment_intent_id = %s
+                    """,
+                    (tenant_id, sslcommerz_intent["id"]),
+                )
             intent = create_payment_intent(
                 connection,
                 tenant_id=tenant_id,
