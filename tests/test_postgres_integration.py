@@ -298,8 +298,14 @@ def test_all_migrations_and_accounting_session_lifecycle():
             (subscriber_id, tenant_id, plan_id),
         )
 
-        # Subscriber contact PII is tenant-bound, envelope-encrypted and requires
-        # re-verification whenever a new encrypted contact version is written.
+        # Subscriber contact PII is tenant-bound, encrypted and verified only
+        # through a delivered, expiring, one-time challenge.
+        from isp_radius.persistence.subscriber_contact_verification_repository import (
+            create_subscriber_contact_verification_challenge,
+            finish_subscriber_contact_verification_delivery,
+            lease_subscriber_contact_verification_deliveries,
+            verify_subscriber_contact_verification_challenge,
+        )
         from isp_radius.persistence.subscriber_contacts_repository import (
             get_next_subscriber_contact_version,
             get_subscriber_contact_profile_metadata,
@@ -307,7 +313,9 @@ def test_all_migrations_and_accounting_session_lifecycle():
         )
         from isp_radius.security.subscriber_contacts import (
             decrypt_subscriber_contact_profile,
+            encrypt_contact_verification_code,
             encrypt_subscriber_contact_profile,
+            hash_contact_verification_code,
         )
 
         class _SubscriberContactKeyProvider:
@@ -344,6 +352,7 @@ def test_all_migrations_and_accounting_session_lifecycle():
             key_provider=contact_key_provider,
         ) == {"email": "customer@example.com", "phone": "+8801700000000"}
         assert b"customer@example.com" not in contact_metadata["encrypted"].ciphertext
+
         with pytest.raises(psycopg.errors.RaiseException, match="verification challenge"), connection.transaction():
             connection.execute(
                 """
@@ -353,17 +362,85 @@ def test_all_migrations_and_accounting_session_lifecycle():
                 """,
                 (tenant_id, subscriber_id),
             )
+
+        contact_pepper = b"p" * 32
+        email_challenge_id = str(uuid4())
+        email_code = "12345678"
+        email_digest = hash_contact_verification_code(
+            email_code, pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=email_challenge_id,
+            channel="email", contact_version=contact_version,
+        )
+        encrypted_email_code = encrypt_contact_verification_code(
+            email_code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=email_challenge_id, channel="email",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
         with connection.transaction():
-            connection.execute(
-                "SELECT set_config('isp_radius.contact_verification', 'verified', true)"
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=email_challenge_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="email",
+                contact_version=contact_version, code_digest=email_digest,
+                encrypted_code=encrypted_email_code,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
             )
-            connection.execute(
-                """
-                UPDATE subscriber_contact_profiles
-                   SET email_verified_at = now(), phone_verified_at = now()
-                 WHERE tenant_id = %s AND subscriber_id = %s
-                """,
-                (tenant_id, subscriber_id),
+        with connection.transaction():
+            delivery = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("email",), limit=1, lease_seconds=30,
+            )
+        assert len(delivery) == 1
+        assert delivery[0]["id"] == email_challenge_id
+        with connection.transaction():
+            assert finish_subscriber_contact_verification_delivery(
+                connection, challenge_id=email_challenge_id,
+                lease_token=delivery[0]["lease_token"], outcome="delivered",
+            )
+        with connection.transaction():
+            wrong_code = verify_subscriber_contact_verification_challenge(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=email_challenge_id, channel="email", code="00000000",
+                pepper=contact_pepper, actor_user_id=operator_id,
+            )
+        assert wrong_code == {"status": "invalid_code", "attempts": 1}
+        with connection.transaction():
+            verified_email = verify_subscriber_contact_verification_challenge(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=email_challenge_id, channel="email", code=email_code,
+                pepper=contact_pepper, actor_user_id=operator_id,
+            )
+        assert verified_email["status"] == "verified"
+        verified_metadata = get_subscriber_contact_profile_metadata(
+            connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+        )
+        assert verified_metadata["email_verified_at"] is not None
+        assert verified_metadata["phone_verified_at"] is None
+        with connection.transaction():
+            replayed = verify_subscriber_contact_verification_challenge(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=email_challenge_id, channel="email", code=email_code,
+                pepper=contact_pepper, actor_user_id=operator_id,
+            )
+        assert replayed["status"] == "consumed"
+
+        phone_challenge_id = str(uuid4())
+        phone_code = "87654321"
+        phone_digest = hash_contact_verification_code(
+            phone_code, pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=phone_challenge_id,
+            channel="phone", contact_version=contact_version,
+        )
+        encrypted_phone_code = encrypt_contact_verification_code(
+            phone_code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=phone_challenge_id, channel="phone",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=phone_challenge_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="phone",
+                contact_version=contact_version, code_digest=phone_digest,
+                encrypted_code=encrypted_phone_code,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
             )
         contact_version = get_next_subscriber_contact_version(
             connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
@@ -384,6 +461,15 @@ def test_all_migrations_and_accounting_session_lifecycle():
         )
         assert rotated_metadata["email_verified_at"] is None
         assert rotated_metadata["phone_verified_at"] is None
+        cancelled_challenge = connection.execute(
+            """
+            SELECT status, delivery_status
+              FROM subscriber_contact_verification_challenges
+             WHERE id = %s
+            """,
+            (phone_challenge_id,),
+        ).fetchone()
+        assert cancelled_challenge == ("cancelled", "dead_letter")
         connection.execute(
             """
             INSERT INTO nas_devices (id, tenant_id, name, role, protocol, address)
