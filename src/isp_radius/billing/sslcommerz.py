@@ -154,7 +154,7 @@ def parse_transaction_timestamp(value: str) -> datetime:
         raise SSLCommerzError("SSLCommerz transaction date is invalid")
     candidate = value.strip()
     try:
-        parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(candidate)
     except ValueError:
         parsed = None
     if parsed is not None and parsed.tzinfo is not None and parsed.utcoffset() is not None:
