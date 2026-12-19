@@ -2,10 +2,10 @@
 
 ## Status
 
-The provider-specific client foundation is implemented in
-`src/isp_radius/billing/sslcommerz.py`; the dedicated IPN route and durable risk-level-1
-review intake are implemented on the active branch. The provider is not production-
-certified or enabled for live merchant traffic.
+The provider-specific client and dedicated, server-validated IPN route are implemented.
+The active hosted-checkout branch adds an authenticated operator checkout endpoint,
+platform-owned callback URLs and a durable one-session-per-intent record. The provider
+is not production-certified or enabled for live merchant traffic.
 
 ## Provider protocol
 
@@ -42,12 +42,65 @@ Browser success/fail/cancel returns are navigation signals, not settlement evide
 - IPN requests are bounded, rate-limited, form-only, and resolved to the active
   server-owned merchant account before KMS decryption and Order Validation API use.
 
+## Hosted checkout API (implementation branch)
+
+The operator endpoint is:
+
+`POST /operator/payment-intents/{intent_id}/sslcommerz-checkout`
+
+It requires the normal operator session, `billing:write` permission, origin validation
+and CSRF protection. The request body contains exactly:
+
+```json
+{
+  "customer_email": "subscriber@example.com",
+  "customer_phone": "+8801700000000"
+}
+```
+
+The subscriber's display name is read from the tenant-owned subscriber record. The
+current subscriber schema does not contain email or phone fields, so the operator
+must supply those two values from a trusted customer interaction. They are sent to
+SSLCommerz but are not stored in application tables or audit metadata. The durable
+checkout record stores only a SHA-256 digest of the normalized contact values so a
+retry cannot silently change the customer data associated with an intent.
+
+The endpoint creates the checkout session from the server-owned intent amount,
+currency, order reference and active tenant merchant credentials. It never accepts
+amount, order ID, provider account, environment or callback URLs from the request.
+
+### Durable retry and failure behavior
+
+Migration `0047_payment_gateway_checkout_sessions_v1.sql` adds one immutable checkout
+record per tenant/payment intent. A short creation lease prevents concurrent requests
+from creating multiple provider sessions. A successful provider response is stored
+once and repeated requests return the same hosted checkout URL.
+
+If the provider request times out, the process crashes during the request, or the
+response cannot be durably recorded, the session becomes (or expires into) `unknown`.
+The API deliberately does not retry an uncertain provider create call because the
+provider may already have created a session. Reconcile the transaction with SSLCommerz
+before creating a new payment intent. A definitive provider response failure is
+recorded as terminal and also requires a new intent after investigation.
+
+### Platform callback configuration
+
+Set `SSLCOMMERZ_PUBLIC_BASE_URL` to the public HTTPS origin/base path of this API.
+It is the sole source for success, failure, cancellation and IPN callback URLs.
+Tenant operators cannot override these destinations.
+
+`SSLCOMMERZ_LIVE_ENABLED` defaults to `false`. Live credentials are rejected unless
+this flag is explicitly set to `true`; do not enable it until official sandbox
+certification, reconciliation and production readiness gates have been signed off.
+
+Browser return routes only display that a return was received. They never confirm a
+payment, change an intent or credit subscriber balance. Only the validated server IPN
+can reach the verified-payment processor.
+
 ## Not yet implemented
 
-- Lifecycle API route for creating a hosted checkout session from a server-owned intent.
-- Subscriber contact fields or a trusted customer-data contract for SSLCommerz checkout.
-- Server-controlled public callback base URL configuration for success/fail/cancel/IPN URLs.
-- PostgreSQL integration tests using a real validation response fixture and full risk-review lifecycle.
+- Persistent subscriber email/phone fields and subscriber self-service contact verification. Until then, checkout requires operator-supplied email/phone, validates them, uses them only in the provider request and persists only a SHA-256 digest.
+- Full PostgreSQL integration tests using a real validation response fixture and complete checkout/IPN/risk-review lifecycle.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 
 The dedicated callback is `POST /webhooks/payments/sslcommerz/{account_key}`. It is
