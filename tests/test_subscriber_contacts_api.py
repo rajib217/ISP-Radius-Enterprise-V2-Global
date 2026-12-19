@@ -1,5 +1,4 @@
 from contextlib import nullcontext
-from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -70,7 +69,7 @@ def _client(monkeypatch):
 
 
 def test_update_contact_profile_persists_only_encrypted_payload_and_returns_masked_data(monkeypatch):
-    client, connection, tenant_id, subscriber_id = _client(monkeypatch)
+    client, _connection, _tenant_id, subscriber_id = _client(monkeypatch)
     response = client.put(
         f"/operator/subscribers/{subscriber_id}/contact-profile",
         json={"email": "Customer@Example.com", "phone": "+880 1700-000-000"},
@@ -87,7 +86,6 @@ def test_update_contact_profile_persists_only_encrypted_payload_and_returns_mask
         "phone_verified": False,
         "verification_required": True,
     }
-    audit = connection  # The request succeeds without returning raw PII or verification flags.
 
 
 def test_contact_profile_payload_rejects_duplicate_keys(monkeypatch):
@@ -112,3 +110,37 @@ def test_contact_profile_payload_rejects_unknown_fields(monkeypatch):
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 400
+
+def test_read_contact_profile_returns_masked_values_and_verification_state(monkeypatch):
+    client, _connection, _tenant_id, subscriber_id = _client(monkeypatch)
+    verified_at = "2026-12-19T12:00:00+00:00"
+    from datetime import datetime
+
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_contacts.get_subscriber_contact_profile_metadata",
+        lambda *_args, **_kwargs: {
+            "contact_version": 3,
+            "encrypted": object(),
+            "email_verified_at": datetime.fromisoformat(verified_at),
+            "phone_verified_at": None,
+            "updated_at": datetime.fromisoformat(verified_at),
+        },
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_contacts.decrypt_subscriber_contact_profile",
+        lambda *_args, **_kwargs: {
+            "email": "customer@example.com",
+            "phone": "+8801700000000",
+        },
+    )
+    response = client.get(
+        f"/operator/subscribers/{subscriber_id}/contact-profile",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "c***@example.com"
+    assert response.json()["phone"] == "***0000"
+    assert response.json()["email_verified"] is True
+    assert response.json()["phone_verified"] is False
+    assert "customer@example.com" not in response.text
+    assert "+8801700000000" not in response.text
