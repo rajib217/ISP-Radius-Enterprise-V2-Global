@@ -57,5 +57,5 @@ A cleared review is not a payment confirmation. It does not change payment inten
 
 - Migration 0045 extends the durable notification outbox with review-requested, cleared and rejected event types. Request actions notify active owner/admin/billing reviewers other than the requester; decisions notify the original requester. Notifications are deduplicated per review, event and recipient, and are delivered by the existing leased SMTP worker with bounded retries and dead-letter handling.
 - Notifications contain only the risk-review identifier, never raw provider payloads, credentials or payment secrets.
-- Add SSLCommerz-specific IPN and validation integration and sandbox certification.
+- SSLCommerz-specific form IPN and mandatory server-side Order Validation API intake are implemented on the active branch. Risk level 1 is stored in this review queue; risk level 0 uses the existing verified-payment processor. Hosted checkout creation, subscriber contact data and official sandbox certification remain open.
 - Do not enable SSLCommerz until provider onboarding and certification are complete.
