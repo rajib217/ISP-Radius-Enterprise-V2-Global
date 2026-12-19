@@ -581,3 +581,10 @@ Last updated: 2026-12-18
 - Added migration `0051_stripe_checkout_sessions_v1.sql` with a dedicated tenant-scoped Stripe checkout table, one-session-per-intent uniqueness, active merchant credential binding, verified contact-version binding, creation leases, terminal immutability and contact-change invalidation.
 - Added `stripe_checkout_repository.py` for reservation, idempotent retry, completion and uncertain-outcome handling. Added deterministic repository tests.
 - Operator checkout API, public webhook orchestration and PostgreSQL end-to-end settlement tests remain outstanding. Stripe live mode remains disabled.
+
+
+## Stripe API integration progress
+
+- Added `src/isp_radius/api/stripe.py` with MFA/CSRF/Origin-protected operator checkout, account-scoped signed webhook intake, provider-object reconciliation, browser-return-only routes and exactly-once handoff through the existing verified-payment processor.
+- Registered the Stripe router in the FastAPI application and added webhook API tests for successful verified settlement, signature rejection and stored Checkout Session mismatch.
+- PostgreSQL end-to-end Stripe lifecycle tests, checkout API tests, Stripe test-mode interoperability evidence and production approval remain outstanding. Live mode stays disabled.
