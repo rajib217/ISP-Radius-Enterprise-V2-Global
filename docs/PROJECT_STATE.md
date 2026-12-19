@@ -541,3 +541,12 @@ Last updated: 2026-12-18
 - Contact changes rotate the authenticated encryption version and clear any prior email/phone verification timestamps.
 - Verification timestamps cannot be set by ordinary profile writes. A separate challenge delivery and confirmation workflow remains outstanding.
 - SSLCommerz checkout still accepts operator-supplied contact details and does not treat these profile records as verified identity. Do not enable live payment processing.
+
+## Subscriber contact verification workflow (migration 0049)
+
+- Adds tenant/subscriber/channel/contact-version-bound eight-digit verification challenges.
+- Challenge digests are HMAC-SHA256 with a shared server-side pepper; delivery codes are KMS envelope-encrypted at rest.
+- Codes expire after ten minutes, allow five attempts and are limited to three challenge issuances per subscriber/channel per hour.
+- Durable worker leases support SMTP email and an optional fixed HTTPS JSON SMS provider contract. Delivery is at-least-once and logs never include PII or codes.
+- Successful challenges are one-time and update only the matching channel verification timestamp. Any contact profile change cancels outstanding challenges and clears both verification timestamps.
+- SMS remains inactive until a compatible provider URL/token is configured. SSLCommerz checkout still needs a separate change to require and use verified profile contacts.
