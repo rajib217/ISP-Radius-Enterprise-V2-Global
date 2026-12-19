@@ -569,7 +569,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Verify exact raw-body webhook signatures, signed timestamps, bounded replay tolerance and key-rotation signature lists.
 - [x] Reconcile Checkout Session and PaymentIntent server-side before producing a canonical verified event.
 - [x] Add deterministic adapter tests and document the credential contract and release gates.
-- [ ] Add tenant-bound durable checkout-session migration/repository and uncertain-outcome recovery.
+- [x] Add tenant-bound durable checkout-session migration/repository, verified-contact binding and uncertain-outcome recovery.
 - [ ] Add authenticated operator checkout API and public tenant/account-scoped webhook API.
 - [ ] Route reconciled events through the existing verified-payment processor and add PostgreSQL end-to-end exactly-once tests.
 - [ ] Complete Stripe test-mode interoperability, reconciliation runbook and explicit production approval. Live mode remains disabled.
