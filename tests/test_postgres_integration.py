@@ -2291,6 +2291,55 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting():
                     """,
                     (tenant_id, sslcommerz_intent["id"]),
                 )
+
+            # A contact change during a second checkout's creation lease invalidates
+            # the lease. A provider result can no longer be committed or returned.
+            pending_contact_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="sslcommerz-contact-rotation-002",
+                provider="sslcommerz",
+                gateway_account_key="sslcommerz-main",
+                provider_order_reference="SSL-ORDER-1002",
+                amount=Decimal("50.0000"),
+                currency="BDT",
+                expires_at=expiry,
+            )
+            with connection.transaction():
+                pending_contact_checkout = reserve_sslcommerz_checkout(
+                    connection,
+                    tenant_id=tenant_id,
+                    intent_id=str(pending_contact_intent["id"]),
+                    actor_user_id=operator_id,
+                    credential_version=sslcommerz_version,
+                    customer_data_digest="e" * 64,
+                    subscriber_contact_version=contact_version,
+                )
+            next_contact_version = get_next_subscriber_contact_version(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            )
+            changed_contact = encrypt_subscriber_contact_profile(
+                {"email": "rotated@example.com", "phone": "+8801700000002"},
+                tenant_id=tenant_id, subscriber_id=subscriber_id,
+                contact_version=next_contact_version, key_provider=contact_key_provider,
+            )
+            with connection.transaction():
+                save_subscriber_contact_profile(
+                    connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                    actor_user_id=operator_id, expected_version=next_contact_version,
+                    encrypted=changed_contact,
+                )
+            invalidated_checkout = connection.execute(
+                """
+                SELECT status, lease_expires_at
+                  FROM payment_gateway_checkout_sessions
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, pending_contact_intent["id"]),
+            ).fetchone()
+            assert invalidated_checkout == ("unknown", None)
             intent = create_payment_intent(
                 connection,
                 tenant_id=tenant_id,
