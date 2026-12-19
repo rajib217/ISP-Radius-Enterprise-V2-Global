@@ -110,7 +110,7 @@ def _setup(monkeypatch, *, stored_session_id="cs_test_1234567890"):
             "outcome": "confirmed",
             "duplicate": False,
             "payment": {"id": str(uuid4())},
-            "payment_intent_id": connection.intent_id,
+            "payment_intent_id": uuid4(),
         }
     monkeypatch.setattr("isp_radius.api.stripe.process_verified_gateway_event", process)
 
@@ -145,6 +145,7 @@ def test_stripe_webhook_reconciles_provider_objects_then_uses_verified_payment_p
     )
     assert response.status_code == 200
     assert response.json()["outcome"] == "confirmed"
+    assert response.json()["payment_intent_id"] == connection.intent_id
     assert observed["signature"]["raw_body"] == raw_body.encode()
     assert observed["signature"]["signature_header"].startswith("t=")
     assert provider_client.calls[0]["intent"].intent_id == connection.intent_id
