@@ -520,6 +520,108 @@ def test_all_migrations_and_accounting_session_lifecycle():
         )
         assert verified_contact_metadata["email_verified_at"] is not None
         assert verified_contact_metadata["phone_verified_at"] is not None
+
+        # Bound verification attempts, enforce challenge expiry and throttle issuance.
+        from time import sleep
+
+        locked_challenge_id = str(uuid4())
+        locked_code = "11112222"
+        locked_digest = hash_contact_verification_code(
+            locked_code, pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=locked_challenge_id,
+            channel="email", contact_version=contact_version,
+        )
+        encrypted_locked_code = encrypt_contact_verification_code(
+            locked_code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=locked_challenge_id, channel="email",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=locked_challenge_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="email",
+                contact_version=contact_version, code_digest=locked_digest,
+                encrypted_code=encrypted_locked_code,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+        with connection.transaction():
+            locked_delivery = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("email",), limit=1, lease_seconds=30,
+            )
+        assert len(locked_delivery) == 1
+        with connection.transaction():
+            assert finish_subscriber_contact_verification_delivery(
+                connection, challenge_id=locked_challenge_id,
+                lease_token=locked_delivery[0]["lease_token"], outcome="delivered",
+            )
+        for expected_attempt in range(1, 6):
+            with connection.transaction():
+                failed_attempt = verify_subscriber_contact_verification_challenge(
+                    connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                    challenge_id=locked_challenge_id, channel="email", code="00000000",
+                    pepper=contact_pepper, actor_user_id=operator_id,
+                )
+            assert failed_attempt["attempts"] == expected_attempt
+        assert failed_attempt["status"] == "locked"
+
+        expired_challenge_id = str(uuid4())
+        expired_code = "33334444"
+        expired_digest = hash_contact_verification_code(
+            expired_code, pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=expired_challenge_id,
+            channel="phone", contact_version=contact_version,
+        )
+        encrypted_expired_code = encrypt_contact_verification_code(
+            expired_code, tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=expired_challenge_id, channel="phone",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=expired_challenge_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="phone",
+                contact_version=contact_version, code_digest=expired_digest,
+                encrypted_code=encrypted_expired_code,
+                expires_at=datetime.now(UTC) + timedelta(seconds=2),
+            )
+        with connection.transaction():
+            expired_delivery = lease_subscriber_contact_verification_deliveries(
+                connection, channels=("phone",), limit=1, lease_seconds=30,
+            )
+        assert len(expired_delivery) == 1
+        with connection.transaction():
+            assert finish_subscriber_contact_verification_delivery(
+                connection, challenge_id=expired_challenge_id,
+                lease_token=expired_delivery[0]["lease_token"], outcome="delivered",
+            )
+        sleep(2.1)
+        with connection.transaction():
+            expired_result = verify_subscriber_contact_verification_challenge(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                challenge_id=expired_challenge_id, channel="phone", code=expired_code,
+                pepper=contact_pepper, actor_user_id=operator_id,
+            )
+        assert expired_result["status"] == "expired"
+
+        throttled_id = str(uuid4())
+        throttled_digest = hash_contact_verification_code(
+            "55556666", pepper=contact_pepper, tenant_id=tenant_id,
+            subscriber_id=subscriber_id, challenge_id=throttled_id,
+            channel="email", contact_version=contact_version,
+        )
+        throttled_encrypted = encrypt_contact_verification_code(
+            "55556666", tenant_id=tenant_id, subscriber_id=subscriber_id,
+            challenge_id=throttled_id, channel="email",
+            contact_version=contact_version, key_provider=contact_key_provider,
+        )
+        with pytest.raises(ValueError, match="rate limit exceeded"), connection.transaction():
+            create_subscriber_contact_verification_challenge(
+                connection, challenge_id=throttled_id, tenant_id=tenant_id,
+                subscriber_id=subscriber_id, channel="email",
+                contact_version=contact_version, code_digest=throttled_digest,
+                encrypted_code=throttled_encrypted,
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
         connection.execute(
             """
             INSERT INTO nas_devices (id, tenant_id, name, role, protocol, address)
