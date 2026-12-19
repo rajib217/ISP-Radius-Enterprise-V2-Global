@@ -24,11 +24,13 @@ CREATE TABLE subscriber_contact_verification_challenges (
     lease_token UUID,
     lease_expires_at TIMESTAMPTZ,
     last_error_code VARCHAR(80),
+    delivered_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     FOREIGN KEY (tenant_id, subscriber_id)
         REFERENCES subscriber_contact_profiles (tenant_id, subscriber_id) ON DELETE RESTRICT,
     CHECK (expires_at > created_at),
     CHECK ((status = 'consumed') = (consumed_at IS NOT NULL)),
+    CHECK ((delivery_status = 'delivered') = (delivered_at IS NOT NULL)),
     CHECK (
         (delivery_status = 'processing')
         = (lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
