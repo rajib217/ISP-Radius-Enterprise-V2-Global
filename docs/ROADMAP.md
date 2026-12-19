@@ -544,3 +544,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] SMTP email worker and configurable HTTPS JSON SMS delivery adapter.
 - [ ] Configure and test the production Bangladesh SMS provider contract.
 - [ ] Change SSLCommerz checkout to require verified profile email and phone, then add end-to-end checkout gating tests.
+
+### SSLCommerz verified-contact checkout gate
+
+- [x] Checkout request no longer accepts operator-supplied customer email/phone.
+- [x] Require both verified subscriber contact channels and decrypt them only server-side.
+- [x] Bind each checkout session to the exact verified contact version and server-derived contact digest.
+- [x] Invalidate in-progress checkout sessions when the subscriber contact version changes.
+- [ ] Complete full PostgreSQL IPN validation/risk-review/controlled-release lifecycle certification tests.
+- [ ] Complete official SSLCommerz sandbox certification and production reconciliation signoff.
