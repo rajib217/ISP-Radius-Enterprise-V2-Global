@@ -55,6 +55,11 @@ def reserve_sslcommerz_checkout(
         raise ValueError("payment intent is not an SSLCommerz intent")
     if intent_status != "pending":
         raise ValueError("payment intent is not pending")
+    if (
+        not isinstance(customer_name, str)
+        or not 1 <= len(customer_name.strip()) <= 100
+    ):
+        raise ValueError("subscriber name is not valid for SSLCommerz checkout")
     now = datetime.now(UTC)
     if expires_at <= now:
         raise ValueError("payment intent has expired")
@@ -72,7 +77,9 @@ def reserve_sslcommerz_checkout(
     if existing is not None:
         session_id, status, digest, session_key, checkout_url, lease_expires_at = existing
         if digest != customer_data_digest:
-            raise ValueError("checkout intent was already used with different customer contact data")
+            raise ValueError(
+                "checkout intent was already used with different customer contact data"
+            )
         if status == "created":
             return {
                 "status": status,
