@@ -102,8 +102,8 @@ can reach the verified-payment processor.
 
 ## Not yet implemented
 
-- Persistent subscriber email/phone fields and subscriber self-service contact verification. Until then, checkout requires operator-supplied email/phone, validates them, uses them only in the provider request and persists only a SHA-256 digest.
-- Verified subscriber email/phone profiles and a real verification workflow. Current checkout still accepts validated operator-supplied contact details and binds retries to their digest; these values are not treated as verified subscriber identity.
+- Subscriber contact profile storage is now implemented in migration 0048 with tenant-bound AES-256-GCM/KMS encryption, masked operator responses and audit events. A genuine email/SMS challenge delivery and confirmation workflow is still outstanding. Until that workflow is complete, checkout continues to require operator-supplied email/phone and does not treat stored profile existence as verification.
+- Real subscriber email/SMS challenge delivery and confirmation, plus checkout integration that requires verified profile values. Current checkout still accepts validated operator-supplied contact details and binds retries to their digest; these values are not treated as verified subscriber identity.
 - A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 

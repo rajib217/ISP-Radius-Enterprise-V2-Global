@@ -41,6 +41,7 @@ from isp_radius.api.receipts import create_receipt_router
 from isp_radius.api.reconciliation import create_reconciliation_router
 from isp_radius.api.refunds import create_refund_router
 from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
+from isp_radius.api.subscriber_contacts import create_subscriber_contact_router
 from isp_radius.billing.gateways import payment_gateway_adapter_factories
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
@@ -2647,6 +2648,17 @@ def monitoring_session_summary(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# Subscriber contact PII uses a dedicated KMS context and masked operator responses.
+app.include_router(
+    create_subscriber_contact_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
 
 
 # Invoice routes reuse the established operator session, RBAC and CSRF guards.

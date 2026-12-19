@@ -528,3 +528,10 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Keep SSLCommerz live credentials disabled by default unless the explicit live enablement flag is set.
 - [ ] Add persistent subscriber email/phone and a verified customer-contact workflow.
 - [ ] Add full PostgreSQL end-to-end tests and complete official sandbox certification before live enablement.
+
+### Subscriber contact privacy and SSLCommerz verification
+
+- [x] Tenant-scoped subscriber contact profile storage with KMS envelope encryption, masked operator reads, RBAC and audit metadata.
+- [ ] Durable email/SMS verification challenge delivery, bounded attempts, expiry, one-time consumption and append-only verification evidence.
+- [ ] Bind SSLCommerz checkout to verified subscriber profile contacts; reject missing or unverified channels.
+- [ ] End-to-end PostgreSQL tests for challenge replay, expiry, wrong-channel attempts, contact-change invalidation and checkout gating.

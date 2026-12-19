@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0044 in filename order.
+- Apply every numbered migration from 0001 through 0048 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -262,3 +262,14 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Validation ID and external transaction ID are unique within the exact merchant account to prevent replay/reuse across review records.
 - New rows must enter as pending. Review transitions require two distinct tenant operators: pending -> approval_pending -> cleared/rejected. The requester cannot decide their own review; identity and provider evidence are immutable and rows cannot be deleted.
 - This migration provides persistence only. It does not implement reviewer APIs, dual-control approval, notifications or ledger posting. A risk-level transaction must never reach the verified payment ledger processor before a separately authorized review workflow is completed.
+
+
+## 0048: Encrypted subscriber contact profiles
+
+- Adds one tenant-scoped contact profile per subscriber. Email and phone are encrypted together with AES-256-GCM using a fresh data key wrapped by AWS KMS.
+- The encryption context is dedicated to subscriber contact PII and authenticated additional data binds ciphertext to the exact tenant, subscriber and contact version.
+- Configure `SUBSCRIBER_CONTACT_KMS_KEY_ID`, AWS region and least-privilege KMS permissions. The API role needs KMS data-key generation and decrypt permissions; install the `aws-kms` optional dependency.
+- Operator reads return masked contact values only. The API never returns plaintext contact values, and audit metadata records changed field names and version only.
+- Contact changes increment the immutable encryption version and clear both verification timestamps. Ordinary profile updates cannot set verification timestamps; a separate challenge workflow must do so.
+- The profile API uses dedicated `subscribers:contacts:read` and `subscribers:contacts:write` permissions. Only owner, admin, billing and support roles receive these permissions by default.
+- This migration does not itself deliver or verify contact challenges. Do not treat a stored contact as verified or use it as verified subscriber identity until the challenge-delivery and confirmation workflow is implemented and completed.
