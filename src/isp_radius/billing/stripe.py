@@ -203,6 +203,11 @@ class StripeCheckoutClient:
             raise StripeError("Stripe checkout requires a Stripe payment intent")
         if intent.environment != self.credentials.environment:
             raise StripeError("Stripe key mode does not match payment intent environment")
+        remaining = intent.expires_at - datetime.now(UTC)
+        if remaining < timedelta(minutes=30) or remaining > timedelta(hours=24):
+            raise StripeError(
+                "Stripe Checkout requires payment intent expiry between 30 minutes and 24 hours"
+            )
         for name, value in (("success URL", success_url), ("cancel URL", cancel_url)):
             if not isinstance(value, str) or not value.startswith("https://") or len(value) > 2048:
                 raise StripeError(f"Stripe {name} must be an HTTPS URL")
@@ -214,6 +219,7 @@ class StripeCheckoutClient:
         amount = _minor_units(intent.amount, intent.currency)
         fields = {
             "mode": "payment",
+            "expires_at": str(int(intent.expires_at.timestamp())),
             "success_url": success_url,
             "cancel_url": cancel_url,
             "client_reference_id": intent.order_reference,
