@@ -5,6 +5,7 @@ CREATE TABLE stripe_checkout_sessions (
     id UUID NOT NULL,
     tenant_id UUID NOT NULL,
     payment_intent_id UUID NOT NULL,
+    provider VARCHAR(64) NOT NULL DEFAULT 'stripe' CHECK (provider = 'stripe'),
     gateway_account_key VARCHAR(64) NOT NULL,
     credential_version INTEGER NOT NULL
         CHECK (credential_version BETWEEN 1 AND 2147483647),
@@ -24,10 +25,10 @@ CREATE TABLE stripe_checkout_sessions (
     UNIQUE (tenant_id, payment_intent_id),
     FOREIGN KEY (tenant_id, payment_intent_id)
         REFERENCES payment_intents (tenant_id, id) ON DELETE RESTRICT,
-    FOREIGN KEY (tenant_id, 'stripe', gateway_account_key)
+    FOREIGN KEY (tenant_id, provider, gateway_account_key)
         REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
         ON DELETE RESTRICT,
-    FOREIGN KEY (tenant_id, 'stripe', gateway_account_key, credential_version)
+    FOREIGN KEY (tenant_id, provider, gateway_account_key, credential_version)
         REFERENCES payment_gateway_credential_versions (
             tenant_id, provider, account_key, credential_version
         ) ON DELETE RESTRICT,
@@ -128,6 +129,7 @@ BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
        OR NEW.payment_intent_id IS DISTINCT FROM OLD.payment_intent_id
+       OR NEW.provider IS DISTINCT FROM OLD.provider
        OR NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key
        OR NEW.credential_version IS DISTINCT FROM OLD.credential_version
        OR NEW.subscriber_contact_version IS DISTINCT FROM OLD.subscriber_contact_version
