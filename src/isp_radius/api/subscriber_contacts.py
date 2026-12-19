@@ -43,7 +43,7 @@ def _payload(body: bytes) -> dict[str, object]:
         raise HTTPException(status_code=400, detail="Email and phone are required")
     try:
         return {"email": normalize_email(payload["email"]), "phone": normalize_phone(payload["phone"])}
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
