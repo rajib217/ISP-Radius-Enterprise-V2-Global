@@ -3114,7 +3114,7 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     "id": "cs_test_1234567890",
                     "metadata": {
                         "intent_id": str(stripe_intent["id"]),
-                        "tenant_id": tenant_id,
+                        "tenant_id": str(tenant_id),
                     },
                 }},
             }
