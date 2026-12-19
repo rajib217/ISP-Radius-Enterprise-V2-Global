@@ -35,8 +35,13 @@ def reserve_sslcommerz_checkout(
           JOIN subscribers subscriber
             ON subscriber.tenant_id = intent.tenant_id
            AND subscriber.id = intent.subscriber_id
+          JOIN payment_gateway_accounts account
+            ON account.tenant_id = intent.tenant_id
+           AND account.provider = intent.provider
+           AND account.account_key = intent.gateway_account_key
+           AND account.status = 'active'
          WHERE intent.tenant_id = %s AND intent.id = %s
-         FOR UPDATE OF intent
+         FOR UPDATE OF intent, account
         """,
         (tenant, intent),
     ).fetchone()
