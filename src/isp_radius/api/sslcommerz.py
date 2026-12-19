@@ -446,6 +446,25 @@ def create_sslcommerz_webhook_router(
                     headers={"Retry-After": "5"} if reservation["status"] == "creating" else None,
                 )
 
+            # A contact edit can invalidate a creating reservation after it commits.
+            # Re-check before the provider call; the database trigger also marks any
+            # in-flight reservation unknown if the contact changes during the call.
+            with connection.transaction():
+                checkout_state = connection.execute(
+                    """
+                    SELECT status
+                      FROM payment_gateway_checkout_sessions
+                     WHERE tenant_id = %s AND id = %s
+                     FOR UPDATE
+                    """,
+                    (principal.tenant_id, reservation["session_id"]),
+                ).fetchone()
+            if checkout_state is None or checkout_state[0] != "creating":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Verified subscriber contacts changed; reconcile checkout before retrying",
+                )
+
             try:
                 checkout = client.create_checkout(
                     transaction_id=reservation["order_reference"],
