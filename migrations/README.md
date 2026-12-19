@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0050 in filename order.
+- Apply every numbered migration from 0001 through 0051 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -293,3 +293,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - The checkout repository locks the current contact profile and confirms its version before reserving a provider session.
 - A contact profile version change marks any matching in-progress checkout session `unknown`. It is never silently completed or returned after its verified contact binding has changed.
 - Existing in-progress sessions created before this migration are moved to `unknown` because their contact verification provenance cannot be established.
+
+
+## 0051: Stripe hosted checkout persistence
+
+- Adds a separate tenant-scoped Stripe Checkout session table; SSLCommerz's existing checkout table and provider constraints remain unchanged.
+- Enforces one durable checkout reservation per payment intent, active Stripe merchant-account and credential-version binding, exact verified subscriber contact version, bounded creation leases and immutable terminal states.
+- Stores only a SHA-256 digest of verified contact facts, never plaintext email or phone.
+- A subscriber contact-version change moves any matching in-progress Stripe reservation to `unknown`. Expired or ambiguous reservations are never blindly retried.
+- The database does not confirm payments. Only a reconciled provider event may enter the existing verified-payment processor.
