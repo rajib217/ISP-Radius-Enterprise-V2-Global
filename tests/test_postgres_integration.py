@@ -3101,9 +3101,10 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         )
         stripe_client = TestClient(stripe_app, client=("127.0.0.1", 50002))
         stripe_webhook_secret = "whsec_" + "s" * 24
+        stripe_event_time = datetime.now(UTC)
 
         def _post_stripe_event(event_id, *, external_transaction_id="pi_stripe_1001"):
-            occurred_at = datetime.now(UTC)
+            occurred_at = stripe_event_time
             event_body = {
                 "id": event_id,
                 "type": "checkout.session.completed",
