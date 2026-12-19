@@ -491,7 +491,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Decide that checkout creation, notification authentication and server-side settlement reconciliation are separate adapter capabilities; the existing verified-event processor remains the only ledger boundary.
 - [x] Add provider-neutral checkout, bounded notification and settlement-reconciliation lifecycle contracts with exact intent matching (merged PR #102; CI green).
 - [ ] Complete SSLCommerz rollout and certify end to end. Strict v4 client and dedicated validated IPN are merged. The active hosted-checkout branch adds authenticated operator checkout creation from server-owned intents, tenant-bound active credentials, platform-owned HTTPS callbacks, durable one-session-per-intent idempotency, PII-minimized contact handling and a default-off live-mode gate. Remaining: persistent/verified subscriber contact fields, full PostgreSQL end-to-end provider fixtures, official sandbox certification, reconciliation runbook and live enablement approval.
-- [ ] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
+- [x] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
 - [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
 - [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
 - [ ] Complete provider-specific automated vectors, tenant/account isolation, credential rotation, sandbox interoperability and operational reconciliation evidence before enabling any provider for production.
@@ -571,5 +571,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add deterministic adapter tests and document the credential contract and release gates.
 - [x] Add tenant-bound durable checkout-session migration/repository, verified-contact binding and uncertain-outcome recovery.
 - [x] Add authenticated operator checkout API and public tenant/account-scoped webhook API with provider-object reconciliation and verified-ledger handoff.
-- [ ] Route reconciled events through the existing verified-payment processor and add PostgreSQL end-to-end exactly-once tests.
+- [x] Route reconciled events through the existing verified-payment processor.
+- [x] Add PostgreSQL checkout persistence lifecycle tests for reservation, completion, idempotent retry, terminal immutability and verified-contact invalidation.
+- [ ] Add PostgreSQL end-to-end webhook-to-ledger exactly-once settlement tests.
 - [ ] Complete Stripe test-mode interoperability, reconciliation runbook and explicit production approval. Live mode remains disabled.
