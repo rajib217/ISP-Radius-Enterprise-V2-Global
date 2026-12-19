@@ -117,9 +117,8 @@ def _signature_parts(header: str) -> tuple[int, list[str]]:
             if timestamp is not None or not value.isascii() or not value.isdigit():
                 raise StripeError("Stripe signature timestamp is invalid")
             timestamp = int(value)
-        elif key == "v1":
-            if re.fullmatch(r"[0-9a-f]{64}", value):
-                signatures.append(value)
+        elif key == "v1" and re.fullmatch(r"[0-9a-f]{64}", value):
+            signatures.append(value)
     if timestamp is None or not signatures:
         raise StripeError("Stripe signature header is incomplete")
     return timestamp, signatures
