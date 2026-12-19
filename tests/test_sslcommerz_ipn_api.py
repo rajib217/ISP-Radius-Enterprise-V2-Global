@@ -377,7 +377,10 @@ def test_checkout_rejects_duplicate_contact_json_keys(monkeypatch):
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        content='{"customer_email":"a@example.com","customer_email":"b@example.com","customer_phone":"+880170000000"}',
+        content=(
+            '{"customer_email":"a@example.com","customer_email":"b@example.com",'
+            '"customer_phone":"+880170000000"}'
+        ),
         headers={
             "Origin": "https://operator.example.test",
             "X-CSRF-Token": "csrf",
