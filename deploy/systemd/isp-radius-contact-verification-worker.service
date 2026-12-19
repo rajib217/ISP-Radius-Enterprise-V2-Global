@@ -1,0 +1,26 @@
+[Unit]
+Description=ISP RADIUS subscriber contact verification delivery worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=isp-radius
+Group=isp-radius
+WorkingDirectory=/opt/isp-radius/current
+EnvironmentFile=/etc/isp-radius/worker.env
+ExecStart=/opt/isp-radius/venv/bin/isp-radius-contact-verification-worker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

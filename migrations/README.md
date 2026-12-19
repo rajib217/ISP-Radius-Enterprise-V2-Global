@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0048 in filename order.
+- Apply every numbered migration from 0001 through 0049 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -273,3 +273,14 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Contact changes increment the immutable encryption version and clear both verification timestamps. Ordinary profile updates cannot set verification timestamps; a separate challenge workflow must do so.
 - The profile API uses dedicated `subscribers:contacts:read` and `subscribers:contacts:write` permissions. Only owner, admin, billing and support roles receive these permissions by default.
 - This migration does not itself deliver or verify contact challenges. Do not treat a stored contact as verified or use it as verified subscriber identity until the challenge-delivery and confirmation workflow is implemented and completed.
+
+
+## 0049: Subscriber contact verification challenges
+
+- Adds one-time, eight-digit email/phone challenges bound to the exact tenant, subscriber, channel and encrypted contact version.
+- Challenge digests use an application pepper of at least 32 bytes. Challenge codes are separately AES-256-GCM encrypted with a KMS-wrapped data key so a delivery worker can send them without storing plaintext codes.
+- Challenges expire after ten minutes, allow at most five verification attempts and are limited to three issuances per subscriber/channel in a rolling hour.
+- Delivery state is durable and leased. Expired worker leases can be reclaimed; delivery retries are bounded. SMTP and SMS delivery are at-least-once, so a customer may receive a duplicate copy of the same challenge after a worker crash.
+- A contact profile update cancels all pending challenges for that subscriber and invalidates both channel verification timestamps.
+- A successful challenge is consumed once and updates only its matching channel's verification timestamp. Failed, expired, locked, cancelled and consumed challenges cannot be replayed.
+- The API and delivery worker must share the same `SUBSCRIBER_CONTACT_VERIFICATION_PEPPER` and dedicated subscriber contact KMS key. Never put the pepper or KMS credentials in source control.

@@ -93,3 +93,24 @@ curl --fail http://127.0.0.1:9110/metrics
 ```
 
 Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, and optional paired `SMTP_USERNAME`/`SMTP_PASSWORD` in the root-owned worker environment file. The worker always requires STARTTLS and validates the SMTP certificate. Restrict the metrics listener to localhost or a trusted monitoring network. SMTP delivery is at-least-once, not exactly-once.
+
+
+## Subscriber contact verification delivery worker
+
+The contact verification worker delivers one-time codes for the tenant-scoped subscriber contact verification API. It uses the shared SMTP settings for email and an optional fixed HTTPS JSON SMS endpoint for phone delivery. It must use the same `SUBSCRIBER_CONTACT_KMS_KEY_ID` and `SUBSCRIBER_CONTACT_VERIFICATION_PEPPER` as every API instance.
+
+Install and enable the service:
+
+```sh
+sudo install -m 0644 deploy/systemd/isp-radius-contact-verification-worker.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now isp-radius-contact-verification-worker
+sudo systemctl status isp-radius-contact-verification-worker
+sudo journalctl -u isp-radius-contact-verification-worker -f
+```
+
+Generate a strong verification pepper with `openssl rand -hex 32`. Keep the same value in the API and worker secret configuration. Configure `SUBSCRIBER_CONTACT_KMS_KEY_ID` with least-privilege KMS GenerateDataKey/Decrypt permissions. If SMS delivery is enabled, set `SUBSCRIBER_CONTACT_SMS_URL` to a fixed HTTPS endpoint and `SUBSCRIBER_CONTACT_SMS_TOKEN` to its bearer token.
+
+The SMS adapter sends JSON with `to`, `message` and `reference` fields using HTTP POST and bearer authentication. Redirects are not followed. The provider must accept this contract; adapt the sender for providers with a different API. If SMS is not configured, phone challenges remain queued and phone contacts cannot be verified. Email delivery can operate independently.
+
+The worker stores no plaintext code in PostgreSQL or logs. Challenge codes are encrypted with the subscriber contact KMS context and decrypted only in process memory for delivery. Delivery is at-least-once, not exactly-once. A worker crash after provider acceptance but before queue acknowledgement can cause a duplicate message containing the same short-lived code.

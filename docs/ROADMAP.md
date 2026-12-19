@@ -535,3 +535,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Durable email/SMS verification challenge delivery, bounded attempts, expiry, one-time consumption and append-only verification evidence.
 - [ ] Bind SSLCommerz checkout to verified subscriber profile contacts; reject missing or unverified channels.
 - [ ] End-to-end PostgreSQL tests for challenge replay, expiry, wrong-channel attempts, contact-change invalidation and checkout gating.
+
+### Subscriber contact verification implementation
+
+- [x] Durable one-time challenge storage bound to tenant, subscriber, channel and contact version.
+- [x] KMS-encrypted delivery code and HMAC-peppered challenge digest.
+- [x] Ten-minute expiry, five attempts, three challenges/hour, one-time consumption and contact-change invalidation.
+- [x] SMTP email worker and configurable HTTPS JSON SMS delivery adapter.
+- [ ] Configure and test the production Bangladesh SMS provider contract.
+- [ ] Change SSLCommerz checkout to require verified profile email and phone, then add end-to-end checkout gating tests.
