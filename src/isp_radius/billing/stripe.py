@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from http.client import HTTPResponse
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from isp_radius.billing.gateways import VerifiedGatewayEvent
@@ -233,9 +233,17 @@ class StripeCheckoutClient:
             idempotency_key=f"isp-radius-checkout-{intent.intent_id}",
         )
         session_id, redirect_url = result.get("id"), result.get("url")
+        parsed_url = urlsplit(redirect_url) if isinstance(redirect_url, str) else None
         if (
-            not isinstance(session_id, str) or not re.fullmatch(r"cs_(test|live)_[A-Za-z0-9]+", session_id)
-            or not isinstance(redirect_url, str) or not redirect_url.startswith("https://")
+            not isinstance(session_id, str)
+            or not re.fullmatch(r"cs_(test|live)_[A-Za-z0-9]+", session_id)
+            or parsed_url is None
+            or parsed_url.scheme != "https"
+            or parsed_url.hostname != "checkout.stripe.com"
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+            or parsed_url.fragment
+            or len(redirect_url) > 2048
         ):
             raise StripeError("Stripe did not return a valid Checkout Session")
         if (intent.environment == "sandbox") != session_id.startswith("cs_test_"):
