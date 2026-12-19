@@ -3073,6 +3073,99 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
             ).fetchone()[0]
         assert risk_zero_payment_count == 1
 
+        # Exercise signed Stripe webhook intake against PostgreSQL and prove
+        # distinct provider event IDs for the same transaction still post once.
+        import hashlib
+        import hmac
+        import json
+
+        from isp_radius.api.stripe import create_stripe_router
+
+        class _FakeStripeCheckoutClient:
+            def __init__(self):
+                self.verified_event = None
+
+            def reconcile_checkout_event(self, **kwargs):
+                assert kwargs["intent"].intent_id == str(stripe_intent["id"])
+                assert kwargs["intent"].tenant_id == tenant_id
+                return self.verified_event
+
+        stripe_provider_client = _FakeStripeCheckoutClient()
+        stripe_app = FastAPI()
+        stripe_app.include_router(
+            create_stripe_router(
+                database_dependency=_ipn_database_dependency,
+                credential_key_provider_factory=lambda: gateway_key_provider,
+                client_factory=lambda _credentials: stripe_provider_client,
+            )
+        )
+        stripe_client = TestClient(stripe_app, client=("127.0.0.1", 50002))
+        stripe_webhook_secret = "whsec_" + "s" * 24
+
+        def _post_stripe_event(event_id, *, external_transaction_id="pi_stripe_1001"):
+            occurred_at = datetime.now(UTC)
+            event_body = {
+                "id": event_id,
+                "type": "checkout.session.completed",
+                "created": int(occurred_at.timestamp()),
+                "data": {"object": {
+                    "id": "cs_test_1234567890",
+                    "metadata": {
+                        "intent_id": str(stripe_intent["id"]),
+                        "tenant_id": tenant_id,
+                    },
+                }},
+            }
+            raw_body = json.dumps(
+                event_body, separators=(",", ":"), sort_keys=True,
+            ).encode("utf-8")
+            signature_timestamp = int(datetime.now(UTC).timestamp())
+            signed_payload = str(signature_timestamp).encode() + b"." + raw_body
+            signature = hmac.new(
+                stripe_webhook_secret.encode(), signed_payload, hashlib.sha256,
+            ).hexdigest()
+            stripe_provider_client.verified_event = VerifiedGatewayEvent(
+                event_id=event_id,
+                order_reference="STRIPE-ORDER-1001",
+                external_transaction_id=external_transaction_id,
+                status="confirmed",
+                amount=Decimal("125.5000"),
+                currency="BDT",
+                occurred_at=occurred_at,
+                payload_digest=hashlib.sha256(raw_body).hexdigest(),
+            )
+            return stripe_client.post(
+                "/webhooks/payments/stripe/stripe-main",
+                content=raw_body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Stripe-Signature": f"t={signature_timestamp},v1={signature}",
+                },
+            )
+
+        stripe_first = _post_stripe_event("evt_stripe_1001")
+        assert stripe_first.status_code == 200, stripe_first.text
+        assert stripe_first.json()["outcome"] == "confirmed"
+        assert stripe_first.json()["duplicate"] is False
+        stripe_replay = _post_stripe_event("evt_stripe_1001")
+        assert stripe_replay.status_code == 200
+        assert stripe_replay.json()["duplicate"] is True
+        stripe_second_event_same_transaction = _post_stripe_event("evt_stripe_1002")
+        assert stripe_second_event_same_transaction.status_code == 200
+        assert stripe_second_event_same_transaction.json()["duplicate"] is True
+        with connection.transaction():
+            stripe_payment_count = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'stripe'
+                   AND payment_intent_id = %s
+                   AND external_transaction_id = 'pi_stripe_1001'
+                """,
+                (tenant_id, stripe_intent["id"]),
+            ).fetchone()[0]
+        assert stripe_payment_count == 1
+
         with connection.transaction():
             risk_one_intent = create_payment_intent(
                 connection,
