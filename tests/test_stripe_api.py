@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from isp_radius.api.stripe import create_stripe_router
 from isp_radius.billing.gateways import VerifiedGatewayEvent
 from isp_radius.billing.stripe import StripeError
+from isp_radius.security.operator_auth import OperatorPrincipal
 
 
 class FakeConnection:
@@ -199,3 +200,44 @@ def test_stripe_webhook_rejects_oversized_body_while_streaming(monkeypatch):
     )
     assert response.status_code == 413
     assert provider_client.calls == []
+
+
+
+def test_operator_stripe_checkout_rejects_client_supplied_payment_facts(monkeypatch):
+    connection = FakeConnection()
+    principal = OperatorPrincipal(
+        user_id=str(uuid4()),
+        email="billing@example.test",
+        tenant_id=connection.tenant_id,
+        role="billing",
+        session_id=str(uuid4()),
+        csrf_token_hash="a" * 64,
+    )
+    application = FastAPI()
+
+    def database_dependency():
+        yield connection
+
+    def require_permission(permission):
+        assert permission == "billing:write"
+        return lambda: principal
+
+    application.include_router(
+        create_stripe_router(
+            database_dependency=database_dependency,
+            require_permission=require_permission,
+            csrf_guard=lambda *_args: None,
+            origin_guard=lambda *_args: None,
+        )
+    )
+    client = TestClient(application)
+    response = client.post(
+        f"/operator/payment-intents/{uuid4()}/stripe-checkout",
+        json={"amount": "1.00", "currency": "BDT"},
+        headers={
+            "Origin": "https://operator.example",
+            "X-CSRF-Token": "csrf-test-token",
+        },
+    )
+    assert response.status_code == 400
+    assert "must be empty" in response.json()["detail"]
