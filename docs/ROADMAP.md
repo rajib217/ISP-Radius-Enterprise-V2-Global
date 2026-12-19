@@ -551,5 +551,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Require both verified subscriber contact channels and decrypt them only server-side.
 - [x] Bind each checkout session to the exact verified contact version and server-derived contact digest.
 - [x] Invalidate in-progress checkout sessions when the subscriber contact version changes.
-- [ ] Complete full PostgreSQL IPN validation/risk-review/controlled-release lifecycle certification tests.
+- [x] Complete PostgreSQL IPN validation, risk-review, controlled-release and duplicate-settlement lifecycle tests.
 - [ ] Complete official SSLCommerz sandbox certification and production reconciliation signoff.
+
+
+### SSLCommerz certification
+
+- [x] Add sandbox certification matrix, evidence template and reconciliation runbook.
+- [ ] Run official SSLCommerz sandbox certification with an authorized merchant account.
+- [ ] Obtain provider approval and explicit production signoff before enabling live mode.

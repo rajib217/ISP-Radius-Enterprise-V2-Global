@@ -558,3 +558,11 @@ Last updated: 2026-12-18
 - Database insert guards verify the exact contact version and both verified channels. Contact edits invalidate any in-progress checkout session to `unknown`; existing created sessions remain immutable.
 - A final API state check prevents provider calls when a contact edit has already invalidated the reservation. A race during the provider call leaves an uncertain session for reconciliation, never a returned checkout URL.
 - Remaining payment gates: full PostgreSQL IPN lifecycle coverage, official SSLCommerz sandbox certification, reconciliation runbook and explicit live-mode approval. `SSLCOMMERZ_LIVE_ENABLED` remains false.
+
+## SSLCommerz PostgreSQL IPN lifecycle coverage
+
+- Adds a real PostgreSQL/TestClient integration through the dedicated SSLCommerz IPN route using deterministic Order Validation API fixtures.
+- Covers risk-level-0 payment posting and duplicate IPN idempotency.
+- Covers risk-level-1 durable hold with no payment posting, distinct-operator review request and decision, controlled release, duplicate release and duplicate post-release IPN.
+- Checks exactly one payment is posted for each successful provider transaction.
+- Adds a provider sandbox certification and reconciliation runbook. Actual official sandbox certification remains pending an authorized SSLCommerz merchant account and observed provider test results.
