@@ -574,3 +574,10 @@ Last updated: 2026-12-18
 - Checkout uses server-owned intent facts, a stable per-intent idempotency key and the fixed Stripe API host. Reconciliation requires exact tenant/intent/order/amount/currency/environment matches before producing a canonical `VerifiedGatewayEvent`.
 - Deterministic tests cover signatures, stale/tampered requests, secret-rotation signatures, currency minor units, checkout idempotency and settlement reconciliation.
 - This is the provider-client foundation only. Durable Stripe checkout persistence, operator checkout API, public webhook route, database-to-ledger orchestration, PostgreSQL lifecycle tests and official Stripe test-mode evidence remain outstanding. Stripe is not production-supported and live mode must remain disabled.
+
+
+## Stripe checkout persistence progress
+
+- Added migration `0051_stripe_checkout_sessions_v1.sql` with a dedicated tenant-scoped Stripe checkout table, one-session-per-intent uniqueness, active merchant credential binding, verified contact-version binding, creation leases, terminal immutability and contact-change invalidation.
+- Added `stripe_checkout_repository.py` for reservation, idempotent retry, completion and uncertain-outcome handling. Added deterministic repository tests.
+- Operator checkout API, public webhook orchestration and PostgreSQL end-to-end settlement tests remain outstanding. Stripe live mode remains disabled.
