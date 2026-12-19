@@ -78,6 +78,11 @@ def create_stripe_router(
     """Register the operator checkout and public Stripe webhook routes."""
     router = APIRouter()
     database_injection = Depends(database_dependency)
+    billing_write_injection = (
+        Depends(require_permission("billing:write"))
+        if require_permission is not None
+        else None
+    )
 
     def key_provider():
         if credential_key_provider_factory is not None:
@@ -128,9 +133,7 @@ def create_stripe_router(
         intent_id: str,
         request: Request,
         connection: psycopg.Connection = database_injection,
-        principal: OperatorPrincipal = Depends(require_permission("billing:write"))
-        if require_permission is not None
-        else None,
+        principal: OperatorPrincipal = billing_write_injection,
         csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ):
         if origin_guard is None or csrf_guard is None or principal is None:
