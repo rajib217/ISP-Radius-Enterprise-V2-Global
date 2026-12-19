@@ -550,3 +550,11 @@ Last updated: 2026-12-18
 - Durable worker leases support SMTP email and an optional fixed HTTPS JSON SMS provider contract. Delivery is at-least-once and logs never include PII or codes.
 - Successful challenges are one-time and update only the matching channel verification timestamp. Any contact profile change cancels outstanding challenges and clears both verification timestamps.
 - SMS remains inactive until a compatible provider URL/token is configured. SSLCommerz checkout still needs a separate change to require and use verified profile contacts.
+
+## SSLCommerz checkout now requires verified subscriber contacts (migration 0050)
+
+- Checkout requests no longer accept email or phone values. The API loads the subscriber's encrypted profile and requires both channel verification timestamps.
+- The checkout digest is derived server-side from the decrypted verified profile. Checkout sessions persist only the digest and exact contact version, never contact PII.
+- Database insert guards verify the exact contact version and both verified channels. Contact edits invalidate any in-progress checkout session to `unknown`; existing created sessions remain immutable.
+- A final API state check prevents provider calls when a contact edit has already invalidated the reservation. A race during the provider call leaves an uncertain session for reconciliation, never a returned checkout URL.
+- Remaining payment gates: full PostgreSQL IPN lifecycle coverage, official SSLCommerz sandbox certification, reconciliation runbook and explicit live-mode approval. `SSLCOMMERZ_LIVE_ENABLED` remains false.
