@@ -15,13 +15,13 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from http.client import HTTPResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from isp_radius.billing.gateways import PaymentVerificationError, VerifiedGatewayEvent
+from isp_radius.billing.gateways import VerifiedGatewayEvent
 from isp_radius.billing.payment_gateway_lifecycle import (
     GatewayCheckoutSession,
     GatewayPaymentIntent,
