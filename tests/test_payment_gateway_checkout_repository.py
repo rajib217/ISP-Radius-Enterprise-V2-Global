@@ -41,6 +41,7 @@ class _Connection:
                 "pending",
                 datetime.now(UTC) + timedelta(minutes=10),
                 "Subscriber Name",
+                1,
             ))
         if "FROM payment_gateway_checkout_sessions" in query:
             return _Cursor(self.existing)
@@ -53,6 +54,7 @@ def _reserve(connection, digest="a" * 64):
         tenant_id=connection.tenant_id,
         intent_id=connection.intent_id,
         actor_user_id=connection.actor_id,
+        credential_version=1,
         customer_data_digest=digest,
     )
 
