@@ -313,7 +313,7 @@ class SubscriberContactVerificationWorker:
         while self._running:
             try:
                 processed = self.process_batch()
-            except Exception:  # noqa: BLE001 - keep the worker alive after transient DB errors.
+            except Exception:
                 logger.exception("subscriber_contact_delivery_batch_failed")
                 processed = 0
             if processed == 0:
