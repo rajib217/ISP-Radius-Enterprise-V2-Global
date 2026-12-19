@@ -48,8 +48,17 @@ BEGIN
         RAISE EXCEPTION 'Subscriber contact profile identity is immutable';
     END IF;
 
-    IF NEW.contact_version <> OLD.contact_version + 1 THEN
-        RAISE EXCEPTION 'Subscriber contact profile version must increase exactly once';
+    IF NEW.ciphertext IS DISTINCT FROM OLD.ciphertext
+       OR NEW.nonce IS DISTINCT FROM OLD.nonce
+       OR NEW.wrapped_data_key IS DISTINCT FROM OLD.wrapped_data_key
+       OR NEW.kms_key_version IS DISTINCT FROM OLD.kms_key_version THEN
+        IF NEW.contact_version <> OLD.contact_version + 1 THEN
+            RAISE EXCEPTION 'Subscriber contact profile version must increase exactly once';
+        END IF;
+        NEW.email_verified_at := NULL;
+        NEW.phone_verified_at := NULL;
+    ELSIF NEW.contact_version <> OLD.contact_version THEN
+        RAISE EXCEPTION 'Subscriber contact version cannot change without new encrypted data';
     END IF;
 
     IF (
@@ -60,14 +69,6 @@ BEGIN
          AND NEW.phone_verified_at IS NOT NULL)
     ) AND current_setting('isp_radius.contact_verification', true) IS DISTINCT FROM 'verified' THEN
         RAISE EXCEPTION 'Subscriber contact verification requires a verification challenge';
-    END IF;
-
-    IF NEW.ciphertext IS DISTINCT FROM OLD.ciphertext
-       OR NEW.nonce IS DISTINCT FROM OLD.nonce
-       OR NEW.wrapped_data_key IS DISTINCT FROM OLD.wrapped_data_key
-       OR NEW.kms_key_version IS DISTINCT FROM OLD.kms_key_version THEN
-        NEW.email_verified_at := NULL;
-        NEW.phone_verified_at := NULL;
     END IF;
 
     IF NEW.updated_at < OLD.updated_at THEN
