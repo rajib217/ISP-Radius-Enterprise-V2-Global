@@ -9,6 +9,7 @@ import json
 import os
 import re
 from urllib.parse import urlencode, urlsplit
+from uuid import uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -39,6 +40,15 @@ from isp_radius.persistence.payment_gateway_credentials_repository import (
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
 from isp_radius.security.payment_gateway_credentials import decrypt_gateway_credentials
+
+
+def _reject_duplicate_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
 
 
 def create_sslcommerz_webhook_router(
@@ -243,8 +253,8 @@ def create_sslcommerz_webhook_router(
             if len(raw_body) > 8192:
                 raise HTTPException(status_code=413, detail="Checkout request is too large")
             try:
-                payload = json.loads(raw_body)
-            except (UnicodeDecodeError, json.JSONDecodeError):
+                payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_pairs)
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                 raise HTTPException(status_code=400, detail="Invalid checkout request") from None
             if not isinstance(payload, dict) or set(payload) != {"customer_email", "customer_phone"}:
                 raise HTTPException(status_code=400, detail="Customer email and phone are required")
@@ -326,6 +336,12 @@ def create_sslcommerz_webhook_router(
                     store_passwd=credentials["store_passwd"],
                     environment=credentials["environment"],
                 )
+                if (
+                    ssl_credentials.environment == "live"
+                    and os.environ.get("SSLCOMMERZ_LIVE_ENABLED", "false").strip().lower()
+                    != "true"
+                ):
+                    raise ValueError("SSLCommerz live processing is disabled")
                 client = (
                     client_factory(ssl_credentials)
                     if client_factory is not None
@@ -366,6 +382,12 @@ def create_sslcommerz_webhook_router(
                         "checkout_url": reservation["checkout_url"],
                         "duplicate": True,
                     },
+                )
+            if reservation["status"] == "creating" and reservation.get("duplicate"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Checkout creation is already in progress",
+                    headers={"Retry-After": "5"},
                 )
             if reservation["status"] != "creating":
                 raise HTTPException(
@@ -409,11 +431,11 @@ def create_sslcommerz_webhook_router(
                         connection,
                         tenant_id=principal.tenant_id,
                         session_id=reservation["session_id"],
-                        uncertain=False,
+                        uncertain=True,
                     )
                 raise HTTPException(
                     status_code=502,
-                    detail="SSLCommerz rejected the checkout request",
+                    detail="SSLCommerz checkout response could not be safely confirmed; reconcile before retrying",
                 ) from None
             except Exception:  # noqa: BLE001 - provider may have created a session.
                 with connection.transaction():
@@ -454,7 +476,7 @@ def create_sslcommerz_webhook_router(
                         )
                         """,
                         (
-                            str(__import__("uuid").uuid4()),
+                            str(uuid4()),
                             principal.tenant_id,
                             principal.user_id,
                             reservation["session_id"],
