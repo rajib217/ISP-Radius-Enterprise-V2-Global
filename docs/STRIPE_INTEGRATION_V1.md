@@ -1,6 +1,6 @@
 # Stripe Integration v1
 
-Status: provider client and deterministic adapter tests implemented on the Stripe rollout branch. The API routes, durable Stripe checkout persistence, webhook-to-ledger orchestration and sandbox certification are not yet implemented. Stripe is not production-supported by this milestone.
+Status: Stripe provider client, deterministic adapter tests, durable checkout persistence and verified-contact binding are implemented on the Stripe rollout branch. The operator API, public webhook-to-ledger orchestration, PostgreSQL end-to-end settlement tests and sandbox certification remain outstanding. Stripe is not production-supported by this milestone.
 
 ## Implemented foundation
 
@@ -24,7 +24,7 @@ Never expose decrypted values in API responses, logs, audit metadata or browser 
 
 ## Remaining implementation gates
 
-1. Add a tenant-bound Stripe checkout repository and migration with one durable session per payment intent, a creation lease, immutable session identity, safe idempotent retries and terminal `unknown` handling for uncertain provider outcomes.
+1. Implemented: migration `0051_stripe_checkout_sessions_v1.sql` and `stripe_checkout_repository.py` provide one tenant-bound session per intent, active credential binding, verified contact-version binding, a creation lease, immutable terminal state, safe idempotent retries and terminal `unknown` handling.
 2. Add an MFA/CSRF/Origin-protected operator checkout endpoint. Load pending payment intent and verified subscriber contact details from server-owned records; do not accept amount, currency, order, tenant, environment, callback URLs or contact overrides from the request.
 3. Add the public Stripe webhook route. Resolve `(stripe, account_key)` to the active tenant credential version, verify the exact raw body before parsing business facts, enforce bounded request size and rate limits, and reject inactive accounts.
 4. Retrieve and reconcile the provider objects, then pass only the canonical event to `process_verified_gateway_event` inside the existing database transaction. Never create a parallel ledger path.
