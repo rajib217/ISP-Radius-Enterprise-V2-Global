@@ -483,14 +483,14 @@ def create_stripe_router(
         except (ValueError, psycopg.IntegrityError):
             raise HTTPException(status_code=409, detail="Stripe payment evidence conflicts with existing records") from None
         outcome = result.get("outcome")
+        payment_intent_id = result.get("payment_intent_id")
+        payment_id = (result.get("payment") or {}).get("id")
         return JSONResponse(
             status_code=200 if outcome == "confirmed" else 409,
             content={
                 "outcome": outcome,
-                "payment_intent_id": str(result.get("payment_intent_id"))
-                if result.get("payment_intent_id") is not None else None,
-                "payment_id": str((result.get("payment") or {}).get("id"))
-                if (result.get("payment") or {}).get("id") else None,
+                "payment_intent_id": str(payment_intent_id) if payment_intent_id else None,
+                "payment_id": str(payment_id) if payment_id else None,
                 "duplicate": bool(result.get("duplicate", False)),
             },
         )
