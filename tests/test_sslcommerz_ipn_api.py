@@ -447,10 +447,7 @@ def test_unknown_checkout_outcome_is_not_retried(monkeypatch):
     )
     response = client.post(
         f"/operator/payment-intents/{intent_id}/sslcommerz-checkout",
-        json={
-            "customer_email": "customer@example.com",
-            "customer_phone": "+880170000000",
-        },
+        json={},
         headers={"Origin": "https://operator.example.test", "X-CSRF-Token": "csrf"},
     )
     assert response.status_code == 409
