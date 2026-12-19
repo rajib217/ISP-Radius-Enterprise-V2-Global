@@ -41,7 +41,7 @@ class _Connection:
                 Decimal("125.50"),
                 "BDT",
                 "pending",
-                datetime.now(UTC) + timedelta(minutes=10),
+                datetime.now(UTC) + timedelta(minutes=35),
                 "Subscriber Name",
                 2,
             ))
