@@ -122,12 +122,12 @@ def reserve_sslcommerz_checkout(
         """
         INSERT INTO payment_gateway_checkout_sessions (
             id, tenant_id, payment_intent_id, provider, gateway_account_key,
-            status, customer_data_digest, lease_expires_at, created_by
-        ) VALUES (%s, %s, %s, 'sslcommerz', %s, 'creating', %s, %s, %s)
+            credential_version, status, customer_data_digest, lease_expires_at, created_by
+        ) VALUES (%s, %s, %s, 'sslcommerz', %s, %s, 'creating', %s, %s, %s)
         """,
         (
-            session_id, tenant, intent, account_key, customer_data_digest,
-            now + _CHECKOUT_LEASE, actor,
+            session_id, tenant, intent, account_key, credential_version,
+            customer_data_digest, now + _CHECKOUT_LEASE, actor,
         ),
     )
     return {
