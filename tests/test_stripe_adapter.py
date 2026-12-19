@@ -156,6 +156,19 @@ def test_checkout_uses_server_owned_amount_and_stable_idempotency_key():
     assert timeout == 8.0
 
 
+def test_checkout_rejects_untrusted_stripe_redirect_host():
+    opener = _Opener([{
+        "id": "cs_test_1234567890",
+        "url": "https://checkout.stripe.com.evil.example/c/pay/session",
+    }])
+    with pytest.raises(StripeError, match="valid Checkout Session"):
+        _client(opener).create_checkout(
+            intent=_intent(),
+            success_url="https://isp.example/success",
+            cancel_url="https://isp.example/cancel",
+        )
+
+
 def test_checkout_rejects_http_redirect_urls_and_mode_mismatch():
     opener = _Opener([])
     client = _client(opener)
