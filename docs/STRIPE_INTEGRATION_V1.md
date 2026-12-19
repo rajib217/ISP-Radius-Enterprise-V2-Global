@@ -21,6 +21,10 @@ Status: Stripe provider client, durable checkout persistence, verified-contact b
 - Only a canonical event returned by provider-object reconciliation is passed to the existing `process_verified_gateway_event` processor. The route does not write a parallel payment or ledger entry.
 - Configure `STRIPE_PUBLIC_BASE_URL` as the platform-owned HTTPS callback origin. `STRIPE_LIVE_ENABLED` defaults to `false`; keep it false until certification and production approval.
 
+## Merchant-country eligibility
+
+Stripe's [official global availability list](https://stripe.com/global) does not currently list Bangladesh. A business registered only in Bangladesh should not plan to activate this integration as its direct Stripe merchant account. Production use requires a genuinely eligible business entity, bank and representative setup, and Stripe's own approval in a supported market. Do not misrepresent business location or use another entity's credentials. Until eligibility is verified, keep Stripe live mode disabled and treat the adapter as an optional integration for eligible merchants.
+
 ## Credential contract
 
 Store exactly these fields in the existing tenant/provider/account KMS-encrypted credential bundle:
