@@ -5,7 +5,7 @@ Status: Stripe provider client, durable checkout persistence, verified-contact b
 ## Implemented foundation
 
 - `StripeCredentials` binds a Stripe test/live secret-key mode to the configured sandbox/live environment and validates the webhook signing secret shape.
-- Checkout Session creation uses the fixed Stripe API host, HTTPS platform callback URLs, server-owned intent amount/currency/order/tenant metadata, and a stable per-intent idempotency key.
+- Checkout Session creation uses the fixed Stripe API host, HTTPS platform callback URLs, server-owned intent amount/currency/order/tenant metadata, and a stable per-intent idempotency key. The Stripe session expiry is pinned to the payment-intent expiry; intents must have at least 31 minutes and no more than 24 hours remaining, respecting Stripe's 30-minute minimum with a one-minute request-latency margin.
 - Currency minor-unit conversion handles zero-, two- and three-decimal currencies and rejects precision loss and oversized amounts.
 - Stripe webhook signatures are verified against the exact raw request bytes using the signed `t.payload` scheme, HMAC-SHA256, constant-time comparison, a bounded timestamp tolerance and support for multiple `v1` signatures during secret rotation.
 - Duplicate JSON keys, malformed event identity, oversized payloads, invalid signatures and stale timestamps fail closed.
