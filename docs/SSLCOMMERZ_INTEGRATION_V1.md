@@ -54,18 +54,15 @@ It requires the normal operator session, `billing:write` permission, origin vali
 and CSRF protection. The request body contains exactly:
 
 ```json
-{
-  "customer_email": "subscriber@example.com",
-  "customer_phone": "+8801700000000"
-}
+{}
 ```
 
-The subscriber's display name is read from the tenant-owned subscriber record. The
-current subscriber schema does not contain email or phone fields, so the operator
-must supply those two values from a trusted customer interaction. They are sent to
-SSLCommerz but are not stored in application tables or audit metadata. The durable
-checkout record stores only a SHA-256 digest of the normalized contact values so a
-retry cannot silently change the customer data associated with an intent.
+The request body must be an empty JSON object. The API loads the tenant-owned
+subscriber contact profile and requires both email and phone verification timestamps
+to be present. It decrypts the current profile using the dedicated subscriber-contact
+KMS key, then supplies those values to SSLCommerz. Operators cannot override either
+contact value in the checkout request. The durable checkout record stores only a
+SHA-256 digest and the exact verified contact version, never plaintext contact PII.
 
 The endpoint creates the checkout session from the server-owned intent amount,
 currency, order reference and active tenant merchant credentials. It never accepts
@@ -102,8 +99,7 @@ can reach the verified-payment processor.
 
 ## Not yet implemented
 
-- Tenant-scoped subscriber contact profiles and the one-time email/phone verification workflow are implemented in migrations 0048 and 0049. Checkout integration that requires verified profile values remains outstanding; current checkout still accepts validated operator-supplied contact details.
-- Subscriber contact challenge issuance and confirmation are now implemented with durable one-time challenges, KMS-encrypted delivery codes, HMAC digests, expiry/attempt limits, SMTP email delivery and a configurable HTTPS JSON SMS adapter. SMS requires a compatible provider configuration. Checkout integration that requires verified profile values remains outstanding; current checkout still accepts validated operator-supplied contact details.
+- Tenant-scoped encrypted contact profiles, one-time email/phone verification and SSLCommerz checkout gating are implemented in migrations 0048-0050. Checkout requires both verified channels and binds the durable session to the exact contact version. Phone verification delivery requires a configured compatible SMS provider.
 - A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
 - Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
 
