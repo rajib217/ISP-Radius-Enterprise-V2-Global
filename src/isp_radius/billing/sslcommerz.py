@@ -262,7 +262,7 @@ class SSLCommerzV4Client:
             raise SSLCommerzError("SSLCommerz transaction ID contains invalid characters")
         if not isinstance(amount, Decimal) or not amount.is_finite():
             raise SSLCommerzError("SSLCommerz amount must be a finite Decimal")
-        if amount < _MIN_AMOUNT or amount > _MAX_AMOUNT or amount.as_tuple().exponent < -2:
+        if amount < _MIN_AMOUNT or amount > _MAX_AMOUNT or amount != amount.quantize(Decimal("0.01")):
             raise SSLCommerzError("SSLCommerz amount is outside its v4 BDT limits")
         if currency != "BDT":
             raise SSLCommerzError("SSLCommerz v1 integration currently supports BDT only")
