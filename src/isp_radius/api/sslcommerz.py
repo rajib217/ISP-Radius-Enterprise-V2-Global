@@ -501,7 +501,8 @@ def create_sslcommerz_webhook_router(
                             jsonb_build_object(
                                 'payment_intent_id', %s,
                                 'provider', 'sslcommerz',
-                                'gateway_account_key', %s
+                                'gateway_account_key', %s,
+                                'credential_version', %s
                             )
                         )
                         """,
@@ -513,6 +514,7 @@ def create_sslcommerz_webhook_router(
                             request.headers.get("X-Request-ID", "")[:128] or None,
                             normalized_intent_id,
                             account_key,
+                            account["credential_version"],
                             request.client.host if request.client else None,
                         ),
                     )
