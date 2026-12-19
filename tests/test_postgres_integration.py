@@ -2960,30 +2960,32 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         )
         assert duplicate_zero_response.status_code == 200
         assert duplicate_zero_response.json()["duplicate"] is True
-        risk_zero_payment_count = connection.execute(
-            """
-            SELECT count(*)
-              FROM payments
-             WHERE tenant_id = %s AND provider = 'sslcommerz'
-               AND external_transaction_id = 'BANK-SSL-1001'
-            """,
-            (tenant_id,),
-        ).fetchone()[0]
+        with connection.transaction():
+            risk_zero_payment_count = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND external_transaction_id = 'BANK-SSL-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
         assert risk_zero_payment_count == 1
 
-        risk_one_intent = create_payment_intent(
-            connection,
-            tenant_id=tenant_id,
-            subscriber_id=subscriber_id,
-            created_by=operator_id,
-            idempotency_key="sslcommerz-risk-review-integration-001",
-            provider="sslcommerz",
-            gateway_account_key="sslcommerz-main",
-            provider_order_reference="SSL-ORDER-RISK-1001",
-            amount=Decimal("75.0000"),
-            currency="BDT",
-            expires_at=expiry,
-        )
+        with connection.transaction():
+            risk_one_intent = create_payment_intent(
+                connection,
+                tenant_id=tenant_id,
+                subscriber_id=subscriber_id,
+                created_by=operator_id,
+                idempotency_key="sslcommerz-risk-review-integration-001",
+                provider="sslcommerz",
+                gateway_account_key="sslcommerz-main",
+                provider_order_reference="SSL-ORDER-RISK-1001",
+                amount=Decimal("75.0000"),
+                currency="BDT",
+                expires_at=expiry,
+            )
         provider_client.validation = _sslcommerz_validation(
             validation_id="VAL-SSL-RISK-1001",
             order_reference="SSL-ORDER-RISK-1001",
@@ -3002,21 +3004,23 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         assert risk_one_response.status_code == 202, risk_one_response.text
         assert risk_one_response.json()["outcome"] == "risk_review_required"
         review_id = risk_one_response.json()["risk_review_id"]
-        pending_risk_intent = connection.execute(
-            """
-            SELECT status FROM payment_intents
-             WHERE tenant_id = %s AND id = %s
-            """,
-            (tenant_id, risk_one_intent["id"]),
-        ).fetchone()
+        with connection.transaction():
+            pending_risk_intent = connection.execute(
+                """
+                SELECT status FROM payment_intents
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, risk_one_intent["id"]),
+            ).fetchone()
         assert pending_risk_intent == ("pending",)
-        risk_one_payment_count = connection.execute(
-            """
-            SELECT count(*) FROM payments
-             WHERE tenant_id = %s AND external_transaction_id = 'BANK-SSL-RISK-1001'
-            """,
-            (tenant_id,),
-        ).fetchone()[0]
+        with connection.transaction():
+            risk_one_payment_count = connection.execute(
+                """
+                SELECT count(*) FROM payments
+                 WHERE tenant_id = %s AND external_transaction_id = 'BANK-SSL-RISK-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
         assert risk_one_payment_count == 0
 
         monkeypatch.setattr(
@@ -3098,23 +3102,24 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         assert duplicate_release_response.status_code == 200
         assert duplicate_release_response.json()["duplicate"] is True
 
-        risk_one_payment_count = connection.execute(
-            """
-            SELECT count(*)
-              FROM payments
-             WHERE tenant_id = %s AND provider = 'sslcommerz'
-               AND external_transaction_id = 'BANK-SSL-RISK-1001'
-            """,
-            (tenant_id,),
-        ).fetchone()[0]
+        with connection.transaction():
+            risk_one_payment_count = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND external_transaction_id = 'BANK-SSL-RISK-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
+            released_risk_intent = connection.execute(
+                """
+                SELECT status FROM payment_intents
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, risk_one_intent["id"]),
+            ).fetchone()
         assert risk_one_payment_count == 1
-        released_risk_intent = connection.execute(
-            """
-            SELECT status FROM payment_intents
-             WHERE tenant_id = %s AND id = %s
-            """,
-            (tenant_id, risk_one_intent["id"]),
-        ).fetchone()
         assert released_risk_intent == ("confirmed",)
 
         duplicate_risk_ipn = ipn_client.post(
@@ -3125,14 +3130,15 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
         assert duplicate_risk_ipn.status_code == 200
         assert duplicate_risk_ipn.json()["outcome"] == "confirmed"
         assert duplicate_risk_ipn.json()["duplicate"] is True
-        final_risk_payment_count = connection.execute(
-            """
-            SELECT count(*) FROM payments
-             WHERE tenant_id = %s AND provider = 'sslcommerz'
-               AND external_transaction_id = 'BANK-SSL-RISK-1001'
-            """,
-            (tenant_id,),
-        ).fetchone()[0]
+        with connection.transaction():
+            final_risk_payment_count = connection.execute(
+                """
+                SELECT count(*) FROM payments
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND external_transaction_id = 'BANK-SSL-RISK-1001'
+                """,
+                (tenant_id,),
+            ).fetchone()[0]
         assert final_risk_payment_count == 1
 
     finally:
