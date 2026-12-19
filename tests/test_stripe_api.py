@@ -87,7 +87,6 @@ def _setup(monkeypatch, *, stored_session_id="cs_test_1234567890"):
             "environment": "sandbox",
         },
     )
-    # The verifier lambda returns its captured kwargs; replace it with an explicit fixture.
     def verify(**kwargs):
         observed["signature"] = kwargs
         return {
