@@ -237,6 +237,8 @@ def create_subscriber_contact_verification_router(
             raise HTTPException(status_code=404, detail="Verification challenge not found") from None
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Invalid verification request") from None
+        except HTTPException:
+            raise
         except Exception:  # noqa: BLE001 - sanitize persistence failures.
             raise HTTPException(
                 status_code=503, detail="Subscriber contact verification service unavailable",
