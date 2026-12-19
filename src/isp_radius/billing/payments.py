@@ -464,10 +464,10 @@ def record_gateway_risk_review(
 
     connection.execute(
         "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-        (
+        ((
             f"gateway-risk-review:{tenant_id}:{provider}:{gateway_account_key}:"
-            f"{provider_validation_id}",
-        ),
+            f"{provider_validation_id}"
+        ),),
     )
     existing = connection.execute(
         """
