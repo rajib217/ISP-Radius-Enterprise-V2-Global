@@ -5,11 +5,13 @@ the validation response against a server-owned payment intent before ledger post
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
 from urllib.error import HTTPError, URLError
@@ -19,6 +21,7 @@ from urllib.request import (
     Request,
     build_opener,
 )
+from zoneinfo import ZoneInfo
 
 _SANDBOX = "https://sandbox.sslcommerz.com"
 _LIVE = "https://securepay.sslcommerz.com"
@@ -29,6 +32,10 @@ _MIN_AMOUNT = Decimal("10.00")
 
 class SSLCommerzError(ValueError):
     """A provider request or response failed closed validation."""
+
+
+class SSLCommerzUnavailable(SSLCommerzError):
+    """The provider could not be reached or returned an unusable response."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +148,43 @@ def _decimal(value: object, field: str) -> Decimal:
     return result
 
 
+def parse_transaction_timestamp(value: str) -> datetime:
+    """Normalize SSLCommerz tran_date to UTC; naive provider dates mean Asia/Dhaka."""
+    if not isinstance(value, str) or not 1 <= len(value) <= 64:
+        raise SSLCommerzError("SSLCommerz transaction date is invalid")
+    candidate = value.strip()
+    try:
+        parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+    except ValueError:
+        parsed = None
+    if parsed is not None and parsed.tzinfo is not None and parsed.utcoffset() is not None:
+        return parsed.astimezone(UTC)
+    try:
+        local = datetime.strptime(candidate, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        raise SSLCommerzError("SSLCommerz transaction date has an unsupported format") from None
+    return local.replace(tzinfo=ZoneInfo("Asia/Dhaka")).astimezone(UTC)
+
+
+def validation_payload_digest(
+    validation: SSLCommerzValidation, *, occurred_at: datetime
+) -> str:
+    """Digest normalized provider validation facts without storing raw IPN data."""
+    payload = {
+        "validation_id": validation.validation_id,
+        "transaction_id": validation.transaction_id,
+        "bank_transaction_id": validation.bank_transaction_id,
+        "status": validation.status,
+        "amount": format(validation.amount, "f"),
+        "currency": validation.currency,
+        "risk_level": validation.risk_level,
+        "transaction_at": validation.transaction_at,
+        "occurred_at": occurred_at.astimezone(UTC).isoformat(),
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 class SSLCommerzV4Client:
     """Fixed-host SSLCommerz client with bounded responses and no redirects."""
 
@@ -182,18 +226,18 @@ class SSLCommerzV4Client:
                     raise SSLCommerzError("SSLCommerz returned an unsuccessful HTTP status")
                 body = response.read(_MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
-            raise SSLCommerzError("SSLCommerz returned an unsuccessful HTTP status") from exc
+            raise SSLCommerzUnavailable("SSLCommerz returned an unsuccessful HTTP status") from exc
         except (URLError, TimeoutError, ssl.SSLError, OSError) as exc:
-            raise SSLCommerzError("SSLCommerz service is unavailable") from exc
+            raise SSLCommerzUnavailable("SSLCommerz service is unavailable") from exc
         if len(body) > _MAX_RESPONSE_BYTES:
-            raise SSLCommerzError("SSLCommerz response exceeded the size limit")
+            raise SSLCommerzUnavailable("SSLCommerz response exceeded the size limit")
         return body
 
     def _json(self, body: bytes) -> dict[str, object]:
         try:
             value = json.loads(body, object_pairs_hook=_reject_duplicate_pairs)
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-            raise SSLCommerzError("SSLCommerz returned an invalid JSON response") from None
+            raise SSLCommerzUnavailable("SSLCommerz returned an invalid JSON response") from None
         if not isinstance(value, dict):
             raise SSLCommerzError("SSLCommerz returned an invalid JSON response")
         return value
