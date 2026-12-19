@@ -119,6 +119,12 @@ def create_sslcommerz_webhook_router(
                 store_passwd=credentials["store_passwd"],
                 environment=credentials["environment"],
             )
+            if (
+                ssl_credentials.environment == "live"
+                and os.environ.get("SSLCOMMERZ_LIVE_ENABLED", "false").strip().lower()
+                != "true"
+            ):
+                raise ValueError("SSLCommerz live processing is disabled")
             client = (
                 client_factory(ssl_credentials)
                 if client_factory is not None
