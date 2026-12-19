@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
+from isp_radius.billing.gateways import VerifiedGatewayEvent
+from isp_radius.billing.payments import process_verified_gateway_event
 from isp_radius.persistence.operator_repository import (
     enqueue_operator_security_notification,
     operator_session_recently_mfa_verified,
@@ -479,5 +482,124 @@ def create_payment_gateway_account_router(
                     recipient_ids=[str(requester[0])],
                 )
         return {"id": normalized_id, "status": decision, "ledger_posted": False}
+
+
+    @router.post("/operator/payment-gateway-risk-reviews/{review_id}/release")
+    async def release_cleared_risk_review(
+        review_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = review_injection,
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        """Release only the exact immutable evidence approved by a distinct operator."""
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        _require_recent_mfa(connection, principal)
+        try:
+            normalized_id = str(UUID(review_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid risk-review identifier") from None
+
+        with connection.transaction():
+            review = connection.execute(
+                """
+                SELECT id, provider, gateway_account_key, payment_intent_id,
+                       provider_order_reference, provider_validation_id,
+                       external_transaction_id, amount::text, currency,
+                       provider_occurred_at, payload_digest, status,
+                       released_at, released_payment_id
+                  FROM payment_gateway_risk_reviews
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (principal.tenant_id, normalized_id),
+            ).fetchone()
+            if review is None:
+                raise HTTPException(status_code=404, detail="Risk review not found")
+
+            if review[12] is not None and review[13] is not None:
+                payment_row = connection.execute(
+                    """
+                    SELECT id, payment_number
+                      FROM payments
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (principal.tenant_id, review[13]),
+                ).fetchone()
+                if payment_row is None:
+                    raise HTTPException(
+                        status_code=503, detail="Released payment record is unavailable",
+                    )
+                _audit_risk_review(
+                    connection, principal=principal, request=request,
+                    action="billing.payment_gateway.risk_review.release_replayed",
+                    review_id=normalized_id,
+                    metadata={"payment_id": str(payment_row[0])},
+                )
+                return {
+                    "id": normalized_id,
+                    "status": "released",
+                    "payment_id": str(payment_row[0]),
+                    "payment_number": payment_row[1],
+                    "duplicate": True,
+                }
+
+            if review[11] != "cleared":
+                raise HTTPException(
+                    status_code=409, detail="Only a cleared risk review can be released",
+                )
+
+            event = VerifiedGatewayEvent(
+                event_id=f"risk-review:{normalized_id}",
+                order_reference=review[4],
+                external_transaction_id=review[6],
+                status="confirmed",
+                amount=Decimal(review[7]),
+                currency=review[8],
+                occurred_at=review[9],
+                payload_digest=review[10],
+            )
+            try:
+                result = process_verified_gateway_event(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    provider=review[1],
+                    gateway_account_key=review[2],
+                    event=event,
+                    risk_review_id=normalized_id,
+                )
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from None
+
+            payment = result.get("payment")
+            if result.get("outcome") == "confirmed" and isinstance(payment, dict):
+                _audit_risk_review(
+                    connection, principal=principal, request=request,
+                    action="billing.payment_gateway.risk_review.released",
+                    review_id=normalized_id,
+                    metadata={"payment_id": str(payment["id"])},
+                )
+                response = {
+                    "id": normalized_id,
+                    "status": "released",
+                    "payment_id": str(payment["id"]),
+                    "payment_number": payment["payment_number"],
+                    "duplicate": bool(result.get("duplicate")),
+                }
+            else:
+                _audit_risk_review(
+                    connection, principal=principal, request=request,
+                    action="billing.payment_gateway.risk_review.release_rejected",
+                    review_id=normalized_id,
+                    metadata={"processor_outcome": str(result.get("outcome", "unknown"))},
+                )
+                response = None
+
+        if response is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Payment release was rejected by the verified-payment processor",
+            )
+        return response
 
     return router

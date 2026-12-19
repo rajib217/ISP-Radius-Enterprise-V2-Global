@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
@@ -12,6 +13,7 @@ from isp_radius.billing.payment_gateway_lifecycle import (
     GatewayPaymentIntent,
     validate_reconciled_event,
 )
+from isp_radius.billing.payments import process_verified_gateway_event
 
 
 def _intent(**overrides):
@@ -131,3 +133,158 @@ def test_reconciled_event_must_match_immutable_intent_exactly():
         validate_reconciled_event(_event(amount=Decimal("124.99")), intent=intent)
     with pytest.raises(GatewayLifecycleError, match="currency"):
         validate_reconciled_event(_event(currency="USD"), intent=intent)
+
+
+
+class _Cursor:
+    def __init__(self, *, row=None, rows=()):
+        self.row = row
+        self.rows = list(rows)
+
+    def fetchone(self):
+        return self.row
+
+    def fetchall(self):
+        return self.rows
+
+
+class _RiskReleaseConnection:
+    def __init__(self, *, intent, review):
+        self.intent = intent
+        self.review = review
+        self.calls = []
+
+    def execute(self, query, params=None):
+        self.calls.append((query, params))
+        if "FROM payment_gateway_accounts" in query:
+            return _Cursor(row=(1,))
+        if "SELECT payload_digest, outcome, payment_intent_id, payment_id" in query:
+            return _Cursor(row=None)
+        if "FROM payment_intents" in query and "FOR UPDATE" in query:
+            return _Cursor(row=self.intent)
+        if "FROM payment_gateway_risk_reviews" in query and "FOR UPDATE" in query:
+            return _Cursor(rows=[self.review])
+        if "SELECT id, payment_intent_id FROM payments" in query:
+            return _Cursor(row=None)
+        if "UPDATE payment_gateway_risk_reviews" in query:
+            return _Cursor(row=(self.review[0],))
+        return _Cursor()
+
+
+def _risk_release_facts():
+    tenant_id = str(uuid4())
+    intent_id = str(uuid4())
+    review_id = str(uuid4())
+    now = datetime.now(UTC)
+    created_at = now - timedelta(minutes=2)
+    expires_at = now + timedelta(minutes=10)
+    occurred_at = now - timedelta(minutes=1)
+    digest = "b" * 64
+    intent = (
+        intent_id, str(uuid4()), Decimal("125.00"), "BDT", "pending",
+        expires_at, created_at, None,
+    )
+    review = (
+        review_id, "sslcommerz", "merchant-a", "order-1", "validation-1",
+        "transaction-1", Decimal("125.00"), "BDT", occurred_at,
+        digest, "cleared", None, None,
+    )
+    event = VerifiedGatewayEvent(
+        event_id=f"risk-review:{review_id}",
+        order_reference="order-1",
+        external_transaction_id="transaction-1",
+        status="confirmed",
+        amount=Decimal("125.00"),
+        currency="BDT",
+        occurred_at=occurred_at,
+        payload_digest=digest,
+    )
+    return tenant_id, intent_id, review_id, intent, review, event
+
+
+def test_ordinary_webhook_cannot_bypass_an_existing_risk_review(monkeypatch):
+    tenant_id, _intent_id, _review_id, intent, review, event = _risk_release_facts()
+    connection = _RiskReleaseConnection(intent=intent, review=review)
+    posted = []
+    monkeypatch.setattr(
+        "isp_radius.billing.payments._post_confirmed_payment",
+        lambda *_args, **_kwargs: posted.append(True),
+    )
+
+    result = process_verified_gateway_event(
+        connection,
+        tenant_id=tenant_id,
+        provider="sslcommerz",
+        gateway_account_key="merchant-a",
+        event=event,
+    )
+
+    assert result["outcome"] == "rejected"
+    assert "risk-review release" in result["reason"]
+    assert posted == []
+    assert any(
+        "INSERT INTO payment_gateway_events" in query and params[7] == "rejected"
+        for query, params in connection.calls
+        if "INSERT INTO payment_gateway_events" in query
+    )
+
+
+def test_cleared_review_release_posts_only_matching_evidence_and_marks_release(monkeypatch):
+    tenant_id, _intent_id, review_id, intent, review, event = _risk_release_facts()
+    connection = _RiskReleaseConnection(intent=intent, review=review)
+    payment = {"id": str(uuid4()), "payment_number": "PAY-2026-000001"}
+    posted = []
+    monkeypatch.setattr(
+        "isp_radius.billing.payments._post_confirmed_payment",
+        lambda *_args, **_kwargs: posted.append(True) or payment,
+    )
+
+    result = process_verified_gateway_event(
+        connection,
+        tenant_id=tenant_id,
+        provider="sslcommerz",
+        gateway_account_key="merchant-a",
+        event=event,
+        risk_review_id=review_id,
+    )
+
+    assert result["outcome"] == "confirmed"
+    assert result["payment"] == payment
+    assert posted == [True]
+    release_update = next(
+        (query, params) for query, params in connection.calls
+        if "UPDATE payment_gateway_risk_reviews" in query
+    )
+    assert str(release_update[1][2]) == tenant_id
+    assert str(release_update[1][3]) == review_id
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("payload_digest", "c" * 64),
+        ("external_transaction_id", "different-transaction"),
+    ],
+)
+def test_risk_release_rejects_evidence_that_differs_from_review(monkeypatch, field, value):
+    tenant_id, _intent_id, review_id, intent, review, event = _risk_release_facts()
+    review_values = list(review)
+    index = {"external_transaction_id": 5, "payload_digest": 9}[field]
+    review_values[index] = value
+    connection = _RiskReleaseConnection(intent=intent, review=tuple(review_values))
+    posted = []
+    monkeypatch.setattr(
+        "isp_radius.billing.payments._post_confirmed_payment",
+        lambda *_args, **_kwargs: posted.append(True),
+    )
+
+    with pytest.raises(ValueError, match="immutable risk review evidence"):
+        process_verified_gateway_event(
+            connection,
+            tenant_id=tenant_id,
+            provider="sslcommerz",
+            gateway_account_key="merchant-a",
+            event=event,
+            risk_review_id=review_id,
+        )
+    assert posted == []

@@ -416,6 +416,7 @@ def process_verified_gateway_event(
     provider: str,
     gateway_account_key: str,
     event: VerifiedGatewayEvent,
+    risk_review_id: str | None = None,
 ) -> dict[str, object]:
     """Process an already signature-verified provider event for one merchant account."""
 
@@ -487,6 +488,52 @@ def process_verified_gateway_event(
         return {"outcome": "rejected", "payment_intent_id": None, "payment": None, "duplicate": False}
 
     intent_id = str(intent[0])
+    normalized_review_id = str(UUID(risk_review_id)) if risk_review_id is not None else None
+    risk_reviews = connection.execute(
+        """
+        SELECT id, provider, gateway_account_key, provider_order_reference,
+               provider_validation_id, external_transaction_id, amount, currency,
+               provider_occurred_at, payload_digest, status, released_at,
+               released_payment_id
+          FROM payment_gateway_risk_reviews
+         WHERE tenant_id = %s AND payment_intent_id = %s
+         FOR UPDATE
+        """,
+        (tenant_id, intent_id),
+    ).fetchall()
+    risk_review = None
+    if normalized_review_id is None:
+        if risk_reviews:
+            _insert_gateway_event(
+                connection, tenant_id=tenant_id, provider=provider,
+                gateway_account_key=gateway_account_key, event=event,
+                outcome="rejected", intent_id=intent_id,
+            )
+            return {
+                "outcome": "rejected", "payment_intent_id": intent_id,
+                "payment": None, "duplicate": False,
+                "reason": "provider transaction requires its approved risk-review release",
+            }
+    else:
+        if len(risk_reviews) != 1 or str(risk_reviews[0][0]) != normalized_review_id:
+            raise ValueError("risk review does not belong to this payment intent")
+        risk_review = risk_reviews[0]
+        if (
+            risk_review[1] != provider
+            or risk_review[2] != gateway_account_key
+            or risk_review[3] != event.order_reference
+            or risk_review[5] != event.external_transaction_id
+            or risk_review[6] != amount
+            or risk_review[7] != currency
+            or risk_review[8] != occurred_at
+            or risk_review[9] != event.payload_digest
+            or event.event_id != f"risk-review:{normalized_review_id}"
+            or event.status != "confirmed"
+        ):
+            raise ValueError("release event does not match immutable risk review evidence")
+        if risk_review[10] != "cleared" or risk_review[11] is not None:
+            raise ValueError("risk review is not approved and awaiting release")
+
     if intent[4] == "confirmed":
         prior_payment = connection.execute(
             """
@@ -619,6 +666,20 @@ def process_verified_gateway_event(
         """,
         (now, payment["id"], tenant_id, intent_id),
     )
+    if risk_review is not None:
+        released = connection.execute(
+            """
+            UPDATE payment_gateway_risk_reviews
+               SET released_at = %s, released_payment_id = %s
+             WHERE tenant_id = %s AND id = %s AND status = 'cleared'
+               AND released_at IS NULL AND released_payment_id IS NULL
+            RETURNING id
+            """,
+            (now, payment["id"], tenant_id, normalized_review_id),
+        ).fetchone()
+        if released is None:
+            raise ValueError("risk review was already released or is no longer eligible")
+
     _insert_gateway_event(
         connection, tenant_id=tenant_id, provider=provider,
         gateway_account_key=gateway_account_key, event=event,

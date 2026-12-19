@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -25,10 +26,15 @@ class FakeCursor:
 
 
 class FakeConnection:
-    def __init__(self, *, decision_row=None, update_row=None, list_rows=()):
+    def __init__(
+        self, *, decision_row=None, update_row=None, list_rows=(),
+        release_row=None, payment_row=None,
+    ):
         self.decision_row = decision_row
         self.update_row = update_row
         self.list_rows = list(list_rows)
+        self.release_row = release_row
+        self.payment_row = payment_row
         self.calls = []
 
     def transaction(self):
@@ -38,10 +44,14 @@ class FakeConnection:
         self.calls.append((query, params))
         if "SELECT status, review_requested_by" in query:
             return FakeCursor(row=self.decision_row)
-        if "UPDATE payment_gateway_risk_reviews" in query:
-            return FakeCursor(row=self.update_row)
         if "FROM payment_gateway_risk_reviews" in query and "ORDER BY received_at" in query:
             return FakeCursor(rows=self.list_rows)
+        if "SELECT id, provider, gateway_account_key" in query:
+            return FakeCursor(row=self.release_row)
+        if "SELECT id, payment_number" in query:
+            return FakeCursor(row=self.payment_row)
+        if "UPDATE payment_gateway_risk_reviews" in query:
+            return FakeCursor(row=self.update_row)
         return FakeCursor()
 
 
@@ -180,3 +190,96 @@ def test_risk_review_notification_enqueue_is_deduplicated_per_recipient(monkeypa
     assert {item["recipient_user_id"] for item in queued} == set(recipients)
     assert all(item["payload"] == {"risk_review_id": review_id} for item in queued)
     assert len({item["dedupe_key"] for item in queued}) == 2
+
+
+
+def test_cleared_risk_review_release_uses_exact_evidence_and_verified_processor(monkeypatch):
+    from isp_radius.api.payment_gateway_accounts import VerifiedGatewayEvent
+
+    review_id = uuid4()
+    occurred_at = datetime(2026, 12, 19, tzinfo=UTC)
+    release_row = (
+        review_id, "sslcommerz", "merchant-a", uuid4(), "order-1",
+        "validation-1", "transaction-1", "125.00", "BDT",
+        occurred_at, "a" * 64, "cleared", None, None,
+    )
+    connection = FakeConnection(release_row=release_row)
+    client, principal = _setup(monkeypatch, connection)
+    observed = {}
+
+    def process(_connection, **kwargs):
+        observed.update(kwargs)
+        return {
+            "outcome": "confirmed",
+            "duplicate": False,
+            "payment": {"id": str(uuid4()), "payment_number": "PAY-2026-000001"},
+        }
+
+    monkeypatch.setattr(
+        "isp_radius.api.payment_gateway_accounts.process_verified_gateway_event",
+        process,
+    )
+    try:
+        response = client.post(
+            f"/operator/payment-gateway-risk-reviews/{review_id}/release",
+            headers=_headers(),
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "released"
+    assert response.json()["duplicate"] is False
+    assert observed["tenant_id"] == principal.tenant_id
+    assert observed["provider"] == "sslcommerz"
+    assert observed["gateway_account_key"] == "merchant-a"
+    assert observed["risk_review_id"] == str(review_id)
+    event = observed["event"]
+    assert isinstance(event, VerifiedGatewayEvent)
+    assert event.event_id == f"risk-review:{review_id}"
+    assert event.order_reference == "order-1"
+    assert event.external_transaction_id == "transaction-1"
+    assert event.amount == Decimal("125.00")
+    assert event.currency == "BDT"
+    assert event.occurred_at == occurred_at
+    assert event.payload_digest == "a" * 64
+
+
+def test_risk_review_release_rejects_unapproved_review(monkeypatch):
+    review_id = uuid4()
+    release_row = (
+        review_id, "sslcommerz", "merchant-a", uuid4(), "order-1",
+        "validation-1", "transaction-1", "125.00", "BDT",
+        datetime(2026, 12, 19, tzinfo=UTC), "a" * 64, "approval_pending",
+        None, None,
+    )
+    connection = FakeConnection(release_row=release_row)
+    client, _principal = _setup(monkeypatch, connection)
+    called = []
+    monkeypatch.setattr(
+        "isp_radius.api.payment_gateway_accounts.process_verified_gateway_event",
+        lambda *_args, **_kwargs: called.append(True),
+    )
+    try:
+        response = client.post(
+            f"/operator/payment-gateway-risk-reviews/{review_id}/release",
+            headers=_headers(),
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 409
+    assert called == []
+
+
+def test_risk_review_release_requires_recent_mfa(monkeypatch):
+    connection = FakeConnection()
+    client, _principal = _setup(monkeypatch, connection, recent_mfa=False)
+    try:
+        response = client.post(
+            f"/operator/payment-gateway-risk-reviews/{uuid4()}/release",
+            headers=_headers(),
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 403
+    assert not any("FROM payment_gateway_risk_reviews" in query for query, _ in connection.calls)
