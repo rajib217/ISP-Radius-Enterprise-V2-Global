@@ -49,6 +49,16 @@ def _reject_duplicate_pairs(pairs):
     return result
 
 
+async def _read_bounded_body(request: Request, *, limit: int) -> bytes:
+    """Read a request body without buffering beyond the endpoint's hard limit."""
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            raise HTTPException(status_code=413, detail="Request body is too large")
+        body.extend(chunk)
+    return bytes(body)
+
+
 def _empty_checkout_request(raw_body: bytes) -> None:
     if len(raw_body) > 1024:
         raise HTTPException(status_code=413, detail="Checkout request is too large")
@@ -147,7 +157,7 @@ def create_stripe_router(
         content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
             raise HTTPException(status_code=415, detail="Stripe checkout request must use application/json")
-        _empty_checkout_request(await request.body())
+        _empty_checkout_request(await _read_bounded_body(request, limit=1024))
 
         try:
             with connection.transaction():
@@ -365,9 +375,7 @@ def create_stripe_router(
         content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
             raise HTTPException(status_code=415, detail="Stripe webhook must use application/json")
-        raw_body = await request.body()
-        if len(raw_body) > 65_536:
-            raise HTTPException(status_code=413, detail="Stripe webhook body is too large")
+        raw_body = await _read_bounded_body(request, limit=65_536)
         if not stripe_signature:
             raise HTTPException(status_code=400, detail="Stripe signature is required")
 
