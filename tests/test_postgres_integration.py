@@ -2467,16 +2467,10 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
 
             # Stripe uses a separate durable checkout table and the same verified
             # subscriber-contact provenance, without changing SSLCommerz persistence.
-            from isp_radius.persistence.payment_gateway_credentials_repository import (
-                create_or_rotate_payment_gateway_credentials,
-                get_next_payment_gateway_credential_version,
-            )
             from isp_radius.persistence.stripe_checkout_repository import (
                 complete_stripe_checkout,
                 reserve_stripe_checkout,
             )
-            from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
-
             stripe_version = get_next_payment_gateway_credential_version(
                 connection, tenant_id=tenant_id, provider="stripe", account_key="stripe-main",
             )
