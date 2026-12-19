@@ -41,6 +41,7 @@ from isp_radius.api.receipts import create_receipt_router
 from isp_radius.api.reconciliation import create_reconciliation_router
 from isp_radius.api.refunds import create_refund_router
 from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
+from isp_radius.api.stripe import create_stripe_router
 from isp_radius.api.subscriber_contact_verification import (
     create_subscriber_contact_verification_router,
 )
@@ -2699,6 +2700,16 @@ app.include_router(
 # SSLCommerz uses its documented form IPN and mandatory Order Validation API, not generic HMAC webhooks.
 app.include_router(
     create_sslcommerz_webhook_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
+
+# Stripe uses signed raw-body webhooks and provider-object settlement reconciliation.
+app.include_router(
+    create_stripe_router(
         database_dependency=_database_connection,
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,
