@@ -102,8 +102,7 @@ can reach the verified-payment processor.
 
 ## Not yet implemented
 
-- A full PostgreSQL end-to-end IPN lifecycle test using an SSLCommerz validation response fixture, including risk-level-1 review and controlled release.
-- Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement.
+- Official SSLCommerz sandbox merchant certification, live merchant onboarding and production enablement. The PostgreSQL IPN fixture test covers risk-level-0 posting, duplicate IPN, risk-level-1 hold, two-person review and controlled release.
 
 The dedicated callback is `POST /webhooks/payments/sslcommerz/{account_key}`. It is
 separate from the generic signature/timestamp webhook because SSLCommerz uses a form
@@ -148,3 +147,6 @@ are complete.
 - [SSLCommerz IPN callback guide](https://sandbox.sslcommerz.com/doc/v4/ipn.html)
 - [SSLCommerz Order Validation API](https://sandbox-gw.sslcommerz.com/doc/v4/order-validation.html)
 
+
+
+See [SSLCommerz Sandbox Certification and Reconciliation Runbook](SSLCOMMERZ_SANDBOX_CERTIFICATION_RUNBOOK.md) for the provider test matrix, redacted evidence requirements and production enablement gates.
