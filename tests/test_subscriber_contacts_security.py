@@ -34,14 +34,14 @@ def test_subscriber_contact_profile_encrypts_and_decrypts_with_tenant_binding():
     )
 
     assert b"customer@example.com" not in encrypted.ciphertext
-    assert b"+880170000000" not in encrypted.ciphertext
+    assert b"+8801700000000" not in encrypted.ciphertext
     assert decrypt_subscriber_contact_profile(
         encrypted,
         tenant_id=tenant_id,
         subscriber_id=subscriber_id,
         contact_version=1,
         key_provider=provider,
-    ) == {"email": "customer@example.com", "phone": "+880170000000"}
+    ) == {"email": "customer@example.com", "phone": "+8801700000000"}
 
     with pytest.raises(ValueError, match="authentication failed"):
         decrypt_subscriber_contact_profile(
@@ -71,7 +71,7 @@ def test_subscriber_email_rejects_invalid_values(value):
 
 
 def test_subscriber_phone_normalization_and_masking():
-    assert normalize_phone("+880 1700-000-000") == "+880170000000"
+    assert normalize_phone("+880 1700-000-000") == "+8801700000000"
     assert mask_email("customer@example.com") == "c***@example.com"
     assert mask_phone("+8801700000000") == "***0000"
 
