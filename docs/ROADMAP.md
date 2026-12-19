@@ -514,7 +514,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Route risk level 1 to durable immutable review evidence without posting payment or subscriber credit.
 - [x] Route risk level 0 through the existing verified-payment processor.
 - [x] Normalize provider-local timestamps to UTC using the documented Bangladesh timezone policy and digest normalized evidence.
-- [ ] Add hosted checkout route, customer data contract and platform-owned callback URL configuration.
+- [x] Add hosted checkout route, operator-supplied contact contract and platform-owned callback URL configuration (active PR #109).
 - [ ] Add full PostgreSQL end-to-end tests and certify against official SSLCommerz sandbox before live enablement.
 
 
