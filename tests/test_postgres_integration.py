@@ -342,7 +342,7 @@ def test_all_migrations_and_accounting_session_lifecycle():
             contact_metadata["encrypted"], tenant_id=tenant_id,
             subscriber_id=subscriber_id, contact_version=contact_version,
             key_provider=contact_key_provider,
-        ) == {"email": "customer@example.com", "phone": "+880170000000"}
+        ) == {"email": "customer@example.com", "phone": "+8801700000000"}
         assert b"customer@example.com" not in contact_metadata["encrypted"].ciphertext
         with pytest.raises(psycopg.errors.RaiseException, match="verification challenge"), connection.transaction():
             connection.execute(
