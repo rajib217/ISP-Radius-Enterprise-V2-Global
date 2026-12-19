@@ -80,8 +80,9 @@ If the provider request times out, the process crashes during the request, or th
 response cannot be durably recorded, the session becomes (or expires into) `unknown`.
 The API deliberately does not retry an uncertain provider create call because the
 provider may already have created a session. Reconcile the transaction with SSLCommerz
-before creating a new payment intent. A definitive provider response failure is
-recorded as terminal and also requires a new intent after investigation.
+before creating a new payment intent. Provider responses that cannot be confirmed
+are treated as unknown, even if the response appears to be an error, because the
+provider may have created a session before the response was lost or malformed.
 
 ### Platform callback configuration
 
