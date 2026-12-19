@@ -37,9 +37,10 @@ Never expose decrypted values in API responses, logs, audit metadata or browser 
 2. Implemented: add an MFA/CSRF/Origin-protected operator checkout endpoint. Load pending payment intent and verified subscriber contact details from server-owned records; do not accept amount, currency, order, tenant, environment, callback URLs or contact overrides from the request.
 3. Implemented: add the public account-scoped Stripe webhook route with raw-body signature verification and provider-object reconciliation. Resolve `(stripe, account_key)` to the active tenant credential version, verify the exact raw body before parsing business facts, enforce bounded request size and rate limits, and reject inactive accounts.
 4. Implemented: retrieve and reconcile provider objects, then pass only the canonical event to `process_verified_gateway_event` inside the existing database transaction. No parallel ledger path is used.
-5. Add PostgreSQL end-to-end tests for tenant/account isolation, duplicate event and transaction handling, wrong amount/currency/metadata, replay, key rotation, uncertain checkout creation and exactly-one payment posting.
-6. Run Stripe test-mode scenarios with an authorized test account and Stripe CLI/webhook forwarding. Capture redacted evidence and reconciliation results.
-7. Keep live mode disabled until sandbox evidence, operations monitoring, reconciliation and explicit production approval are complete.
+5. Implemented: PostgreSQL end-to-end webhook tests verify signed delivery, provider/account/session binding, duplicate-event replay, duplicate transaction handling and exactly-one payment posting through the existing ledger processor.
+6. Add negative PostgreSQL cases for wrong amount/currency/metadata, cross-tenant/account attempts, credential rotation and uncertain checkout outcomes.
+7. Run Stripe test-mode scenarios with an authorized eligible test account and Stripe CLI/webhook forwarding. Capture redacted evidence and reconciliation results.
+8. Keep live mode disabled until sandbox evidence, operations monitoring, reconciliation and explicit production approval are complete.
 
 ## Safety boundary
 
