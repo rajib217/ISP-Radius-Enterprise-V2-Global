@@ -25,10 +25,13 @@ class _Connection:
         self.actor_id = str(uuid4())
         self.existing = existing
         self.lease_expiry = lease_expiry
+        self.contact_row = (1, datetime.now(UTC), datetime.now(UTC))
         self.calls = []
 
     def execute(self, query, params=None):
         self.calls.append((query, params))
+        if "FROM subscriber_contact_profiles" in query:
+            return _Cursor(self.contact_row)
         if "FROM payment_intents intent" in query:
             return _Cursor((
                 self.intent_id,
@@ -56,6 +59,7 @@ def _reserve(connection, digest="a" * 64):
         actor_user_id=connection.actor_id,
         credential_version=1,
         customer_data_digest=digest,
+        subscriber_contact_version=1,
     )
 
 
@@ -89,6 +93,7 @@ def test_created_checkout_retry_returns_same_session_without_new_insert():
             "session-123",
             "https://sandbox.sslcommerz.com/gwprocess/v4/example",
             None,
+            1,
         )
     )
     result = _reserve(connection)
@@ -134,6 +139,7 @@ def test_checkout_contact_digest_cannot_change_after_reservation():
             "session-123",
             "https://sandbox.sslcommerz.com/gwprocess/v4/example",
             None,
+            1,
         )
     )
     try:
