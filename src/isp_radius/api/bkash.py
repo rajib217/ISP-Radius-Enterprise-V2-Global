@@ -357,9 +357,8 @@ def create_bkash_router(
                     ),
                 )
         except Exception:  # noqa: BLE001 - provider payment exists; preserve its ID for Query reconciliation.
-            with suppress(Exception):
-                with connection.transaction():
-                    fail_bkash_checkout(
+            with suppress(Exception), connection.transaction():
+                fail_bkash_checkout(
                         connection, tenant_id=principal.tenant_id,
                         session_id=reservation["session_id"], uncertain=True,
                         provider_payment_id=checkout.payment_id,
