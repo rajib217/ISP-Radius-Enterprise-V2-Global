@@ -91,12 +91,13 @@ def lease_payment_reconciliation_jobs(
            SET status = 'leased', lease_owner = %s, lease_token = gen_random_uuid(),
                lease_generation = job.lease_generation + 1,
                lease_expires_at = now() + (%s * interval '1 second'),
+               lease_started_at = now(),
                attempts = job.attempts + 1
           FROM candidates
          WHERE job.tenant_id = candidates.tenant_id AND job.id = candidates.id
         RETURNING job.id, job.tenant_id, job.payment_intent_id, job.provider,
                   job.gateway_account_key, job.reason, job.attempts,
-                  job.lease_token, job.lease_generation, job.lease_expires_at
+                  job.lease_token, job.lease_generation, job.lease_expires_at, job.lease_started_at
         """,
         (limit, owner, lease_seconds),
     ).fetchall()
@@ -106,7 +107,7 @@ def lease_payment_reconciliation_jobs(
             "intent_id": str(row[2]), "provider": row[3],
             "account_key": row[4], "reason": row[5],
             "attempts": int(row[6]), "lease_token": str(row[7]),
-            "lease_generation": int(row[8]), "lease_expires_at": row[9],
+            "lease_generation": int(row[8]), "lease_expires_at": row[9], "lease_started_at": row[10],
         }
         for row in rows
     ]
@@ -143,7 +144,7 @@ def finish_payment_reconciliation_job(
     generation = int(job["lease_generation"])
     row = connection.execute(
         """
-        SELECT attempts, max_attempts
+        SELECT attempts, max_attempts, lease_started_at
           FROM payment_gateway_reconciliation_jobs
          WHERE tenant_id = %s AND id = %s AND status = 'leased'
            AND lease_token = %s AND lease_generation = %s
@@ -154,7 +155,7 @@ def finish_payment_reconciliation_job(
     ).fetchone()
     if row is None:
         return False
-    attempts, max_attempts = int(row[0]), int(row[1])
+    attempts, max_attempts, started_at = int(row[0]), int(row[1]), row[2]
 
     if outcome == "confirmed":
         status, available, completed, retry_code = "completed", None, True, None
@@ -172,6 +173,8 @@ def finish_payment_reconciliation_job(
                available_at = CASE WHEN %s IS NULL THEN available_at
                                    ELSE now() + (%s * interval '1 second') END,
                lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+               lease_started_at = NULL,
+               lease_started_at = NULL,
                last_outcome = %s, last_error_code = %s,
                completed_at = CASE WHEN %s THEN now() ELSE NULL END
          WHERE tenant_id = %s AND id = %s AND status = 'leased'
@@ -192,12 +195,12 @@ def finish_payment_reconciliation_job(
             started_at, finished_at
         ) VALUES (
             %s, %s, %s, %s, %s, %s, %s, %s, %s,
-            now() - interval '1 second', now()
+            %s, now()
         )
         """,
         (
             str(uuid4()), tenant, job_id, attempts, generation, outcome,
-            provider_status, retry_code, correlation_id,
+            provider_status, retry_code, correlation_id, started_at,
         ),
     )
     return True
