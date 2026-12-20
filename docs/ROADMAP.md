@@ -39,6 +39,12 @@
 - [x] Bound operator checkout JSON to 1 KiB and add regression tests for oversized bodies and environment-crossing redirects.
 - [ ] Complete official SSLCommerz sandbox certification and obtain production approval.
 
+## bKash gateway
+- [x] Add tenant-scoped Tokenized Checkout reservations bound to merchant credentials and verified subscriber contacts.
+- [x] Add encrypted access/refresh token cache with cross-worker advisory-lock and lease fencing.
+- [x] Require server-side Execute/Query reconciliation; browser returns never confirm settlement.
+- [ ] Complete authorized merchant sandbox certification, callback/lost-response testing and finance/security/operations signoff before live activation.
+
 ## Stripe gateway
 - [x] Add tenant-scoped hosted Checkout reservations, credential-version binding and verified-contact provenance.
 - [x] Add signed raw-body webhook verification and canonical verified-event processor handoff.
