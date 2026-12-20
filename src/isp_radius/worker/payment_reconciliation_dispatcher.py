@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -86,12 +87,26 @@ class PaymentReconciliationWorker:
         *,
         pool: ConnectionPool,
         config: ReconciliationWorkerConfig,
-        reconcile: Callable[[dict[str, object]], dict[str, str]] | None,
+        reconcilers: Mapping[str, Callable[[dict[str, object]], dict[str, str]]],
         registry: CollectorRegistry | None = None,
     ) -> None:
         self.pool = pool
         self.config = config
-        self.reconcile = reconcile
+        normalized: dict[str, Callable[[dict[str, object]], dict[str, str]]] = {}
+        for provider, adapter in reconcilers.items():
+            if (
+                not isinstance(provider, str)
+                or not provider.isascii()
+                or not provider.replace("_", "").isalnum()
+                or provider.lower() != provider
+                or len(provider) < 2
+                or len(provider) > 64
+            ):
+                raise ValueError("reconciliation provider key is invalid")
+            if not callable(adapter):
+                raise ValueError("reconciliation adapter must be callable")
+            normalized[provider] = adapter
+        self.reconcilers = MappingProxyType(normalized)
         self.worker_id = str(uuid4())
         self.registry = registry or CollectorRegistry()
         self.jobs_total = Counter(
@@ -116,6 +131,7 @@ class PaymentReconciliationWorker:
         with self.pool.connection() as connection, connection.transaction():
             return lease_payment_reconciliation_jobs(
                 connection, worker_id=self.worker_id,
+                providers=tuple(self.reconcilers),
                 limit=self.config.batch_size, lease_seconds=self.config.lease_seconds,
             )
 
@@ -135,11 +151,18 @@ class PaymentReconciliationWorker:
             )
 
     def _process(self, job: dict[str, object]) -> None:
-        if self.reconcile is None:
-            result = {"outcome": "unsupported", "error_code": "adapter_not_registered"}
+        provider = job.get("provider")
+        reconcile = self.reconcilers.get(provider) if isinstance(provider, str) else None
+        if reconcile is None:
+            # Defensive guard: provider-filtered leasing should make this unreachable.
+            logger.error(
+                "payment_reconciliation_unregistered_provider job_id=%s provider=%s",
+                job["id"], provider,
+            )
+            result = {"outcome": "review_required", "error_code": "adapter_registry_mismatch"}
         else:
             try:
-                result = self.reconcile(job)
+                result = reconcile(job)
             except (TimeoutError, OSError, psycopg.Error):
                 logger.warning("payment_reconciliation_transient_error job_id=%s", job["id"])
                 result = {"outcome": "provider_unavailable", "error_code": "provider_unavailable"}
@@ -173,8 +196,8 @@ class PaymentReconciliationWorker:
         self.jobs_total.labels(outcome=metric_outcome).inc()
 
     def run_cycle(self) -> int:
-        if self.reconcile is None:
-            # Do not consume work until an authoritative provider adapter is wired.
+        if not self.reconcilers:
+            # Do not recover or consume work until at least one server-owned adapter is registered.
             return 0
         with self.pool.connection() as connection, connection.transaction():
             recover_expired_payment_reconciliation_leases(
