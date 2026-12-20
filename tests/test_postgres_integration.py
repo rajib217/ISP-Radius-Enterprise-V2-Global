@@ -6515,7 +6515,7 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             "tenant_id": tenant_id,
             "provider": "sslcommerz",
             "gateway_account_key": ssl_account_key,
-            "provider_order_reference": f"SSL-{suffix}-A",
+            "provider_order_reference": f"SSL-{suffix[:20]}-A",
             "provider_validation_id": validation_id,
             "external_transaction_id": transaction_id,
             "amount": Decimal("500.00"),
@@ -6579,11 +6579,11 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 ]
 
             def validate_notification(self, *, notification):
-                assert notification["tran_id"] == f"SSL-{suffix}-B"
+                assert notification["tran_id"] == f"SSL-{suffix[:20]}-B"
                 assert notification["val_id"] == adapter_validation_id
                 return SSLCommerzValidation(
                     validation_id=adapter_validation_id,
-                    transaction_id=f"SSL-{suffix}-B",
+                    transaction_id=f"SSL-{suffix[:20]}-B",
                     bank_transaction_id=adapter_transaction_id,
                     status="VALID",
                     amount=Decimal("500.00"),
