@@ -72,8 +72,10 @@ startup. See `docs/PAYMENT_RECONCILIATION_OPERATIONS_V1.md` for deployment setti
 ## Validation still required
 
 - Unit tests for Transaction Query response parsing and adapter safety.
-- PostgreSQL integration tests for enqueue, lease, query, canonical payment event,
-  risk-level-1 hold, duplicate reconciliation, tenant isolation and lease fencing.
+- Migration-backed PostgreSQL tests now cover duplicate enqueue, tenant binding,
+  concurrent `SKIP LOCKED` leases, provider-scoped expired-lease recovery and fencing
+  (PR #123). Still add integration tests for canonical processor handoff, provider-query
+  idempotency and risk-review idempotency.
 - Official sandbox merchant execution with provider-side evidence and recovery tests.
 - Operational alerting for pending age, dead-letter jobs, repeated provider errors
   and risk-review backlog.
