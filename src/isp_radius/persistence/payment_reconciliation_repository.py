@@ -1,8 +1,8 @@
 """PostgreSQL persistence for tenant-scoped payment reconciliation jobs."""
 from __future__ import annotations
 
-from uuid import UUID, uuid4
 import re
+from uuid import UUID, uuid4
 
 
 def enqueue_payment_reconciliation(
