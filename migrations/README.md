@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0052 in filename order.
+- Apply every numbered migration from 0001 through 0053 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -304,3 +304,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - The worker uses an immutable server-owned provider registry. Both queue leasing and expired-lease recovery are filtered to the exact registered provider set; tenant data and arbitrary environment-selected module paths cannot install executable adapters. The CLI requires explicit SSLCommerz enablement and a startup-valid KMS provider.
 - A confirmed result is valid only after the adapter has queried the provider and passed a canonical `VerifiedGatewayEvent` through the existing payment processor. The queue itself never writes payments, subscriber credits or journal entries.
 - Migration-backed PostgreSQL integration tests now cover duplicate enqueue, tenant binding, simultaneous provider-filtered `SKIP LOCKED` leases, expired-lease recovery isolation and fencing. Add provider-query/canonical-processor/risk-review idempotency coverage and complete official sandbox recovery before production deployment.
+
+
+## 0053: Stripe Checkout sessions
+
+- Adds tenant-scoped durable Stripe Checkout session reservations bound to the exact payment intent, merchant account, credential version and verified subscriber-contact profile version.
+- Provider session IDs and trusted checkout URLs are immutable after creation. A contact-version change invalidates an in-progress reservation and prevents stale provider results from being committed or returned.
+- Signed Stripe webhook intake verifies the raw request body, timestamp tolerance and account-specific webhook secret before provider-object reconciliation.
+- Distinct Stripe event IDs for the same provider transaction remain idempotent at the canonical verified-payment processor. Tenant, intent, merchant account, order reference, amount and currency must match before posting.
+- The migration is numbered 0053 because the payment reconciliation queue migration 0052 is already present on the mainline. Stripe live processing remains disabled pending eligible merchant onboarding, test-mode certification and explicit production approval.
