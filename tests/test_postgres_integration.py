@@ -6214,6 +6214,8 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
 
 
 def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
+    from decimal import Decimal
+
     from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.payments import record_gateway_risk_review
     from isp_radius.persistence.payment_reconciliation_repository import (
@@ -6465,8 +6467,6 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             assert finish_payment_reconciliation_job(
                 connection, job=stripe_batch[0], outcome="confirmed",
             ) is False
-
-        from decimal import Decimal
 
         occurred_at = datetime.now(UTC)
         validation_id = f"validation-{suffix}"
