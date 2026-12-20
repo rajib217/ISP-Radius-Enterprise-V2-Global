@@ -577,3 +577,19 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Add live provider query adapters, queue metrics/alerts and official sandbox lost-callback/timeout recovery scenarios. No provider is enabled by this generic worker milestone.
 - [ ] Add provider query implementations only against pinned official API profiles and authorized sandbox evidence. Nagad remains blocked until its current official merchant guide and sandbox access are provided.
 - [ ] Complete provider-by-provider sandbox recovery scenarios and explicit production approval. All live-mode gates remain closed.
+
+
+### SSLCommerz transaction-query reconciliation adapter (implementation branch)
+
+- [x] Add the official Transaction Query API client using the merchant transaction ID from the server-owned payment intent.
+- [x] Validate provider API authentication status, result count, exact transaction reference and documented transaction states.
+- [x] Revalidate every successful query result through the existing Order Validation API before canonical event creation.
+- [x] Resolve active encrypted merchant credentials by exact tenant/provider/account/version and decrypt through the payment KMS context.
+- [x] Route risk level 1 to immutable risk-review evidence; never auto-post or bypass dual control.
+- [x] Route risk level 0 through the existing verified gateway event processor only.
+- [x] Add unit tests for query parsing, malformed/ambiguous provider records, pending state, canonical processor handoff and risk hold.
+- [ ] Complete PostgreSQL integration/concurrency tests for queue leasing, retries, duplicate reconciliation, tenant isolation and risk-review idempotency.
+- [ ] Wire the adapter into a server-owned multi-provider registry with provider-filtered leasing. Do not run an SSLCommerz-only adapter against the shared Stripe/bKash queue.
+- [ ] Run official SSLCommerz sandbox timeout/lost-IPN recovery scenarios and record redacted provider-side evidence.
+- [ ] Keep `SSLCOMMERZ_LIVE_ENABLED=false` until certification and explicit production approval.
+- See `docs/SSLCOMMERZ_RECONCILIATION_V1.md`.
