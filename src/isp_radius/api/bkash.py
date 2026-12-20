@@ -107,7 +107,8 @@ def create_bkash_router(
             credential_version=account["credential_version"],
             key_provider=key_provider(),
         )
-        if set(values) != {"app_key", "app_secret", "username", "password", "environment"}:
+        required_fields = {"app_key", "app_secret", "username", "password", "environment"}
+        if set(values) not in {frozenset(required_fields), frozenset(required_fields | {"merchant_association_info"})}:
             raise ValueError("bKash credential fields are invalid")
         credentials = BkashCredentials(
             app_key=values["app_key"],
@@ -115,6 +116,7 @@ def create_bkash_router(
             username=values["username"],
             password=values["password"],
             environment=values["environment"],
+            merchant_association_info=values.get("merchant_association_info"),
         )
         if (
             credentials.environment == "live"
