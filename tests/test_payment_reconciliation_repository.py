@@ -36,12 +36,13 @@ class FakeConnection:
 
 def test_enqueue_binds_active_tenant_intent_and_is_idempotent():
     job_id = uuid4()
+    intent_id = str(uuid4())
     connection = FakeConnection([
         Result(("stripe", "merchant_12345678", "pending", "active")),
-        Result((job_id, "queued", 0, datetime.now(UTC))),
+        Result((job_id, "queued", 0, datetime.now(UTC), intent_id)),
     ])
     result = enqueue_payment_reconciliation(
-        connection, tenant_id=str(uuid4()), intent_id=str(uuid4()),
+        connection, tenant_id=str(uuid4()), intent_id=intent_id,
         request_key="operator:" + "a" * 64, reason="operator_requested",
     )
     assert result["id"] == str(job_id)
