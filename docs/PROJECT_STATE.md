@@ -566,3 +566,15 @@ Last updated: 2026-12-18
 - Covers risk-level-1 durable hold with no payment posting, distinct-operator review request and decision, controlled release, duplicate release and duplicate post-release IPN.
 - Checks exactly one payment is posted for each successful provider transaction.
 - Adds a provider sandbox certification and reconciliation runbook. Actual official sandbox certification remains pending an authorized SSLCommerz merchant account and observed provider test results.
+
+
+## SSLCommerz production-boundary hardening (active branch)
+
+- Active branch: `feature/sslcommerz-production-hardening-v1`, based on `main` after merged SSLCommerz PRs #103, #108, #109, #110, #113 and #114.
+- Existing merged implementation already includes strict v4 checkout/Order Validation API, dedicated validated form-IPN, immutable risk-review workflow and two-person controlled release, durable checkout sessions, encrypted verified subscriber contact profiles, contact challenge delivery, and real PostgreSQL IPN lifecycle tests.
+- This hardening pass closes two request-boundary gaps found during production review:
+  - Provider checkout redirects are now pinned to the exact credential environment. Sandbox accepts only `sandbox.sslcommerz.com`; live accepts only `securepay.sslcommerz.com`. Non-standard ports are rejected.
+  - SSLCommerz IPN bodies are read incrementally and bounded to 32 KiB, including chunked requests without a trustworthy Content-Length. Operator checkout JSON is bounded to 1 KiB before parsing.
+- Regression tests cover both valid environment-specific redirects, cross-environment redirects, non-standard ports, and oversized streamed IPN requests.
+- `docs/SSLCOMMERZ_SANDBOX_CERTIFICATION_RUNBOOK.md` now includes the additional boundary scenarios and a more explicit unknown-checkout reconciliation procedure. `docs/SSLCOMMERZ_INTEGRATION_V1.md` records the implementation constraints.
+- Official SSLCommerz sandbox certification remains an external gate requiring an authorized merchant account and observed provider responses. Do not claim certification from fixture tests. `SSLCOMMERZ_LIVE_ENABLED=false` remains mandatory until certification and explicit production approval.
