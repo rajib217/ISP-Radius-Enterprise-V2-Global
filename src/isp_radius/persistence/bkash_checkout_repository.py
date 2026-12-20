@@ -305,6 +305,7 @@ def get_bkash_access_token(
         # This is a session-level advisory lock, not a transaction-level lock:
         # it remains held while the provider call runs outside DB transactions.
         with connection.transaction():
+            connection.execute("SET LOCAL lock_timeout = '60s'")
             connection.execute(
                 "SELECT pg_advisory_lock(hashtextextended(%s, 0))",
                 (lock_key,),
