@@ -23,11 +23,11 @@ from isp_radius.billing.payments import (
     record_manual_payment,
 )
 from isp_radius.persistence.operator_repository import consume_api_rate_limit
-from isp_radius.persistence.payment_reconciliation_repository import (
-    enqueue_payment_reconciliation,
-)
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
+)
+from isp_radius.persistence.payment_reconciliation_repository import (
+    enqueue_payment_reconciliation,
 )
 from isp_radius.security.operator_auth import OperatorPrincipal
 from isp_radius.security.payment_gateway_credentials import decrypt_gateway_credentials
