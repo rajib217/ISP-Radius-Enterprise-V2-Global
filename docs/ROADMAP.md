@@ -33,6 +33,13 @@
 - [x] Add a versioned protocol capability contract and representative PAP, CHAP, MS-CHAPv2 and EAP request-attribute fixtures.
 - [x] Add and pass a containerized FreeRADIUS 3.2.11 REST/PAP integration test covering config parsing, PAP accept/reject, unsupported-method rejection and accounting Start forwarding.
 
+## Payment gateway reconciliation
+- [x] Add durable tenant-scoped reconciliation jobs with fenced leases and append-only attempts.
+- [x] Add provider-filtered claims and immutable server-owned adapter registry to prevent cross-provider job consumption.
+- [ ] Wire SSLCommerz reconciliation adapter through server-owned composition after PostgreSQL concurrency/integration validation.
+- [ ] Add Stripe and bKash authoritative reconciliation adapters only after provider-specific sandbox interoperability and security review.
+- [ ] Complete provider sandbox certification, operational signoff, and explicit production enablement per provider.
+
 ## Phase 3: Operator console foundation
 - [ ] Implement server-side operator authentication and authorization before browser access to tenant data.
 - [ ] Add a server-side backend-for-frontend (BFF); service credentials remain server-side and are never bundled into JavaScript.
