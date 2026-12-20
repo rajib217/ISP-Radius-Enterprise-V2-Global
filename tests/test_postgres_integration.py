@@ -2465,6 +2465,99 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     (tenant_id, sslcommerz_intent["id"]),
                 )
 
+            # Stripe uses a separate durable checkout table and the same verified
+            # subscriber-contact provenance, without changing SSLCommerz persistence.
+            from isp_radius.persistence.stripe_checkout_repository import (
+                complete_stripe_checkout,
+                reserve_stripe_checkout,
+            )
+
+            stripe_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="stripe", account_key="stripe-main",
+            )
+            stripe_encrypted = encrypt_gateway_credentials(
+                {
+                    "secret_key": "sk_test_" + "k" * 24,
+                    "webhook_signing_secret": "whsec_" + "s" * 24,
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="stripe", account_key="stripe-main",
+                credential_version=stripe_version,
+                key_provider=_PaymentCredentialKeyProvider(),
+            )
+            with connection.transaction():
+                stripe_account = create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="stripe", account_key="stripe-main",
+                    credential_version=stripe_version, encrypted=stripe_encrypted,
+                )
+            assert stripe_account["credential_version"] == 1
+
+            stripe_expiry = datetime.now(UTC) + timedelta(minutes=35)
+            stripe_intent = create_payment_intent(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                created_by=operator_id, idempotency_key="stripe-checkout-integration-001",
+                provider="stripe", gateway_account_key="stripe-main",
+                provider_order_reference="STRIPE-ORDER-1001",
+                amount=Decimal("125.5000"), currency="BDT", expires_at=stripe_expiry,
+            )
+            stripe_contact_digest = "f" * 64
+            with connection.transaction():
+                stripe_reservation = reserve_stripe_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(stripe_intent["id"]),
+                    actor_user_id=operator_id, credential_version=stripe_version,
+                    customer_data_digest=stripe_contact_digest,
+                    subscriber_contact_version=contact_version,
+                )
+            assert stripe_reservation["status"] == "creating"
+            assert stripe_reservation["duplicate"] is False
+            assert stripe_reservation["amount"] == Decimal("125.5000")
+            assert stripe_reservation["order_reference"] == "STRIPE-ORDER-1001"
+
+            stripe_checkout_url = "https://checkout.stripe.com/c/pay/cs_test_1234567890"
+            with connection.transaction():
+                complete_stripe_checkout(
+                    connection, tenant_id=tenant_id,
+                    session_id=str(stripe_reservation["session_id"]),
+                    provider_session_id="cs_test_1234567890",
+                    checkout_url=stripe_checkout_url,
+                )
+            with connection.transaction():
+                stripe_retry = reserve_stripe_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(stripe_intent["id"]),
+                    actor_user_id=operator_id, credential_version=stripe_version,
+                    customer_data_digest=stripe_contact_digest,
+                    subscriber_contact_version=contact_version,
+                )
+            assert stripe_retry["status"] == "created"
+            assert stripe_retry["duplicate"] is True
+            assert stripe_retry["provider_session_id"] == "cs_test_1234567890"
+            assert stripe_retry["checkout_url"] == stripe_checkout_url
+            with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE stripe_checkout_sessions
+                       SET checkout_url = 'https://checkout.stripe.com/c/pay/tampered'
+                     WHERE tenant_id = %s AND payment_intent_id = %s
+                    """,
+                    (tenant_id, stripe_intent["id"]),
+                )
+
+            pending_stripe_intent = create_payment_intent(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                created_by=operator_id, idempotency_key="stripe-contact-rotation-002",
+                provider="stripe", gateway_account_key="stripe-main",
+                provider_order_reference="STRIPE-ORDER-1002",
+                amount=Decimal("50.0000"), currency="BDT", expires_at=stripe_expiry,
+            )
+            with connection.transaction():
+                reserve_stripe_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(pending_stripe_intent["id"]),
+                    actor_user_id=operator_id, credential_version=stripe_version,
+                    customer_data_digest="9" * 64,
+                    subscriber_contact_version=contact_version,
+                )
+
             # A contact change during a second checkout's creation lease invalidates
             # the lease. A provider result can no longer be committed or returned.
             pending_contact_intent = create_payment_intent(
@@ -2971,6 +3064,139 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 (tenant_id,),
             ).fetchone()[0]
         assert risk_zero_payment_count == 1
+
+        # Exercise signed Stripe webhook intake against PostgreSQL and prove
+        # distinct provider event IDs for the same transaction still post once.
+        import hashlib
+        import hmac
+        import json
+
+        from isp_radius.api.stripe import create_stripe_router
+
+        class _FakeStripeCheckoutClient:
+            def __init__(self):
+                self.verified_event = None
+
+            def reconcile_checkout_event(self, **kwargs):
+                assert kwargs["intent"].intent_id == str(stripe_intent["id"])
+                assert kwargs["intent"].tenant_id == tenant_id
+                return self.verified_event
+
+        stripe_provider_client = _FakeStripeCheckoutClient()
+        stripe_app = FastAPI()
+        stripe_app.include_router(
+            create_stripe_router(
+                database_dependency=_ipn_database_dependency,
+                credential_key_provider_factory=lambda: gateway_key_provider,
+                client_factory=lambda _credentials: stripe_provider_client,
+            )
+        )
+        stripe_client = TestClient(stripe_app, client=("127.0.0.1", 50002))
+        stripe_webhook_secret = "whsec_" + "s" * 24
+        stripe_event_time = datetime.now(UTC)
+
+        def _post_stripe_event(
+            event_id, *, external_transaction_id="pi_stripe_1001",
+            amount=Decimal("125.5000"), currency="BDT",
+            order_reference="STRIPE-ORDER-1001", tenant_override=None,
+        ):
+            occurred_at = stripe_event_time
+            event_body = {
+                "id": event_id,
+                "type": "checkout.session.completed",
+                "created": int(occurred_at.timestamp()),
+                "data": {"object": {
+                    "id": "cs_test_1234567890",
+                    "metadata": {
+                        "intent_id": str(stripe_intent["id"]),
+                        "tenant_id": str(tenant_override or tenant_id),
+                    },
+                }},
+            }
+            raw_body = json.dumps(
+                event_body, separators=(",", ":"), sort_keys=True,
+            ).encode("utf-8")
+            signature_timestamp = int(datetime.now(UTC).timestamp())
+            signed_payload = str(signature_timestamp).encode() + b"." + raw_body
+            signature = hmac.new(
+                stripe_webhook_secret.encode(), signed_payload, hashlib.sha256,
+            ).hexdigest()
+            stripe_provider_client.verified_event = VerifiedGatewayEvent(
+                event_id=event_id,
+                order_reference=order_reference,
+                external_transaction_id=external_transaction_id,
+                status="confirmed",
+                amount=amount,
+                currency=currency,
+                occurred_at=occurred_at,
+                payload_digest=hashlib.sha256(raw_body).hexdigest(),
+            )
+            return stripe_client.post(
+                "/webhooks/payments/stripe/stripe-main",
+                content=raw_body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Stripe-Signature": f"t={signature_timestamp},v1={signature}",
+                },
+            )
+
+        stripe_first = _post_stripe_event("evt_stripe1001")
+        assert stripe_first.status_code == 200, stripe_first.text
+        assert stripe_first.json()["outcome"] == "confirmed"
+        assert stripe_first.json()["duplicate"] is False
+        stripe_replay = _post_stripe_event("evt_stripe1001")
+        assert stripe_replay.status_code == 200
+        assert stripe_replay.json()["duplicate"] is True
+        stripe_second_event_same_transaction = _post_stripe_event("evt_stripe1002")
+        assert stripe_second_event_same_transaction.status_code == 200
+        assert stripe_second_event_same_transaction.json()["duplicate"] is True
+        with connection.transaction():
+            stripe_payment_count = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'stripe'
+                   AND payment_intent_id = %s
+                   AND external_transaction_id = 'pi_stripe_1001'
+                """,
+                (tenant_id, stripe_intent["id"]),
+            ).fetchone()[0]
+        assert stripe_payment_count == 1
+
+        # Provider-object reconciliation is not enough by itself: the canonical
+        # event must also match the immutable intent facts at the ledger boundary.
+        stripe_wrong_amount = _post_stripe_event(
+            "evt_stripebadamount", amount=Decimal("125.4900"),
+        )
+        assert stripe_wrong_amount.status_code == 409
+        assert stripe_wrong_amount.json()["outcome"] == "rejected"
+        stripe_wrong_currency = _post_stripe_event(
+            "evt_stripebadcurrency", currency="USD",
+        )
+        assert stripe_wrong_currency.status_code == 409
+        assert stripe_wrong_currency.json()["outcome"] == "rejected"
+        stripe_wrong_order = _post_stripe_event(
+            "evt_stripebadorder", order_reference="STRIPE-ORDER-OTHER",
+        )
+        assert stripe_wrong_order.status_code == 409
+        assert stripe_wrong_order.json()["outcome"] == "rejected"
+        stripe_wrong_tenant = _post_stripe_event(
+            "evt_stripebadtenant", tenant_override=str(uuid4()),
+        )
+        assert stripe_wrong_tenant.status_code == 409
+        assert "tenant binding mismatch" in stripe_wrong_tenant.json()["detail"]
+        with connection.transaction():
+            stripe_payment_count_after_rejections = connection.execute(
+                """
+                SELECT count(*)
+                  FROM payments
+                 WHERE tenant_id = %s AND provider = 'stripe'
+                   AND payment_intent_id = %s
+                   AND external_transaction_id = 'pi_stripe_1001'
+                """,
+                (tenant_id, stripe_intent["id"]),
+            ).fetchone()[0]
+        assert stripe_payment_count_after_rejections == 1
 
         with connection.transaction():
             risk_one_intent = create_payment_intent(
