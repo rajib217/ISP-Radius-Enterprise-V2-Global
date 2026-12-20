@@ -63,6 +63,13 @@ class SSLCommerzCheckout:
 
 
 @dataclass(frozen=True, slots=True)
+class SSLCommerzTransactionQuery:
+    transaction_id: str
+    status: str
+    validation_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class SSLCommerzValidation:
     validation_id: str
     transaction_id: str
@@ -319,6 +326,72 @@ class SSLCommerzV4Client:
         }:
             raise SSLCommerzError("SSLCommerz checkout URL host is not trusted")
         return SSLCommerzCheckout(session_key, gateway_url)
+
+    def query_transaction(self, *, transaction_id: str) -> list[SSLCommerzTransactionQuery]:
+        """Query authoritative transaction state by the server-owned merchant tran_id."""
+        if (
+            not isinstance(transaction_id, str)
+            or not 1 <= len(transaction_id) <= 30
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", transaction_id)
+        ):
+            raise SSLCommerzError("SSLCommerz transaction ID is invalid")
+        query = urlencode({
+            "tran_id": transaction_id,
+            "store_id": self.credentials.store_id,
+            "store_passwd": self.credentials.store_passwd,
+            "v": "1",
+            "format": "json",
+        })
+        response = self._json(
+            self._request(
+                f"{self._base_url}/validator/api/merchantTransIDvalidationAPI.php?{query}",
+                method="GET",
+            )
+        )
+        if response.get("APIConnect") != "DONE":
+            raise SSLCommerzUnavailable("SSLCommerz transaction query was not authenticated")
+        count = response.get("no_of_trans_found")
+        if isinstance(count, bool) or not isinstance(count, (str, int)):
+            raise SSLCommerzUnavailable("SSLCommerz transaction query count is invalid")
+        try:
+            count_value = int(count)
+        except (TypeError, ValueError):
+            raise SSLCommerzUnavailable("SSLCommerz transaction query count is invalid") from None
+        if not 0 <= count_value <= 10:
+            raise SSLCommerzUnavailable("SSLCommerz transaction query returned an invalid count")
+        elements = response.get("element", [])
+        if count_value == 0 and elements in (None, []):
+            return []
+        if not isinstance(elements, list) or len(elements) != count_value:
+            raise SSLCommerzUnavailable("SSLCommerz transaction query records are inconsistent")
+        records: list[SSLCommerzTransactionQuery] = []
+        for item in elements:
+            if not isinstance(item, dict):
+                raise SSLCommerzUnavailable("SSLCommerz transaction query record is invalid")
+            returned_id = item.get("tran_id")
+            status = item.get("status")
+            validation_id = item.get("val_id")
+            if returned_id != transaction_id or status not in {
+                "VALID", "VALIDATED", "PENDING", "FAILED"
+            }:
+                raise SSLCommerzError("SSLCommerz transaction query identity or status is invalid")
+            if status in {"VALID", "VALIDATED"}:
+                if (
+                    not isinstance(validation_id, str)
+                    or not 1 <= len(validation_id) <= 50
+                    or validation_id != validation_id.strip()
+                ):
+                    raise SSLCommerzUnavailable("SSLCommerz query omitted its validation ID")
+            else:
+                validation_id = None
+            records.append(
+                SSLCommerzTransactionQuery(
+                    transaction_id=returned_id,
+                    status=status,
+                    validation_id=validation_id,
+                )
+            )
+        return records
 
     def validate_notification(self, *, notification: dict[str, str]) -> SSLCommerzValidation:
         validation_id = notification.get("val_id")

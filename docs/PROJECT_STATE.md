@@ -586,3 +586,17 @@ Last updated: 2026-12-18
 - A provider adapter must query the authoritative provider API and, on confirmation, route a canonical verified event through the existing `process_verified_gateway_event` processor. The queue and worker never write payments or journal entries directly. Canonical event processing must remain idempotent if a worker loses its lease after a provider response.
 - Added unit tests for queue repository contracts and worker safety gates. All three required CI jobs passed on exact PR head `7576abca70578e1b094146534a7e3e629ff74e3f` in run [50639329944](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50639329944): 727 tests passed, Ruff passed, FreeRADIUS REST integration passed, and Ubuntu 24.04 package compatibility passed.
 - Full PostgreSQL migration/concurrency and API integration coverage for this queue remain follow-up validation work. Provider query adapters, operational metrics/alerts, sandbox recovery evidence, and live approval remain outstanding. Stripe, bKash and SSLCommerz live-mode gates remain closed; Nagad remains blocked on its current official merchant guide and sandbox access.
+
+
+## SSLCommerz transaction-query reconciliation adapter (stacked implementation branch)
+
+- Branch `feature/sslcommerz-transaction-reconciliation-v1` is stacked on the payment reconciliation worker branch.
+- Added a strict SSLCommerz Transaction Query API client using the fixed sandbox/live provider origins, server-owned `tran_id`, bounded JSON parsing, exact transaction identity, documented status allow-list and response-count consistency checks.
+- Added an injectable tenant-scoped adapter. It loads the payment intent and active encrypted merchant credential version using the exact tenant/provider/account binding, then decrypts credentials through the payment credential KMS context.
+- `PENDING` remains retryable, missing transactions remain unknown/retryable, `FAILED` is routed to review, and ambiguous/malformed evidence is held for review.
+- `VALID`/`VALIDATED` query results trigger the existing Order Validation API call. Only risk-level-0 validation is converted into a canonical `VerifiedGatewayEvent` and sent through `process_verified_gateway_event`.
+- Risk level 1 creates immutable risk-review evidence and never posts a payment. The adapter never writes payment or journal rows directly.
+- Added unit tests for query response parsing, malformed/ambiguous results, tenant/account binding, canonical processor handoff, pending state and risk-level-1 hold.
+- Adapter is not wired into the generic worker entry point yet. The worker must filter jobs by registered provider before leasing; otherwise an SSLCommerz-only adapter could consume Stripe or bKash jobs. Keep the worker entry point fail-closed until the multi-provider registry is complete.
+- PostgreSQL integration/concurrency tests, CI on this branch, official sandbox lost-callback tests and operational alerting remain outstanding. SSLCommerz live mode remains disabled.
+- See `docs/SSLCOMMERZ_RECONCILIATION_V1.md`.
