@@ -30,7 +30,7 @@ _PAYMENT_ID = re.compile(r"^[A-Za-z0-9_-]{6,128}$")
 _TRANSACTION_ID = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
 _INVOICE_REFERENCE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 _SANDBOX_CHECKOUT_HOSTS = {"merchantdemo.sandbox.bka.sh", "payment.sandbox.bka.sh"}
-_LIVE_CHECKOUT_HOSTS = {"payment.bkash.com", "payment.bka.sh"}
+_LIVE_CHECKOUT_HOSTS = {"payment.bkash.com", "payment.pay.bka.sh", "payment.bka.sh"}
 
 
 class BkashError(ValueError):
