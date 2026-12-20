@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from uuid import UUID, uuid4
+import re
 
 
 def enqueue_payment_reconciliation(
@@ -130,13 +131,12 @@ def finish_payment_reconciliation_job(
     }
     if outcome not in allowed:
         raise ValueError("reconciliation outcome is invalid")
-    if error_code is not None and (
-        not error_code or len(error_code) > 64
-        or not all(c.islower() or c.isdigit() or c == "_" for c in error_code)
-    ):
+    if error_code is not None and not re.fullmatch(r"[a-z0-9_]{1,64}", error_code):
         raise ValueError("error code must be a safe lowercase identifier")
-    if provider_status is not None and len(provider_status) > 64:
-        raise ValueError("provider status is too long")
+    if provider_status is not None and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", provider_status):
+        raise ValueError("provider status must be a safe identifier")
+    if correlation_id is not None and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", correlation_id):
+        raise ValueError("correlation ID must be a safe identifier")
     if not 1 <= retry_after_seconds <= 86400:
         raise ValueError("retry delay must be between 1 and 86400 seconds")
 
