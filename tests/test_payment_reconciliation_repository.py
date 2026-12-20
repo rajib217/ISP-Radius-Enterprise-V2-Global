@@ -160,7 +160,6 @@ def test_expired_lease_recovery_is_bounded_by_attempt_limit():
     assert "lease_expires_at <= now()" in connection.calls[0][0]
 
 
-
 def test_lease_returns_without_database_access_for_empty_provider_registry():
     connection = FakeConnection([])
     assert lease_payment_reconciliation_jobs(
