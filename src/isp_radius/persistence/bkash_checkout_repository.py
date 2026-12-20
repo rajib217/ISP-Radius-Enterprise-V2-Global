@@ -23,8 +23,8 @@ from isp_radius.security.payment_gateway_credentials import (
     encrypt_gateway_credentials,
 )
 
-_CHECKOUT_LEASE = timedelta(seconds=45)
-_TOKEN_LEASE = timedelta(seconds=35)
+_CHECKOUT_LEASE = timedelta(seconds=90)
+_TOKEN_LEASE = timedelta(seconds=60)
 _TOKEN_SKEW = timedelta(seconds=60)
 _BKASH_INVOICE_REFERENCE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 
