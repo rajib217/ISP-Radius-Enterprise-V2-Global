@@ -143,7 +143,7 @@ class PaymentReconciliationWorker:
             except (TimeoutError, OSError, psycopg.Error):
                 logger.warning("payment_reconciliation_transient_error job_id=%s", job["id"])
                 result = {"outcome": "provider_unavailable", "error_code": "provider_unavailable"}
-            except Exception:  # noqa: BLE001 - adapter details and credentials must not leak.
+            except Exception:
                 logger.exception("payment_reconciliation_adapter_error job_id=%s", job["id"])
                 result = {"outcome": "unknown", "error_code": "adapter_internal_error"}
         if not isinstance(result, dict):
