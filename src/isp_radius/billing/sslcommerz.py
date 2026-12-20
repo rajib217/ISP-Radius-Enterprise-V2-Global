@@ -320,11 +320,19 @@ class SSLCommerzV4Client:
             raise SSLCommerzError("SSLCommerz did not create a checkout session")
         gateway_url = _safe_https_url(gateway_url, "checkout URL")
         parsed = urlsplit(gateway_url)
-        if parsed.hostname not in {
-            "sandbox.sslcommerz.com",
-            "securepay.sslcommerz.com",
-        }:
-            raise SSLCommerzError("SSLCommerz checkout URL host is not trusted")
+        try:
+            checkout_port = parsed.port
+        except ValueError:
+            raise SSLCommerzError("SSLCommerz checkout URL port is invalid") from None
+        expected_host = (
+            "sandbox.sslcommerz.com"
+            if self.credentials.environment == "sandbox"
+            else "securepay.sslcommerz.com"
+        )
+        if parsed.hostname != expected_host or checkout_port not in {None, 443}:
+            raise SSLCommerzError(
+                "SSLCommerz checkout URL does not match the configured merchant environment"
+            )
         return SSLCommerzCheckout(session_key, gateway_url)
 
     def query_transaction(self, *, transaction_id: str) -> list[SSLCommerzTransactionQuery]:
