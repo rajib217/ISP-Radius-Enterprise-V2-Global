@@ -573,7 +573,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add authenticated operator reconciliation request endpoint and append-only audit event.
 - [x] Add an injectable worker framework that refuses to lease jobs until a server-owned provider adapter is registered.
 - [x] Add repository and worker unit tests for idempotency, tenant/intent binding, lease fencing, retry bounds and disabled-adapter behavior.
-- [ ] Run full PostgreSQL migration/concurrency, API, unit/Ruff and Ubuntu 24.04 CI on the implementation PR head.
+- [x] Pass all three required CI jobs on exact implementation PR head `7576abca70578e1b094146534a7e3e629ff74e3f` in run [50639329944](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50639329944): 727 tests passed, Ruff passed, FreeRADIUS REST integration passed and Ubuntu 24.04 package compatibility passed.
 - [ ] Add live provider query adapters, queue metrics/alerts and official sandbox lost-callback/timeout recovery scenarios. No provider is enabled by this generic worker milestone.
 - [ ] Add provider query implementations only against pinned official API profiles and authorized sandbox evidence. Nagad remains blocked until its current official merchant guide and sandbox access are provided.
 - [ ] Complete provider-by-provider sandbox recovery scenarios and explicit production approval. All live-mode gates remain closed.
