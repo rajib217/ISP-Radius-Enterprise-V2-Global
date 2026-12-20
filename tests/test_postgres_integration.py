@@ -6686,6 +6686,7 @@ def test_bkash_token_refresh_is_serialized_across_postgres_sessions():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
+    from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.bkash import BkashToken
     from isp_radius.persistence.bkash_checkout_repository import get_bkash_access_token
     from isp_radius.persistence.payment_gateway_credentials_repository import (
