@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import os
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4
@@ -147,14 +146,15 @@ class PaymentReconciliationWorker:
             except Exception:  # noqa: BLE001 - adapter details and credentials must not leak.
                 logger.exception("payment_reconciliation_adapter_error job_id=%s", job["id"])
                 result = {"outcome": "unknown", "error_code": "adapter_internal_error"}
+        if not isinstance(result, dict):
+            result = {"outcome": "review_required", "error_code": "adapter_invalid_result"}
         try:
             finished = self._finish(job, result)
         except ValueError:
             logger.warning("payment_reconciliation_invalid_adapter_result job_id=%s", job["id"])
+            result = {"outcome": "review_required", "error_code": "adapter_invalid_result"}
             try:
-                finished = self._finish(
-                    job, {"outcome": "review_required", "error_code": "adapter_invalid_result"}
-                )
+                finished = self._finish(job, result)
             except (ValueError, psycopg.Error):
                 logger.exception("payment_reconciliation_finish_error job_id=%s", job["id"])
                 return
@@ -164,7 +164,13 @@ class PaymentReconciliationWorker:
         if not finished:
             logger.warning("payment_reconciliation_stale_lease job_id=%s", job["id"])
             return
-        self.jobs_total.labels(outcome=result.get("outcome", "unknown")).inc()
+        metric_outcome = result.get("outcome", "unknown")
+        if metric_outcome not in {
+            "confirmed", "pending", "failed", "cancelled", "unknown",
+            "review_required", "provider_unavailable", "unsupported",
+        }:
+            metric_outcome = "unknown"
+        self.jobs_total.labels(outcome=metric_outcome).inc()
 
     def run_cycle(self) -> int:
         if self.reconcile is None:
@@ -189,7 +195,6 @@ class PaymentReconciliationWorker:
 
 
 def main() -> None:
-    import logging
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     config_from_environment()
     # Provider query implementations are deliberately not auto-imported from tenant
