@@ -6210,3 +6210,261 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
                 )
     finally:
         connection.close()
+
+
+
+def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.persistence.payment_reconciliation_repository import (
+        enqueue_payment_reconciliation,
+        finish_payment_reconciliation_job,
+        lease_payment_reconciliation_jobs,
+        recover_expired_payment_reconciliation_leases,
+    )
+
+    suffix = uuid4().hex
+    tenant_id = str(uuid4())
+    operator_id = str(uuid4())
+    plan_id = str(uuid4())
+    subscriber_id = str(uuid4())
+    ssl_account_key = "sslmerchant_" + suffix[:12]
+    stripe_account_key = "stripemerch_" + suffix[:12]
+    ssl_intent_ids = [str(uuid4()), str(uuid4())]
+    stripe_intent_id = str(uuid4())
+    connection = psycopg.connect(DATABASE_URL)
+    first_worker = psycopg.connect(DATABASE_URL)
+    second_worker = psycopg.connect(DATABASE_URL)
+
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, %s, %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, "Reconciliation Integration", f"recon-{suffix[:16]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"recon-{suffix}@example.test",
+                    hash_subscriber_password("reconciliation-integration-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO service_plans (
+                    id, tenant_id, code, name, price, currency,
+                    billing_period_days, download_bps, upload_bps
+                ) VALUES (%s, %s, %s, 'Reconciliation Plan', 500, 'BDT', 30, 50000000, 10000000)
+                """,
+                (plan_id, tenant_id, f"RECON-{suffix[:12]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO subscribers (id, tenant_id, username, full_name, status, service_plan_id)
+                VALUES (%s, %s, %s, 'Reconciliation Subscriber', 'active', %s)
+                """,
+                (subscriber_id, tenant_id, f"recon-{suffix[:12]}", plan_id),
+            )
+
+            def create_gateway_account(provider, account_key):
+                connection.execute(
+                    """
+                    INSERT INTO payment_gateway_accounts (
+                        tenant_id, provider, account_key, active_credential_version,
+                        status, created_by, updated_by
+                    ) VALUES (%s, %s, %s, NULL, 'disabled', %s, %s)
+                    """,
+                    (tenant_id, provider, account_key, operator_id, operator_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO payment_gateway_credential_versions (
+                        tenant_id, provider, account_key, credential_version,
+                        ciphertext, nonce, wrapped_data_key, kms_key_version, created_by
+                    ) VALUES (%s, %s, %s, 1, %s, %s, %s, 'integration-kms-v1', %s)
+                    """,
+                    (
+                        tenant_id, provider, account_key,
+                        b"c" * 32, b"n" * 12, b"wrapped-key", operator_id,
+                    ),
+                )
+                connection.execute(
+                    """
+                    UPDATE payment_gateway_accounts
+                       SET active_credential_version = 1, status = 'active', updated_at = now()
+                     WHERE tenant_id = %s AND provider = %s AND account_key = %s
+                    """,
+                    (tenant_id, provider, account_key),
+                )
+
+            create_gateway_account("sslcommerz", ssl_account_key)
+            create_gateway_account("stripe", stripe_account_key)
+
+            def create_intent(intent_id, provider, account_key, order_reference):
+                connection.execute(
+                    """
+                    INSERT INTO payment_intents (
+                        id, tenant_id, subscriber_id, provider, provider_order_reference,
+                        amount, currency, status, expires_at, idempotency_key,
+                        request_digest, created_by, gateway_account_key
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, 500.00, 'BDT', 'pending',
+                        now() + interval '1 hour', %s, %s, %s, %s
+                    )
+                    """,
+                    (
+                        intent_id, tenant_id, subscriber_id, provider, order_reference,
+                        f"intent-{intent_id}", "a" * 64, operator_id, account_key,
+                    ),
+                )
+
+            create_intent(
+                ssl_intent_ids[0], "sslcommerz", ssl_account_key, f"SSL-{suffix}-A",
+            )
+            create_intent(
+                ssl_intent_ids[1], "sslcommerz", ssl_account_key, f"SSL-{suffix}-B",
+            )
+            create_intent(
+                stripe_intent_id, "stripe", stripe_account_key, f"STRIPE-{suffix}",
+            )
+
+            ssl_job_a = enqueue_payment_reconciliation(
+                connection, tenant_id=tenant_id, intent_id=ssl_intent_ids[0],
+                request_key=f"operator:{suffix}:ssl-a", reason="operator_requested",
+            )
+            duplicate_ssl_job_a = enqueue_payment_reconciliation(
+                connection, tenant_id=tenant_id, intent_id=ssl_intent_ids[0],
+                request_key=f"operator:{suffix}:ssl-a", reason="operator_requested",
+            )
+            ssl_job_b = enqueue_payment_reconciliation(
+                connection, tenant_id=tenant_id, intent_id=ssl_intent_ids[1],
+                request_key=f"operator:{suffix}:ssl-b", reason="operator_requested",
+            )
+            stripe_job = enqueue_payment_reconciliation(
+                connection, tenant_id=tenant_id, intent_id=stripe_intent_id,
+                request_key=f"operator:{suffix}:stripe", reason="operator_requested",
+            )
+            assert ssl_job_a["id"] == duplicate_ssl_job_a["id"]
+
+            with pytest.raises(LookupError, match="not found"):
+                enqueue_payment_reconciliation(
+                    connection, tenant_id=str(uuid4()), intent_id=ssl_intent_ids[0],
+                    request_key=f"cross-tenant:{suffix}", reason="operator_requested",
+                )
+
+        with first_worker.transaction():
+            first_batch = lease_payment_reconciliation_jobs(
+                first_worker, worker_id=str(uuid4()), providers=("sslcommerz",),
+                limit=1, lease_seconds=60,
+            )
+            assert len(first_batch) == 1
+            with second_worker.transaction():
+                second_batch = lease_payment_reconciliation_jobs(
+                    second_worker, worker_id=str(uuid4()), providers=("sslcommerz",),
+                    limit=1, lease_seconds=60,
+                )
+                assert len(second_batch) == 1
+
+        assert first_batch[0]["id"] != second_batch[0]["id"]
+        assert {first_batch[0]["provider"], second_batch[0]["provider"]} == {"sslcommerz"}
+        assert {first_batch[0]["id"], second_batch[0]["id"]} == {
+            ssl_job_a["id"], ssl_job_b["id"],
+        }
+
+        with connection.transaction():
+            stripe_status = connection.execute(
+                """
+                SELECT status FROM payment_gateway_reconciliation_jobs
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, stripe_job["id"]),
+            ).fetchone()
+            assert stripe_status[0] == "queued"
+            connection.execute(
+                """
+                UPDATE payment_gateway_reconciliation_jobs
+                   SET lease_expires_at = now() - interval '1 second'
+                 WHERE tenant_id = %s AND id IN (%s, %s)
+                """,
+                (tenant_id, first_batch[0]["id"], second_batch[0]["id"]),
+            )
+            assert recover_expired_payment_reconciliation_leases(
+                connection, providers=("sslcommerz",),
+            ) == 2
+            statuses = connection.execute(
+                """
+                SELECT status FROM payment_gateway_reconciliation_jobs
+                 WHERE tenant_id = %s AND id IN (%s, %s)
+                """,
+                (tenant_id, first_batch[0]["id"], second_batch[0]["id"]),
+            ).fetchall()
+            assert {row[0] for row in statuses} == {"retry_wait"}
+
+        with first_worker.transaction():
+            stripe_batch = lease_payment_reconciliation_jobs(
+                first_worker, worker_id=str(uuid4()), providers=("stripe",),
+                limit=1, lease_seconds=60,
+            )
+        assert len(stripe_batch) == 1
+        assert stripe_batch[0]["id"] == stripe_job["id"]
+
+        with connection.transaction():
+            connection.execute(
+                """
+                UPDATE payment_gateway_reconciliation_jobs
+                   SET lease_expires_at = now() - interval '1 second'
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, stripe_job["id"]),
+            )
+            assert recover_expired_payment_reconciliation_leases(
+                connection, providers=("sslcommerz",),
+            ) == 0
+            stripe_state = connection.execute(
+                """
+                SELECT status FROM payment_gateway_reconciliation_jobs
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, stripe_job["id"]),
+            ).fetchone()
+            assert stripe_state[0] == "leased"
+            assert recover_expired_payment_reconciliation_leases(
+                connection, providers=("stripe",),
+            ) == 1
+            connection.execute(
+                """
+                UPDATE payment_gateway_reconciliation_jobs
+                   SET available_at = now()
+                 WHERE tenant_id = %s AND id = %s AND status = 'retry_wait'
+                """,
+                (tenant_id, stripe_job["id"]),
+            )
+
+        with first_worker.transaction():
+            reclaimed_stripe = lease_payment_reconciliation_jobs(
+                first_worker, worker_id=str(uuid4()), providers=("stripe",),
+                limit=1, lease_seconds=60,
+            )
+        assert len(reclaimed_stripe) == 1
+        assert reclaimed_stripe[0]["lease_generation"] == stripe_batch[0]["lease_generation"] + 1
+
+        with connection.transaction():
+            assert finish_payment_reconciliation_job(
+                connection, job=stripe_batch[0], outcome="confirmed",
+            ) is False
+    finally:
+        second_worker.close()
+        first_worker.close()
+        connection.close()
