@@ -3281,7 +3281,6 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
 
         # Exercise signed Stripe webhook intake against PostgreSQL and prove
         # distinct provider event IDs for the same transaction still post once.
-        import hashlib
         import hmac
         import json
 
