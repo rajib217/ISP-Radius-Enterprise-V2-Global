@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import os
-import signal
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -182,12 +181,8 @@ class PaymentReconciliationWorker:
 
 def main() -> None:
     import logging
-    import threading
-
-    from psycopg_pool import ConnectionPool
-
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
-    config = config_from_environment()
+    config_from_environment()
     # Provider query implementations are deliberately not auto-imported from tenant
     # data or environment-selected module paths. Until a server-owned registry is
     # installed, the process refuses to lease jobs.
