@@ -71,6 +71,10 @@ class BkashUnavailable(BkashError):
     """bKash could not be reached or returned an unusable response."""
 
 
+class BkashRejected(BkashError):
+    """bKash explicitly rejected an API operation without creating payment state."""
+
+
 @dataclass(frozen=True, slots=True)
 class BkashCredentials:
     app_key: str
@@ -192,7 +196,7 @@ def _timestamp(value: object) -> datetime:
 
 def _require_success(payload: dict[str, object], operation: str) -> None:
     if payload.get("statusCode") != "0000":
-        raise BkashError(f"bKash {operation} was not successful")
+        raise BkashRejected(f"bKash {operation} was rejected")
 
 
 class _NoRedirect(HTTPRedirectHandler):
