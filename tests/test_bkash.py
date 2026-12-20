@@ -125,6 +125,7 @@ def test_create_payment_uses_server_owned_bdt_facts_and_validates_provider_url()
     opener = FakeOpener([{
         "statusCode": "0000",
         "transactionStatus": "Initiated",
+        "intent": "sale",
         "paymentID": "TR0001VK1565072365492",
         "bkashURL": "https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365492",
         "amount": "125.50",
@@ -186,6 +187,7 @@ def test_create_payment_rejects_untrusted_redirect_host():
     opener = FakeOpener([{
         "statusCode": "0000",
         "transactionStatus": "Initiated",
+        "intent": "sale",
         "paymentID": "TR0001VK1565072365492",
         "bkashURL": "https://attacker.example/collect",
         "amount": "125.50",
@@ -299,6 +301,7 @@ def test_si_aggregator_merchant_association_tlv_is_validated_and_sent_server_sid
     opener = FakeOpener([{
         "statusCode": "0000",
         "transactionStatus": "Initiated",
+        "intent": "sale",
         "paymentID": "TR0001VK1565072365492",
         "bkashURL": "https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365492",
         "amount": "125.50",
