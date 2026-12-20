@@ -324,3 +324,111 @@ class StripeCheckoutClient:
             occurred_at=datetime.fromtimestamp(created, tz=UTC),
             payload_digest=hashlib.sha256(raw_body).hexdigest(),
         )
+
+
+    def reconcile_checkout_session(
+        self, *, session_id: str, intent: GatewayPaymentIntent,
+    ) -> VerifiedGatewayEvent | None:
+        """Query Checkout Session, PaymentIntent and Charge for authoritative settlement."""
+        if intent.provider != "stripe" or intent.environment != self.credentials.environment:
+            raise StripeError("Stripe session does not match the configured payment intent")
+        if not isinstance(session_id, str) or not re.fullmatch(
+            r"cs_(test|live)_[A-Za-z0-9]+", session_id,
+        ):
+            raise StripeError("Stripe Checkout Session ID is invalid")
+        if (intent.environment == "sandbox") != session_id.startswith("cs_test_"):
+            raise StripeError("Stripe Checkout Session mode mismatch")
+
+        session = self._request(
+            f"/checkout/sessions/{session_id}?expand%5B%5D=payment_intent",
+            method="GET",
+        )
+        metadata = session.get("metadata")
+        if (
+            session.get("id") != session_id
+            or session.get("status") != "complete"
+            or session.get("payment_status") != "paid"
+            or session.get("client_reference_id") != intent.order_reference
+            or not isinstance(metadata, dict)
+            or metadata.get("intent_id") != intent.intent_id
+            or metadata.get("tenant_id") != intent.tenant_id
+        ):
+            return None
+        expected_amount = _minor_units(intent.amount, intent.currency)
+        if (
+            session.get("amount_total") != expected_amount
+            or session.get("currency") != intent.currency.lower()
+        ):
+            raise StripeError("Stripe Checkout Session amount or currency mismatch")
+        if bool(session.get("livemode")) != (intent.environment == "live"):
+            raise StripeError("Stripe Checkout Session live mode mismatch")
+
+        payment_intent = session.get("payment_intent")
+        payment_intent_id = (
+            payment_intent.get("id") if isinstance(payment_intent, dict) else payment_intent
+        )
+        if not isinstance(payment_intent_id, str) or not re.fullmatch(
+            r"pi_[A-Za-z0-9]+", payment_intent_id,
+        ):
+            raise StripeError("Stripe PaymentIntent ID is invalid")
+        confirmed = self._request(f"/payment_intents/{payment_intent_id}", method="GET")
+        pi_metadata = confirmed.get("metadata")
+        if (
+            confirmed.get("id") != payment_intent_id
+            or confirmed.get("status") != "succeeded"
+            or confirmed.get("amount_received") != expected_amount
+            or confirmed.get("currency") != intent.currency.lower()
+            or bool(confirmed.get("livemode")) != (intent.environment == "live")
+            or not isinstance(pi_metadata, dict)
+            or pi_metadata.get("intent_id") != intent.intent_id
+            or pi_metadata.get("tenant_id") != intent.tenant_id
+        ):
+            return None
+
+        latest_charge = confirmed.get("latest_charge")
+        charge_id = latest_charge.get("id") if isinstance(latest_charge, dict) else latest_charge
+        if not isinstance(charge_id, str) or not re.fullmatch(r"ch_[A-Za-z0-9]+", charge_id):
+            return None
+        charge = self._request(f"/charges/{charge_id}", method="GET")
+        if (
+            charge.get("id") != charge_id
+            or charge.get("payment_intent") != payment_intent_id
+            or charge.get("paid") is not True
+            or charge.get("status") != "succeeded"
+            or charge.get("amount") != expected_amount
+            or charge.get("currency") != intent.currency.lower()
+            or bool(charge.get("livemode")) != (intent.environment == "live")
+        ):
+            return None
+        created = charge.get("created")
+        if not isinstance(created, int) or created <= 0:
+            raise StripeError("Stripe Charge creation timestamp is invalid")
+
+        normalized = {
+            "session_id": session_id,
+            "payment_intent_id": payment_intent_id,
+            "charge_id": charge_id,
+            "tenant_id": intent.tenant_id,
+            "intent_id": intent.intent_id,
+            "order_reference": intent.order_reference,
+            "amount": expected_amount,
+            "currency": intent.currency.lower(),
+            "livemode": intent.environment == "live",
+            "charge_created": created,
+        }
+        digest = hashlib.sha256(
+            json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        event_id = "stripe-reconcile:" + hashlib.sha256(
+            f"{session_id}:{payment_intent_id}:{charge_id}".encode("utf-8")
+        ).hexdigest()
+        return VerifiedGatewayEvent(
+            event_id=event_id,
+            order_reference=intent.order_reference,
+            external_transaction_id=payment_intent_id,
+            status="confirmed",
+            amount=intent.amount,
+            currency=intent.currency,
+            occurred_at=datetime.fromtimestamp(created, tz=UTC),
+            payload_digest=digest,
+        )
