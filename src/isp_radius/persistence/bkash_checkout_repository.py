@@ -427,9 +427,8 @@ def get_bkash_access_token(
                     raise BkashUnavailable("bKash token refresh lease was lost")
             return token
         except Exception:
-            with suppress(psycopg.Error):
-                with connection.transaction():
-                    connection.execute(
+            with suppress(psycopg.Error), connection.transaction():
+                connection.execute(
                         """
                         UPDATE bkash_token_cache
                            SET lease_id = NULL, lease_expires_at = NULL, updated_at = now()
