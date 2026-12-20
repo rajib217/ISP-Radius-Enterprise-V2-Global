@@ -3,11 +3,14 @@
 ## Status
 
 A server-owned reconciliation adapter, strict Transaction Query API client, explicit
-provider registry and guarded worker CLI are implemented. The worker can be started
-for controlled staging verification when `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`
-and the payment credential KMS provider is available. PostgreSQL concurrency/integration
-validation and official SSLCommerz sandbox certification remain outstanding. Live
-merchant approval has not been completed.
+provider registry and guarded worker CLI are merged in PRs #120–#127. Migration-backed
+PostgreSQL tests cover encrypted credential decryption, Transaction Query and Order
+Validation handoff, risk-level-1 holds, duplicate review evidence, canonical risk-level-0
+payment posting, duplicate provider events, provider-filtered leasing/recovery and worker
+dispatch isolation. The worker can be started for controlled staging verification when
+`PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true` and the payment credential KMS provider
+is available. Official SSLCommerz sandbox lost-callback certification and live merchant
+approval remain outstanding.
 
 ## Provider query protocol
 
