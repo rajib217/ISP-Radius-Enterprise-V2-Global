@@ -33,6 +33,31 @@ _SANDBOX_CHECKOUT_HOSTS = {"merchantdemo.sandbox.bka.sh", "payment.sandbox.bka.s
 _LIVE_CHECKOUT_HOSTS = {"payment.bkash.com", "payment.pay.bka.sh", "payment.bka.sh"}
 
 
+def _validate_merchant_association_info(value: str) -> str:
+    """Validate the SI/Aggregator MI/MW/RF TLV value without rewriting it."""
+    if not isinstance(value, str) or not 5 <= len(value) <= 512:
+        raise ValueError("bKash merchant association TLV is invalid")
+    offset = 0
+    tags: dict[str, str] = {}
+    while offset < len(value):
+        if offset + 4 > len(value):
+            raise ValueError("bKash merchant association TLV is truncated")
+        tag = value[offset:offset + 2]
+        length_text = value[offset + 2:offset + 4]
+        if tag not in {"MI", "MW", "RF"} or not length_text.isdigit():
+            raise ValueError("bKash merchant association TLV tag or length is invalid")
+        length = int(length_text)
+        start = offset + 4
+        end = start + length
+        if length < 1 or end > len(value) or tag in tags:
+            raise ValueError("bKash merchant association TLV value is invalid")
+        tags[tag] = value[start:end]
+        offset = end
+    if ("MI" in tags) == ("MW" in tags):
+        raise ValueError("bKash merchant association TLV requires exactly one of MI or MW")
+    return value
+
+
 class BkashError(ValueError):
     """A bKash request, response or reconciliation failed closed."""
 
@@ -49,6 +74,7 @@ class BkashCredentials:
     password: str
     environment: str
     api_profile: str = "tokenized-v1.2.0-beta"
+    merchant_association_info: str | None = None
 
     def __post_init__(self) -> None:
         for field, value, maximum in (
@@ -63,6 +89,8 @@ class BkashCredentials:
             raise ValueError("bKash environment must be sandbox or live")
         if self.api_profile != "tokenized-v1.2.0-beta":
             raise ValueError("Unsupported bKash API profile")
+        if self.merchant_association_info is not None:
+            _validate_merchant_association_info(self.merchant_association_info)
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,17 +326,20 @@ class BkashTokenizedCheckoutClient:
             or parsed.query or parsed.fragment or len(callback_url) > 255
         ):
             raise BkashError("bKash callback URL must be a platform-owned HTTPS URL")
+        create_body = {
+            "mode": "0011",
+            "payerReference": intent.order_reference,
+            "callbackURL": callback_url,
+            "amount": format(amount, ".2f"),
+            "currency": "BDT",
+            "intent": "sale",
+            "merchantInvoiceNumber": intent.order_reference,
+        }
+        if self.credentials.merchant_association_info is not None:
+            create_body["merchantAssociationInfo"] = self.credentials.merchant_association_info
         payload = self._request(
             "/tokenized/checkout/create",
-            body={
-                "mode": "0011",
-                "payerReference": intent.order_reference,
-                "callbackURL": callback_url,
-                "amount": format(amount, ".2f"),
-                "currency": "BDT",
-                "intent": "sale",
-                "merchantInvoiceNumber": intent.order_reference,
-            },
+            body=create_body,
             headers={"Authorization": token.id_token, "X-App-Key": self.credentials.app_key},
         )
         _require_success(payload, "Create Payment")
@@ -391,7 +422,7 @@ class BkashTokenizedCheckoutClient:
         transaction_id = provider_status.get("trxID")
         if not isinstance(transaction_id, str) or not _TRANSACTION_ID.fullmatch(transaction_id):
             raise BkashError("bKash transaction ID is invalid")
-        if provider_status.get("userVerificationStatus") not in {None, "Complete"}:
+        if provider_status.get("userVerificationStatus") != "Complete":
             raise BkashError("bKash wallet verification is incomplete")
         occurred = _timestamp(
             provider_status.get("paymentExecuteTime")
