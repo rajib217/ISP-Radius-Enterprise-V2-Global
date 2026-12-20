@@ -566,3 +566,11 @@ Last updated: 2026-12-18
 - Covers risk-level-1 durable hold with no payment posting, distinct-operator review request and decision, controlled release, duplicate release and duplicate post-release IPN.
 - Checks exactly one payment is posted for each successful provider transaction.
 - Adds a provider sandbox certification and reconciliation runbook. Actual official sandbox certification remains pending an authorized SSLCommerz merchant account and observed provider test results.
+
+
+## Payment gateway reconciliation operations v1 (design branch)
+- Branch `feature/payment-gateway-reconciliation-operations-v1` records the shared recovery contract in `docs/PAYMENT_GATEWAY_RECONCILIATION_OPERATIONS_V1.md`.
+- The design covers lost callbacks, pending/unknown provider outcomes, checkout uncertainty, durable reconciliation jobs, fenced leases, bounded retries, dead-letter handling, tenant-scoped operator actions and sanitized observability.
+- Provider settlement queries must use server-owned intent/account/environment facts and exact amount/currency/order matching. Only the existing canonical verified-event processor may post payment and ledger effects.
+- This is a design milestone only. No reconciliation migration, worker or operator API is claimed implemented yet. The next implementation milestone must include PostgreSQL concurrency/recovery tests and provider-specific official sandbox evidence.
+- Stripe, bKash and SSLCommerz live-mode gates remain closed; their draft PRs remain unmerged. Nagad implementation remains blocked on its current official merchant guide and sandbox access.
