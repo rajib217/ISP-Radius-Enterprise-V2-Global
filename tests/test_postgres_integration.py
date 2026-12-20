@@ -2738,88 +2738,6 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
             ).fetchone()
             assert reclaimed_lease == (None, None)
 
-            # Two independent PostgreSQL sessions must share one provider token
-            # refresh. The second worker waits on the account-scoped session lock.
-            from concurrent.futures import ThreadPoolExecutor
-            from threading import Event
-
-            connection.execute(
-                """
-                UPDATE bkash_token_cache
-                   SET access_expires_at = now() - interval '2 minutes'
-                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
-                   AND credential_version = %s
-                """,
-                (tenant_id, bkash_version),
-            )
-            connection.commit()
-            second_connection = psycopg.connect(DATABASE_URL)
-            refresh_started = Event()
-            allow_refresh = Event()
-
-            class _BlockingBkashTokenClient:
-                def __init__(self):
-                    self.refreshes = 0
-
-                def refresh_token(self, _refresh_token):
-                    self.refreshes += 1
-                    refresh_started.set()
-                    if not allow_refresh.wait(timeout=15):
-                        raise TimeoutError("test did not release bKash token refresh")
-                    now = datetime.now(UTC)
-                    return BkashToken(
-                        id_token="concurrent-access-token-0123456789",
-                        refresh_token="concurrent-refresh-token-0123456789",
-                        expires_at=now + timedelta(hours=1),
-                        refresh_expires_at=now + timedelta(days=28),
-                    )
-
-                def grant_token(self):
-                    raise AssertionError("concurrent test should refresh, not grant")
-
-            class _NoRefreshExpectedClient:
-                def refresh_token(self, _refresh_token):
-                    raise AssertionError("second worker must reuse the first worker's token")
-
-                def grant_token(self):
-                    raise AssertionError("second worker must reuse the first worker's token")
-
-            blocking_client = _BlockingBkashTokenClient()
-            lock_key = f"bkash-token:{tenant_id}:bkash-main:{bkash_version}"
-            try:
-                with ThreadPoolExecutor(max_workers=2) as executor:
-                    first_future = executor.submit(
-                        get_bkash_access_token,
-                        connection,
-                        account=bkash_token_account,
-                        credentials=object(),
-                        client=blocking_client,
-                        key_provider=_PaymentCredentialKeyProvider(),
-                    )
-                    assert refresh_started.wait(timeout=10)
-                    with second_connection.transaction():
-                        lock_available = second_connection.execute(
-                            "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))",
-                            (lock_key,),
-                        ).fetchone()[0]
-                    assert lock_available is False
-                    second_future = executor.submit(
-                        get_bkash_access_token,
-                        second_connection,
-                        account=bkash_token_account,
-                        credentials=object(),
-                        client=_NoRefreshExpectedClient(),
-                        key_provider=_PaymentCredentialKeyProvider(),
-                    )
-                    allow_refresh.set()
-                    first_concurrent_token = first_future.result(timeout=25)
-                    second_concurrent_token = second_future.result(timeout=25)
-                assert blocking_client.refreshes == 1
-                assert first_concurrent_token.id_token == second_concurrent_token.id_token
-                assert first_concurrent_token.id_token == "concurrent-access-token-0123456789"
-            finally:
-                second_connection.close()
-
             pending_bkash_intent = create_payment_intent(
                 connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
                 created_by=operator_id, idempotency_key="bkash-contact-rotation-002",
@@ -6760,4 +6678,179 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
                     connection, tenant_id=tenant_id, journal_id=draft_id
                 )
     finally:
+        connection.close()
+
+
+
+def test_bkash_token_refresh_is_serialized_across_postgres_sessions():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from isp_radius.billing.bkash import BkashToken
+    from isp_radius.persistence.bkash_checkout_repository import get_bkash_access_token
+    from isp_radius.persistence.payment_gateway_credentials_repository import (
+        create_or_rotate_payment_gateway_credentials,
+        get_next_payment_gateway_credential_version,
+    )
+    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+
+    class _KeyProvider:
+        def generate_data_key(self):
+            return b"z" * 32, b"wrapped-bkash-concurrency-key", "test-bkash-concurrency-kms"
+
+        def decrypt_data_key(self, *, wrapped_key, key_version):
+            assert wrapped_key == b"wrapped-bkash-concurrency-key"
+            assert key_version == "test-bkash-concurrency-kms"
+            return b"z" * 32
+
+    class _SeedTokenClient:
+        def grant_token(self):
+            now = datetime.now(UTC)
+            return BkashToken(
+                id_token="seed-access-token-0123456789",
+                refresh_token="seed-refresh-token-0123456789",
+                expires_at=now + timedelta(hours=1),
+                refresh_expires_at=now + timedelta(days=28),
+            )
+
+        def refresh_token(self, _refresh_token):
+            raise AssertionError("initial token setup must use grant")
+
+    class _BlockingRefreshClient:
+        def __init__(self):
+            self.refreshes = 0
+
+        def refresh_token(self, _refresh_token):
+            self.refreshes += 1
+            refresh_started.set()
+            if not allow_refresh.wait(timeout=15):
+                raise TimeoutError("test did not release bKash token refresh")
+            now = datetime.now(UTC)
+            return BkashToken(
+                id_token="concurrent-access-token-0123456789",
+                refresh_token="concurrent-refresh-token-0123456789",
+                expires_at=now + timedelta(hours=1),
+                refresh_expires_at=now + timedelta(days=28),
+            )
+
+        def grant_token(self):
+            raise AssertionError("concurrent refresh must not fall back to grant")
+
+    class _NoRefreshExpectedClient:
+        def refresh_token(self, _refresh_token):
+            raise AssertionError("second worker must reuse the first worker's token")
+
+        def grant_token(self):
+            raise AssertionError("second worker must reuse the first worker's token")
+
+    tenant_id = str(uuid4())
+    operator_id = str(uuid4())
+    account_key = f"bkash-{uuid4().hex[:12]}"
+    key_provider = _KeyProvider()
+    connection = psycopg.connect(DATABASE_URL)
+    second_connection = None
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'bKash Concurrency Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"bkash-concurrency-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"bkash-concurrency-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("bkash-concurrency-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="bkash", account_key=account_key,
+            )
+            encrypted = encrypt_gateway_credentials(
+                {
+                    "app_key": "bkash-concurrency-app-key",
+                    "app_secret": "bkash-concurrency-app-secret",
+                    "username": "bkash-concurrency-user",
+                    "password": "bkash-concurrency-password",
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="bkash", account_key=account_key,
+                credential_version=version, key_provider=key_provider,
+            )
+            create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="bkash", account_key=account_key,
+                credential_version=version, encrypted=encrypted,
+            )
+
+        account = {
+            "tenant_id": tenant_id,
+            "account_key": account_key,
+            "credential_version": version,
+        }
+        get_bkash_access_token(
+            connection, account=account, credentials=object(),
+            client=_SeedTokenClient(), key_provider=key_provider,
+        )
+        with connection.transaction():
+            connection.execute(
+                """
+                UPDATE bkash_token_cache
+                   SET access_expires_at = now() - interval '2 minutes'
+                 WHERE tenant_id = %s AND gateway_account_key = %s
+                   AND credential_version = %s
+                """,
+                (tenant_id, account_key, version),
+            )
+
+        second_connection = psycopg.connect(DATABASE_URL)
+        refresh_started = Event()
+        allow_refresh = Event()
+        blocking_client = _BlockingRefreshClient()
+        lock_key = f"bkash-token:{tenant_id}:{account_key}:{version}"
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_future = executor.submit(
+                get_bkash_access_token,
+                connection,
+                account=account,
+                credentials=object(),
+                client=blocking_client,
+                key_provider=key_provider,
+            )
+            assert refresh_started.wait(timeout=10)
+            with second_connection.transaction():
+                lock_available = second_connection.execute(
+                    "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))",
+                    (lock_key,),
+                ).fetchone()[0]
+            assert lock_available is False
+            second_future = executor.submit(
+                get_bkash_access_token,
+                second_connection,
+                account=account,
+                credentials=object(),
+                client=_NoRefreshExpectedClient(),
+                key_provider=key_provider,
+            )
+            allow_refresh.set()
+            first_token = first_future.result(timeout=25)
+            second_token = second_future.result(timeout=25)
+        assert blocking_client.refreshes == 1
+        assert first_token.id_token == second_token.id_token
+        assert first_token.id_token == "concurrent-access-token-0123456789"
+    finally:
+        if second_connection is not None:
+            second_connection.close()
         connection.close()
