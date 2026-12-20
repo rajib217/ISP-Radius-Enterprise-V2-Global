@@ -18,7 +18,7 @@ from isp_radius.billing.stripe import (
     StripeCredentials,
     StripeError,
     StripeUnavailable,
-    StripeClient,
+    StripeCheckoutClient,
 )
 from isp_radius.security.payment_gateway_credentials import (
     EncryptedGatewayCredentials,
@@ -142,7 +142,7 @@ def create_stripe_reconciler(
             client = (
                 client_factory(credentials)
                 if client_factory is not None
-                else StripeClient(credentials)
+                else StripeCheckoutClient(credentials)
             )
             event = client.reconcile_checkout_session(
                 session_id=provider_session_id,
