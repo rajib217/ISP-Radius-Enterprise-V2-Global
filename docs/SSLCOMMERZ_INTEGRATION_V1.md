@@ -149,4 +149,10 @@ are complete.
 
 
 
+## Production-boundary hardening
+
+- Hosted checkout redirects are pinned to the exact merchant credential environment: sandbox credentials accept only `sandbox.sslcommerz.com`; live credentials accept only `securepay.sslcommerz.com`. Both require HTTPS and the default/443 port. Cross-environment and non-standard-port redirects are rejected.
+- The IPN route reads request bodies incrementally and stops at 32 KiB, including requests without a trustworthy `Content-Length`. Operator checkout JSON is separately bounded to 1 KiB.
+- Keep the merchant environment explicit in the encrypted credential bundle. The live-mode feature flag is an additional release gate, not a substitute for sandbox/live endpoint separation.
+
 See [SSLCommerz Sandbox Certification and Reconciliation Runbook](SSLCOMMERZ_SANDBOX_CERTIFICATION_RUNBOOK.md) for the provider test matrix, redacted evidence requirements and production enablement gates.
