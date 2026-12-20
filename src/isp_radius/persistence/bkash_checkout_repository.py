@@ -269,6 +269,10 @@ def get_bkash_access_token(
     version = int(account["credential_version"])
     lease_id = str(uuid4())
     with connection.transaction():
+        connection.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"bkash-token:{tenant}:{account_key}:{version}",),
+        )
         active = resolve_active_payment_gateway_credential(
             connection, provider="bkash", account_key=account_key,
         )
@@ -335,7 +339,12 @@ def get_bkash_access_token(
         else:
             previous = None
         if previous is not None and previous.refresh_expires_at > datetime.now(UTC) + _TOKEN_SKEW:
-            token = client.refresh_token(previous.refresh_token)
+            try:
+                token = client.refresh_token(previous.refresh_token)
+            except Exception:
+                # A refresh response can be lost after bKash rotates the token.
+                # A fresh grant safely re-establishes the account token state.
+                token = client.grant_token()
         else:
             token = client.grant_token()
         encrypted_token = encrypt_gateway_credentials(
