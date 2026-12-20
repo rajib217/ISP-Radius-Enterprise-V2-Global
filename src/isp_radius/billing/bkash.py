@@ -386,6 +386,10 @@ class BkashTokenizedCheckoutClient:
         if invoice != intent.order_reference:
             raise BkashError("bKash Create Payment invoice does not match the payment intent")
         parsed_checkout = urlsplit(checkout_url) if isinstance(checkout_url, str) else None
+        try:
+            checkout_port = parsed_checkout.port if parsed_checkout is not None else None
+        except ValueError:
+            raise BkashError("bKash checkout URL contains an invalid port") from None
         allowed_hosts = (
             _SANDBOX_CHECKOUT_HOSTS if self.credentials.environment == "sandbox"
             else _LIVE_CHECKOUT_HOSTS
@@ -393,6 +397,7 @@ class BkashTokenizedCheckoutClient:
         if (
             parsed_checkout is None or parsed_checkout.scheme != "https"
             or parsed_checkout.hostname not in allowed_hosts
+            or checkout_port not in {None, 443}
             or parsed_checkout.username is not None or parsed_checkout.password is not None
             or parsed_checkout.fragment or len(checkout_url) > 2048
             or any(ord(character) <= 0x20 or ord(character) == 0x7F for character in checkout_url)
