@@ -94,6 +94,8 @@ class BkashCredentials:
         ):
             if not isinstance(value, str) or not 1 <= len(value) <= maximum or value != value.strip():
                 raise ValueError(f"bKash {field} is invalid")
+        if any(character in self.username + self.password for character in "\\r\\n"):
+            raise ValueError("bKash username or password contains an invalid header character")
         if self.environment not in {"sandbox", "live"}:
             raise ValueError("bKash environment must be sandbox or live")
         if self.api_profile != "tokenized-v1.2.0-beta":
@@ -110,9 +112,18 @@ class BkashToken:
     refresh_expires_at: datetime
 
     def __post_init__(self) -> None:
-        if not isinstance(self.id_token, str) or not 16 <= len(self.id_token) <= _MAX_TOKEN_BYTES:
+        if (
+            not isinstance(self.id_token, str) or not 16 <= len(self.id_token) <= _MAX_TOKEN_BYTES
+            or self.id_token != self.id_token.strip()
+            or any(character.isspace() for character in self.id_token)
+        ):
             raise ValueError("bKash access token is invalid")
-        if not isinstance(self.refresh_token, str) or not 16 <= len(self.refresh_token) <= _MAX_TOKEN_BYTES:
+        if (
+            not isinstance(self.refresh_token, str)
+            or not 16 <= len(self.refresh_token) <= _MAX_TOKEN_BYTES
+            or self.refresh_token != self.refresh_token.strip()
+            or any(character.isspace() for character in self.refresh_token)
+        ):
             raise ValueError("bKash refresh token is invalid")
         for field, value in (("access", self.expires_at), ("refresh", self.refresh_expires_at)):
             if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
@@ -273,7 +284,12 @@ class BkashTokenizedCheckoutClient:
         return self._parse_token(payload, current=current)
 
     def refresh_token(self, refresh_token: str, *, now: datetime | None = None) -> BkashToken:
-        if not isinstance(refresh_token, str) or not 16 <= len(refresh_token) <= _MAX_TOKEN_BYTES:
+        if (
+            not isinstance(refresh_token, str)
+            or not 16 <= len(refresh_token) <= _MAX_TOKEN_BYTES
+            or refresh_token != refresh_token.strip()
+            or any(character.isspace() for character in refresh_token)
+        ):
             raise BkashError("bKash refresh token is invalid")
         current = now or datetime.now(UTC)
         payload = self._request(
@@ -333,6 +349,7 @@ class BkashTokenizedCheckoutClient:
             parsed is None or parsed.scheme != "https" or not parsed.hostname
             or parsed.username is not None or parsed.password is not None
             or parsed.query or parsed.fragment or len(callback_url) > 255
+            or any(ord(character) <= 0x20 or ord(character) == 0x7F for character in callback_url)
         ):
             raise BkashError("bKash callback URL must be a platform-owned HTTPS URL")
         create_body = {
@@ -373,6 +390,7 @@ class BkashTokenizedCheckoutClient:
             or parsed_checkout.hostname not in allowed_hosts
             or parsed_checkout.username is not None or parsed_checkout.password is not None
             or parsed_checkout.fragment or len(checkout_url) > 2048
+            or any(ord(character) <= 0x20 or ord(character) == 0x7F for character in checkout_url)
         ):
             raise BkashError("bKash checkout URL is not on the approved provider host")
         return BkashCheckout(payment_id, checkout_url, "Initiated")
