@@ -54,6 +54,29 @@ def _reject_duplicate_pairs(pairs):
     return result
 
 
+async def _read_bounded_request_body(request: Request, *, max_bytes: int) -> bytes:
+    """Read a request body incrementally and stop before unbounded buffering."""
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared_length = int(content_length)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid request content length") from None
+        if declared_length < 0:
+            raise HTTPException(status_code=400, detail="Invalid request content length")
+        if declared_length > max_bytes:
+            raise HTTPException(status_code=413, detail="Request body is too large")
+
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="Request body is too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def create_sslcommerz_webhook_router(
     *,
     database_dependency,
@@ -100,7 +123,7 @@ def create_sslcommerz_webhook_router(
                 status_code=415,
                 detail="SSLCommerz IPN must use application/x-www-form-urlencoded",
             )
-        raw_body = await request.body()
+        raw_body = await _read_bounded_request_body(request, max_bytes=32_768)
         try:
             notification = parse_ipn_form(raw_body)
         except SSLCommerzError:
@@ -308,7 +331,9 @@ def create_sslcommerz_webhook_router(
                     status_code=415,
                     detail="SSLCommerz checkout request must use application/json",
                 )
-            validate_checkout_request(await request.body())
+            validate_checkout_request(
+                await _read_bounded_request_body(request, max_bytes=1024)
+            )
 
             # Resolve the intent and require both verified subscriber channels before
             # any merchant credential is decrypted or a provider session is reserved.
