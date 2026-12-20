@@ -322,3 +322,15 @@ def test_bkash_callback_rejects_rotated_credential_binding(monkeypatch):
     )
     assert response.status_code == 409
     assert provider.execute_calls == []
+
+
+
+def test_bkash_callback_rejects_ambiguous_payment_id_aliases(monkeypatch):
+    client, _connection, provider, _observed = _setup(monkeypatch)
+    response = client.get(
+        "/payments/bkash/callback/bkash-bd?paymentID=TR0001VK1565072365492"
+        "&paymentId=TR0001VK1565072365492&status=success",
+    )
+    assert response.status_code == 400
+    assert "ambiguous" in response.json()["detail"]
+    assert provider.execute_calls == []
