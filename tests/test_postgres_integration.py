@@ -3,6 +3,7 @@
 These tests run in CI against PostgreSQL 16. Local runs skip when DATABASE_URL
 or psycopg is unavailable.
 """
+import hashlib
 import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
