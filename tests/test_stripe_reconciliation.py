@@ -60,7 +60,7 @@ def _encrypted_credentials(*, environment="sandbox"):
             "webhook_signing_secret": "whsec_" + "s" * 24,
             "environment": environment,
         },
-        tenant_id="tenant-123",
+        tenant_id="123e4567-e89b-12d3-a456-426614174000",
         provider="stripe",
         account_key="stripe-account",
         credential_version=1,
@@ -122,15 +122,15 @@ def test_stripe_reconciler_queries_exact_session_and_hands_event_to_canonical_pr
 
     result = reconciler({
         "provider": "stripe",
-        "tenant_id": "tenant-123",
-        "intent_id": "intent-123",
+        "tenant_id": "123e4567-e89b-12d3-a456-426614174000",
+        "intent_id": "123e4567-e89b-12d3-a456-426614174001",
         "account_key": "stripe-account",
     })
 
     assert result["outcome"] == "confirmed"
     assert result["provider_status"] == "paid"
     assert observed[0][0] == "cs_test_1234567890"
-    assert observed[0][1].intent_id == "intent-123"
+    assert observed[0][1].intent_id == "123e4567-e89b-12d3-a456-426614174001"
     assert observed[0][1].environment == "sandbox"
 
 
@@ -144,8 +144,8 @@ def test_stripe_reconciler_does_not_query_unready_or_live_disabled_checkout(monk
     )
     result = reconciler({
         "provider": "stripe",
-        "tenant_id": "tenant-123",
-        "intent_id": "intent-123",
+        "tenant_id": "123e4567-e89b-12d3-a456-426614174000",
+        "intent_id": "123e4567-e89b-12d3-a456-426614174001",
         "account_key": "stripe-account",
     })
     assert result["outcome"] == "unknown"
@@ -159,8 +159,8 @@ def test_stripe_reconciler_does_not_query_unready_or_live_disabled_checkout(monk
     )
     live_result = live_reconciler({
         "provider": "stripe",
-        "tenant_id": "tenant-123",
-        "intent_id": "intent-123",
+        "tenant_id": "123e4567-e89b-12d3-a456-426614174000",
+        "intent_id": "123e4567-e89b-12d3-a456-426614174001",
         "account_key": "stripe-account",
     })
     assert live_result == {"outcome": "unsupported", "error_code": "live_processing_disabled"}
