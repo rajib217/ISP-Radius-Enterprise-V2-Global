@@ -8,29 +8,26 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
-
-from psycopg_pool import ConnectionPool
-
-from isp_radius.billing.sslcommerz import SSLCommerzV4Client
-from isp_radius.security.payment_gateway_credentials import PaymentCredentialKeyProvider
-from isp_radius.worker.sslcommerz_reconciliation import create_sslcommerz_reconciler
-
+from typing import Any
 
 Reconciler = Callable[[dict[str, object]], dict[str, str]]
 
 
 def create_server_owned_reconciliation_registry(
     *,
-    pool: ConnectionPool,
+    pool: Any,
     sslcommerz_enabled: bool,
-    credential_key_provider_factory: Callable[[], PaymentCredentialKeyProvider] | None = None,
-    client_factory: Callable[[object], SSLCommerzV4Client] | None = None,
+    credential_key_provider_factory: Callable[[], Any] | None = None,
+    client_factory: Callable[[object], object] | None = None,
 ) -> Mapping[str, Reconciler]:
     """Build an immutable registry from explicit, server-owned enablement flags."""
     if type(sslcommerz_enabled) is not bool:
         raise TypeError("sslcommerz_enabled must be a boolean")
     if not sslcommerz_enabled:
         return MappingProxyType({})
+
+    # Keep provider implementation imports inside the explicit registration path.
+    from isp_radius.worker.sslcommerz_reconciliation import create_sslcommerz_reconciler
 
     adapter = create_sslcommerz_reconciler(
         pool=pool,
