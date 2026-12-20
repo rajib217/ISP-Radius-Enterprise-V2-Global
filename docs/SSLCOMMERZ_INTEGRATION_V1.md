@@ -150,3 +150,11 @@ are complete.
 
 
 See [SSLCommerz Sandbox Certification and Reconciliation Runbook](SSLCOMMERZ_SANDBOX_CERTIFICATION_RUNBOOK.md) for the provider test matrix, redacted evidence requirements and production enablement gates.
+
+
+## Production-boundary hardening
+
+- Hosted checkout redirects are pinned to the exact merchant credential environment: sandbox credentials accept only `sandbox.sslcommerz.com`; live credentials accept only `securepay.sslcommerz.com`. Both require HTTPS and the default/443 port. A cross-environment or non-standard-port redirect is rejected before the URL is returned to the browser.
+- The dedicated IPN route reads request bodies incrementally and stops at 32 KiB, including when the request has no trustworthy `Content-Length`. The operator checkout request is separately bounded to 1 KiB. This prevents oversized bodies from being fully buffered before the parser's own limits are applied.
+- Keep the merchant environment explicit in the encrypted credential bundle. The live-mode feature flag is an additional release gate, not a substitute for sandbox/live endpoint separation.
+- The runbook includes cross-environment redirect, unapproved host/port and oversized streamed IPN scenarios. Unknown checkout reconciliation must use the provider portal and the normal Order Validation API path; never manually settle or mutate an immutable checkout row.
