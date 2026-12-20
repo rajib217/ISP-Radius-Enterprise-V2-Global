@@ -36,7 +36,8 @@
 ## Payment gateway reconciliation
 - [x] Add durable tenant-scoped reconciliation jobs with fenced leases and append-only attempts.
 - [x] Add provider-filtered claims and immutable server-owned adapter registry to prevent cross-provider job consumption.
-- [ ] Wire SSLCommerz reconciliation adapter through server-owned composition after PostgreSQL concurrency/integration validation.
+- [x] Add server-owned SSLCommerz registry composition, guarded worker CLI, KMS startup validation and private-by-default metrics.
+- [ ] Complete PostgreSQL reconciliation concurrency/integration validation, including duplicate enqueue, tenant isolation, simultaneous leases, expired lease fencing, duplicate provider query and risk-review idempotency.
 - [ ] Add Stripe and bKash authoritative reconciliation adapters only after provider-specific sandbox interoperability and security review.
 - [ ] Complete provider sandbox certification, operational signoff, and explicit production enablement per provider.
 
