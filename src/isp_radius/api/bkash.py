@@ -383,10 +383,11 @@ def create_bkash_router(
         for key in ("paymentID", "paymentId", "status"):
             if len(request.query_params.getlist(key)) > 1:
                 raise HTTPException(status_code=400, detail="bKash callback contains duplicate fields")
-        payment_values = (
-            request.query_params.getlist("paymentID")
-            or request.query_params.getlist("paymentId")
-        )
+        payment_id_values = request.query_params.getlist("paymentID")
+        payment_id_alias_values = request.query_params.getlist("paymentId")
+        if payment_id_values and payment_id_alias_values:
+            raise HTTPException(status_code=400, detail="bKash callback payment ID is ambiguous")
+        payment_values = payment_id_values or payment_id_alias_values
         callback_status = request.query_params.get("status", "")
         if (
             len(payment_values) != 1 or not payment_values[0]
