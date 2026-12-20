@@ -314,6 +314,6 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 ## 0053: Encrypted bKash token cache
 
 - Stores the bKash access/refresh token bundle only as KMS envelope-encrypted ciphertext, bound to tenant, merchant account and exact credential version. No token is stored in plaintext.
-- A distributed database lease serializes token grant/refresh across API workers. Refresh operations happen outside database transactions; the lease is fenced when the encrypted token bundle is committed.
+- A session-level PostgreSQL advisory lock serializes token grant/refresh across API workers without holding a transaction during provider calls. A UUID-fenced row lease records ownership and is reclaimed safely after a disconnected worker; the encrypted token bundle is committed only by the current lease owner.
 - Credential rotation creates a separate cache identity. Only the currently active credential version may refresh or use tokens.
 - The cache is mutable operational state, not payment evidence. Never expose token fields in logs, audit metadata, API responses or browser code.
