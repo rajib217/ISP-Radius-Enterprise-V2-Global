@@ -42,6 +42,18 @@ The v1.2.0-beta documentation describes BDT only, sale intent and two decimal pl
 - Refresh only with the refresh token belonging to the active merchant credential version. If refresh outcome is ambiguous, fail closed and reconcile token state; do not blindly rotate or overwrite a newer token.
 - A merchant credential rotation invalidates the previous token cache and in-flight checkout sessions must be reconciled before any retry.
 
+## Merchant credential bundle
+
+Configure a tenant-owned gateway account with provider `bkash` using the existing operator payment-gateway account API. The encrypted credential object must contain:
+
+- `app_key`
+- `app_secret`
+- `username`
+- `password`
+- `environment`: `sandbox` or `live`
+
+For SI/Aggregator onboarding only, also include `merchant_association_info` with the exact TLV value issued by bKash. Do not include the API host or API version in tenant credentials; both are platform-pinned. The bundle is KMS envelope-encrypted and is never returned by the account API.
+
 ## Persistence and safety
 
 - One durable bKash checkout session per payment intent, bound to tenant, active merchant account, credential version and verified subscriber contact version.
