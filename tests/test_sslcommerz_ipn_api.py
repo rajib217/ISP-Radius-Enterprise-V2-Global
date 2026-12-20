@@ -534,3 +534,17 @@ def test_checkout_rejects_contact_override_in_request_body(monkeypatch):
     )
     assert response.status_code == 400
     assert provider_client.calls == []
+
+
+
+def test_ipn_rejects_oversized_streamed_body_before_provider_validation(monkeypatch):
+    client, _connection, _tenant_id, provider_client = _client(
+        monkeypatch, _validation(risk_level=0),
+    )
+    response = client.post(
+        "/webhooks/payments/sslcommerz/merchant-a",
+        content=b"x" * 32_769,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert response.status_code == 413
+    assert provider_client.notifications == []
