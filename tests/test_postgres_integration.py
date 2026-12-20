@@ -2775,11 +2775,11 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 )
             with pytest.raises(ValueError, match="reservation is no longer active"), connection.transaction():
                 complete_bkash_checkout(
-                        connection, tenant_id=tenant_id,
-                        session_id=str(pending_bkash_reservation["session_id"]),
-                        provider_payment_id="TR0001VK1565072365493",
-                        checkout_url="https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365493",
-                    )
+                    connection, tenant_id=tenant_id,
+                    session_id=str(pending_bkash_reservation["session_id"]),
+                    provider_payment_id="TR0001VK1565072365493",
+                    checkout_url="https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365493",
+                )
 
             # A contact change during a second checkout's creation lease invalidates
             # the lease. A provider result can no longer be committed or returned.
