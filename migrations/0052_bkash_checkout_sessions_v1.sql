@@ -80,6 +80,8 @@ DECLARE
     intent_status VARCHAR(16);
     intent_expires_at TIMESTAMPTZ;
     intent_currency CHAR(3);
+    intent_amount NUMERIC;
+    intent_order_reference TEXT;
     intent_subscriber_id UUID;
     active_credential_version INTEGER;
     contact_version INTEGER;
@@ -87,10 +89,12 @@ DECLARE
     phone_verified_at TIMESTAMPTZ;
 BEGIN
     SELECT intent.provider, intent.gateway_account_key, intent.status,
-           intent.expires_at, intent.currency, intent.subscriber_id,
+           intent.expires_at, intent.currency, intent.amount,
+           intent.provider_order_reference, intent.subscriber_id,
            account.active_credential_version
       INTO intent_provider, intent_account_key, intent_status,
-           intent_expires_at, intent_currency, intent_subscriber_id,
+           intent_expires_at, intent_currency, intent_amount,
+           intent_order_reference, intent_subscriber_id,
            active_credential_version
       FROM payment_intents intent
       JOIN payment_gateway_accounts account
@@ -122,6 +126,106 @@ BEGIN
        OR active_credential_version IS DISTINCT FROM NEW.credential_version
        OR intent_status IS DISTINCT FROM 'pending'
        OR intent_currency IS DISTINCT FROM 'BDT'
+       OR intent_amount <= 0 OR intent_amount <> round(intent_amount, 2)
+       OR intent_order_reference !~ '^[A-Za-z0-9._-]{1,32}
+        RAISE EXCEPTION 'bKash checkout does not match its pending BDT intent and active merchant binding';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER bkash_checkout_session_binding_guard
+BEFORE INSERT ON bkash_checkout_sessions
+FOR EACH ROW EXECUTE FUNCTION validate_bkash_checkout_session_binding();
+
+CREATE FUNCTION guard_bkash_checkout_session_immutable()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'bKash checkout sessions cannot be deleted';
+    END IF;
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.payment_intent_id IS DISTINCT FROM OLD.payment_intent_id
+       OR NEW.provider IS DISTINCT FROM OLD.provider
+       OR NEW.gateway_account_key IS DISTINCT FROM OLD.gateway_account_key
+       OR NEW.credential_version IS DISTINCT FROM OLD.credential_version
+       OR NEW.subscriber_contact_version IS DISTINCT FROM OLD.subscriber_contact_version
+       OR NEW.customer_data_digest IS DISTINCT FROM OLD.customer_data_digest
+       OR NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'bKash checkout identity is immutable';
+    END IF;
+    IF OLD.status IN ('failed', 'completed')
+       AND NEW IS DISTINCT FROM OLD THEN
+        RAISE EXCEPTION 'Terminal bKash checkout sessions are immutable';
+    END IF;
+    IF OLD.status = 'unknown' AND NEW IS DISTINCT FROM OLD
+       AND NOT (
+           NEW.status = 'completed'
+           AND OLD.provider_payment_id IS NOT NULL
+           AND NEW.provider_payment_id IS NOT DISTINCT FROM OLD.provider_payment_id
+           AND NEW.checkout_url IS NOT DISTINCT FROM OLD.checkout_url
+           AND NEW.terminal_at IS NOT DISTINCT FROM OLD.terminal_at
+       ) THEN
+        RAISE EXCEPTION 'Unknown bKash checkout may only complete after provider reconciliation';
+    END IF;
+    IF OLD.status = 'creating'
+       AND NEW.status NOT IN ('creating', 'created', 'unknown', 'failed') THEN
+        RAISE EXCEPTION 'Invalid bKash checkout state transition';
+    END IF;
+    IF OLD.status = 'created'
+       AND NEW.status NOT IN ('created', 'completed') THEN
+        RAISE EXCEPTION 'Invalid bKash checkout state transition';
+    END IF;
+    IF OLD.status = 'created' AND NEW.status = 'created'
+       AND (NEW.provider_payment_id IS DISTINCT FROM OLD.provider_payment_id
+         OR NEW.checkout_url IS DISTINCT FROM OLD.checkout_url
+         OR NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at
+         OR NEW.terminal_at IS DISTINCT FROM OLD.terminal_at) THEN
+        RAISE EXCEPTION 'Created bKash checkout sessions are immutable';
+    END IF;
+    IF OLD.status = 'created'
+       AND NEW.status = 'completed'
+       AND (NEW.provider_payment_id IS DISTINCT FROM OLD.provider_payment_id
+         OR NEW.checkout_url IS DISTINCT FROM OLD.checkout_url
+         OR NEW.terminal_at IS DISTINCT FROM OLD.terminal_at) THEN
+        RAISE EXCEPTION 'bKash checkout completion cannot change provider identity';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER bkash_checkout_session_immutable_guard
+BEFORE UPDATE OR DELETE ON bkash_checkout_sessions
+FOR EACH ROW EXECUTE FUNCTION guard_bkash_checkout_session_immutable();
+
+CREATE FUNCTION invalidate_bkash_checkout_after_contact_change()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.contact_version IS DISTINCT FROM OLD.contact_version THEN
+        UPDATE bkash_checkout_sessions AS checkout
+           SET status = 'unknown',
+               lease_expires_at = NULL,
+               terminal_at = now()
+          FROM payment_intents AS intent
+         WHERE intent.tenant_id = checkout.tenant_id
+           AND intent.id = checkout.payment_intent_id
+           AND intent.subscriber_id = NEW.subscriber_id
+           AND checkout.tenant_id = NEW.tenant_id
+           AND checkout.subscriber_contact_version = OLD.contact_version
+           AND checkout.status = 'creating';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER subscriber_contact_profiles_invalidate_bkash_checkout
+AFTER UPDATE ON subscriber_contact_profiles
+FOR EACH ROW EXECUTE FUNCTION invalidate_bkash_checkout_after_contact_change();
+
+COMMIT;
+
        OR intent_expires_at <= now() THEN
         RAISE EXCEPTION 'bKash checkout does not match its pending BDT intent and active merchant binding';
     END IF;
