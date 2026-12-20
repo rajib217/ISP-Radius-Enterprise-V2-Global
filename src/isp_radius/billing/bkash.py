@@ -49,8 +49,10 @@ def _validate_merchant_association_info(value: str) -> str:
         length = int(length_text)
         start = offset + 4
         end = start + length
-        if length < 1 or end > len(value) or tag in tags:
+        if length < 1 or tag in tags:
             raise ValueError("bKash merchant association TLV value is invalid")
+        if end > len(value):
+            raise ValueError("bKash merchant association TLV value is truncated")
         tag_value = value[start:end]
         if not tag_value.isascii() or not tag_value.isprintable():
             raise ValueError("bKash merchant association TLV value must be printable ASCII")
