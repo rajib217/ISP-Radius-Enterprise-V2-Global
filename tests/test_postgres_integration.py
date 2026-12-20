@@ -2745,12 +2745,42 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 amount=Decimal("50.0000"), currency="BDT", expires_at=bkash_expiry,
             )
             with connection.transaction():
-                reserve_bkash_checkout(
+                pending_bkash_reservation = reserve_bkash_checkout(
                     connection, tenant_id=tenant_id, intent_id=str(pending_bkash_intent["id"]),
                     actor_user_id=operator_id, credential_version=bkash_version,
                     customer_data_digest="d" * 64,
                     subscriber_contact_version=contact_version,
                 )
+
+            rotated_bkash_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="bkash", account_key="bkash-main",
+            )
+            rotated_bkash_encrypted = encrypt_gateway_credentials(
+                {
+                    "app_key": "bkash-test-app-key-rotated",
+                    "app_secret": "bkash-test-app-secret-rotated",
+                    "username": "bkash-test-user",
+                    "password": "bkash-test-password",
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="bkash", account_key="bkash-main",
+                credential_version=rotated_bkash_version,
+                key_provider=_PaymentCredentialKeyProvider(),
+            )
+            with connection.transaction():
+                create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="bkash", account_key="bkash-main",
+                    credential_version=rotated_bkash_version, encrypted=rotated_bkash_encrypted,
+                )
+            with pytest.raises(ValueError, match="reservation is no longer active"):
+                with connection.transaction():
+                    complete_bkash_checkout(
+                        connection, tenant_id=tenant_id,
+                        session_id=str(pending_bkash_reservation["session_id"]),
+                        provider_payment_id="TR0001VK1565072365493",
+                        checkout_url="https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365493",
+                    )
 
             # A contact change during a second checkout's creation lease invalidates
             # the lease. A provider result can no longer be committed or returned.
