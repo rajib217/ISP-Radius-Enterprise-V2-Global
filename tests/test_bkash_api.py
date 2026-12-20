@@ -166,17 +166,17 @@ def _setup(monkeypatch, *, callback_status="Completed"):
         "isp_radius.api.bkash.fail_bkash_checkout",
         lambda *_args, **kwargs: observed.setdefault("checkout_failed", kwargs),
     )
+    def process(_connection, **kwargs):
+        observed["processor"] = kwargs
+        return {
+            "outcome": "confirmed",
+            "duplicate": False,
+            "payment": {"id": str(uuid4())},
+            "payment_intent_id": UUID(connection.intent_id),
+        }
+
     monkeypatch.setattr(
-        "isp_radius.api.bkash.process_verified_gateway_event",
-        lambda _connection, **kwargs: (
-            observed.setdefault("processor", kwargs)
-            or {
-                "outcome": "confirmed",
-                "duplicate": False,
-                "payment": {"id": str(uuid4())},
-                "payment_intent_id": UUID(connection.intent_id),
-            }
-        ),
+        "isp_radius.api.bkash.process_verified_gateway_event", process,
     )
     monkeypatch.setattr(
         "isp_radius.api.bkash.mark_bkash_checkout_completed",
@@ -306,7 +306,6 @@ def test_bkash_callback_rejects_duplicate_payment_id_parameters(monkeypatch):
 
 def test_bkash_callback_rejects_rotated_credential_binding(monkeypatch):
     client, _connection, provider, _observed = _setup(monkeypatch)
-    original = client.app
     monkeypatch.setattr(
         "isp_radius.api.bkash.resolve_active_payment_gateway_credential",
         lambda *_args, **_kwargs: {
