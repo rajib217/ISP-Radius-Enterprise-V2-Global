@@ -2711,7 +2711,6 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
             assert refreshed_bkash_token.id_token.startswith("refresh-")
             assert bkash_token_client.refreshes == 1
 
-            from isp_radius.billing.bkash import BkashUnavailable
             connection.execute(
                 """
                 UPDATE bkash_token_cache
@@ -2722,20 +2721,22 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 """,
                 (str(uuid4()), tenant_id, bkash_version),
             )
-            with pytest.raises(BkashUnavailable, match="refresh is already in progress"):
-                get_bkash_access_token(
-                    connection, account=bkash_token_account, credentials=object(),
-                    client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
-                )
-            connection.execute(
+            reclaimed_bkash_token = get_bkash_access_token(
+                connection, account=bkash_token_account, credentials=object(),
+                client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
+            )
+            assert reclaimed_bkash_token.id_token.startswith("refresh-")
+            assert bkash_token_client.refreshes == 2
+            reclaimed_lease = connection.execute(
                 """
-                UPDATE bkash_token_cache
-                   SET lease_id = NULL, lease_expires_at = NULL
+                SELECT lease_id, lease_expires_at
+                  FROM bkash_token_cache
                  WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
                    AND credential_version = %s
                 """,
                 (tenant_id, bkash_version),
-            )
+            ).fetchone()
+            assert reclaimed_lease == (None, None)
 
             pending_bkash_intent = create_payment_intent(
                 connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
