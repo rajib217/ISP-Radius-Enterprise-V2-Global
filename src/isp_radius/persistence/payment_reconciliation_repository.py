@@ -1,7 +1,6 @@
 """PostgreSQL persistence for tenant-scoped payment reconciliation jobs."""
 from __future__ import annotations
 
-from datetime import timedelta
 from uuid import UUID, uuid4
 
 
@@ -56,12 +55,14 @@ def enqueue_payment_reconciliation(
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (tenant_id, request_key) DO UPDATE
             SET request_key = EXCLUDED.request_key
-        RETURNING id, status, attempts, created_at
+        RETURNING id, status, attempts, created_at, payment_intent_id
         """,
         (job_id, tenant, intent, provider, account_key, request_key, reason, max_attempts),
     ).fetchone()
     if result is None:
         raise RuntimeError("reconciliation enqueue returned no job")
+    if str(result[4]) != intent:
+        raise ValueError("idempotency key is already bound to a different payment intent")
     return {
         "id": str(result[0]), "status": result[1],
         "attempts": int(result[2]), "created_at": result[3],
