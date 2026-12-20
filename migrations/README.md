@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0050 in filename order.
+- Apply every numbered migration from 0001 through 0052 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -293,3 +293,14 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - The checkout repository locks the current contact profile and confirms its version before reserving a provider session.
 - A contact profile version change marks any matching in-progress checkout session `unknown`. It is never silently completed or returned after its verified contact binding has changed.
 - Existing in-progress sessions created before this migration are moved to `unknown` because their contact verification provenance cannot be established.
+
+
+## 0052: Payment gateway reconciliation queue
+
+- Adds a tenant-scoped durable queue bound to the exact payment intent and merchant account.
+- Uses `FOR UPDATE SKIP LOCKED` batch claiming, UUID lease tokens and monotonically increasing lease generations. Completion must match the current unexpired token and generation.
+- Attempt history is append-only. Jobs and attempt records cannot be deleted or rewritten.
+- Retry and dead-letter outcomes never imply payment failure. A provider-side unknown or pending result remains retryable; unsupported providers and evidence mismatches require review.
+- The worker is intentionally inert until a server-owned provider query registry is wired. Tenant data and environment-selected arbitrary module paths cannot install executable adapters.
+- A confirmed result is valid only after the adapter has queried the provider and passed a canonical `VerifiedGatewayEvent` through the existing payment processor. The queue itself never writes payments, subscriber credits or journal entries.
+- Run migration and concurrency tests on PostgreSQL before deployment. Do not deploy the worker as an active service until a provider adapter is registered and sandbox recovery scenarios have passed.
