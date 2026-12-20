@@ -344,16 +344,16 @@ class StripeCheckoutClient:
             method="GET",
         )
         metadata = session.get("metadata")
+        if session.get("status") != "complete" or session.get("payment_status") != "paid":
+            return None
         if (
             session.get("id") != session_id
-            or session.get("status") != "complete"
-            or session.get("payment_status") != "paid"
             or session.get("client_reference_id") != intent.order_reference
             or not isinstance(metadata, dict)
             or metadata.get("intent_id") != intent.intent_id
             or metadata.get("tenant_id") != intent.tenant_id
         ):
-            return None
+            raise StripeError("Stripe Checkout Session identity or tenant binding mismatch")
         expected_amount = _minor_units(intent.amount, intent.currency)
         if (
             session.get("amount_total") != expected_amount
@@ -373,33 +373,42 @@ class StripeCheckoutClient:
             raise StripeError("Stripe PaymentIntent ID is invalid")
         confirmed = self._request(f"/payment_intents/{payment_intent_id}", method="GET")
         pi_metadata = confirmed.get("metadata")
+        if confirmed.get("status") != "succeeded":
+            return None
         if (
             confirmed.get("id") != payment_intent_id
-            or confirmed.get("status") != "succeeded"
-            or confirmed.get("amount_received") != expected_amount
-            or confirmed.get("currency") != intent.currency.lower()
-            or bool(confirmed.get("livemode")) != (intent.environment == "live")
             or not isinstance(pi_metadata, dict)
             or pi_metadata.get("intent_id") != intent.intent_id
             or pi_metadata.get("tenant_id") != intent.tenant_id
         ):
-            return None
+            raise StripeError("Stripe PaymentIntent identity or tenant binding mismatch")
+        if (
+            confirmed.get("amount_received") != expected_amount
+            or confirmed.get("currency") != intent.currency.lower()
+        ):
+            raise StripeError("Stripe PaymentIntent amount or currency mismatch")
+        if bool(confirmed.get("livemode")) != (intent.environment == "live"):
+            raise StripeError("Stripe PaymentIntent live mode mismatch")
 
         latest_charge = confirmed.get("latest_charge")
         charge_id = latest_charge.get("id") if isinstance(latest_charge, dict) else latest_charge
         if not isinstance(charge_id, str) or not re.fullmatch(r"ch_[A-Za-z0-9]+", charge_id):
             return None
         charge = self._request(f"/charges/{charge_id}", method="GET")
+        if charge.get("paid") is not True or charge.get("status") != "succeeded":
+            return None
         if (
             charge.get("id") != charge_id
             or charge.get("payment_intent") != payment_intent_id
-            or charge.get("paid") is not True
-            or charge.get("status") != "succeeded"
-            or charge.get("amount") != expected_amount
-            or charge.get("currency") != intent.currency.lower()
-            or bool(charge.get("livemode")) != (intent.environment == "live")
         ):
-            return None
+            raise StripeError("Stripe Charge identity does not match the PaymentIntent")
+        if (
+            charge.get("amount") != expected_amount
+            or charge.get("currency") != intent.currency.lower()
+        ):
+            raise StripeError("Stripe Charge amount or currency mismatch")
+        if bool(charge.get("livemode")) != (intent.environment == "live"):
+            raise StripeError("Stripe Charge live mode mismatch")
         created = charge.get("created")
         if not isinstance(created, int) or created <= 0:
             raise StripeError("Stripe Charge creation timestamp is invalid")
