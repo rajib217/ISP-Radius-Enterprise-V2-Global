@@ -6,8 +6,8 @@ SSLCommerz only; other providers require their own reviewed factories.
 """
 from __future__ import annotations
 
-from types import MappingProxyType
 from collections.abc import Callable, Mapping
+from types import MappingProxyType
 
 from psycopg_pool import ConnectionPool
 
