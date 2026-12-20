@@ -173,6 +173,13 @@ BEGIN
        AND NEW.status NOT IN ('created', 'completed') THEN
         RAISE EXCEPTION 'Invalid bKash checkout state transition';
     END IF;
+    IF OLD.status = 'created' AND NEW.status = 'created'
+       AND (NEW.provider_payment_id IS DISTINCT FROM OLD.provider_payment_id
+         OR NEW.checkout_url IS DISTINCT FROM OLD.checkout_url
+         OR NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at
+         OR NEW.terminal_at IS DISTINCT FROM OLD.terminal_at) THEN
+        RAISE EXCEPTION 'Created bKash checkout sessions are immutable';
+    END IF;
     IF OLD.status = 'created'
        AND NEW.status = 'completed'
        AND (NEW.provider_payment_id IS DISTINCT FROM OLD.provider_payment_id
