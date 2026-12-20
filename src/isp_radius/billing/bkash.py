@@ -352,8 +352,8 @@ class BkashTokenizedCheckoutClient:
         checkout_url = payload.get("bkashURL")
         if not isinstance(payment_id, str) or not _PAYMENT_ID.fullmatch(payment_id):
             raise BkashError("bKash payment ID is invalid")
-        if payload.get("transactionStatus") != "Initiated":
-            raise BkashError("bKash Create Payment did not return an initiated payment")
+        if payload.get("transactionStatus") != "Initiated" or payload.get("intent") != "sale":
+            raise BkashError("bKash Create Payment did not return an initiated sale payment")
         if _provider_amount(payload.get("amount")) != amount or payload.get("currency") != "BDT":
             raise BkashError("bKash Create Payment facts do not match the payment intent")
         invoice = payload.get("merchantInvoiceNumber")
