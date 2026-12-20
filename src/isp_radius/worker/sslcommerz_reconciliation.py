@@ -194,7 +194,7 @@ def create_sslcommerz_reconciler(
                 return {
                     "outcome": "review_required",
                     "error_code": "provider_risk_review_required",
-                    "provider_status": validation.status,
+                    "provider_status": query_record.status,
                     "correlation_id": validation.validation_id,
                 }
             if validation.risk_level != 0:
