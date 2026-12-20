@@ -149,6 +149,15 @@ class PaymentReconciliationWorker:
                 result = {"outcome": "unknown", "error_code": "adapter_internal_error"}
         try:
             finished = self._finish(job, result)
+        except ValueError:
+            logger.warning("payment_reconciliation_invalid_adapter_result job_id=%s", job["id"])
+            try:
+                finished = self._finish(
+                    job, {"outcome": "review_required", "error_code": "adapter_invalid_result"}
+                )
+            except (ValueError, psycopg.Error):
+                logger.exception("payment_reconciliation_finish_error job_id=%s", job["id"])
+                return
         except psycopg.Error:
             logger.exception("payment_reconciliation_finish_error job_id=%s", job["id"])
             return
