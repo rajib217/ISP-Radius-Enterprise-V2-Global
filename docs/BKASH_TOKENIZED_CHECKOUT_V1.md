@@ -1,6 +1,6 @@
 # bKash Tokenized Checkout v1
 
-Status: implementation branch `feature/bkash-tokenized-checkout-v1`. This document pins the first adapter profile to the documented Tokenized Checkout v1.2.0-beta contract. It is not a claim of merchant certification. Before sandbox certification, compare every endpoint, field and callback behavior with the exact current merchant-onboarding pack issued to the account. Do not mix this profile with a different bKash API version.
+Status: ported to the current mainline in PR #130 with migrations 0054 and 0055. This implementation is not an official merchant sandbox certification. This document pins the first adapter profile to the documented Tokenized Checkout v1.2.0-beta contract. It is not a claim of merchant certification. Before sandbox certification, compare every endpoint, field and callback behavior with the exact current merchant-onboarding pack issued to the account. Do not mix this profile with a different bKash API version.
 
 ## Product and flow
 
