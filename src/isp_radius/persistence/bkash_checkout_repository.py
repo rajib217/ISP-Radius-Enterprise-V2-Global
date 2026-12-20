@@ -6,7 +6,12 @@ from uuid import UUID, uuid4
 
 import psycopg
 
-from isp_radius.billing.bkash import BkashError, BkashToken, BkashTokenizedCheckoutClient
+from isp_radius.billing.bkash import (
+    BkashError,
+    BkashToken,
+    BkashTokenizedCheckoutClient,
+    BkashUnavailable,
+)
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
 )
