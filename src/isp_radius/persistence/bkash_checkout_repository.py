@@ -175,15 +175,25 @@ def fail_bkash_checkout(
     tenant_id: str,
     session_id: str,
     uncertain: bool,
+    provider_payment_id: str | None = None,
+    checkout_url: str | None = None,
 ) -> None:
     tenant, session = str(UUID(tenant_id)), str(UUID(session_id))
+    if (provider_payment_id is None) != (checkout_url is None):
+        raise ValueError("bKash uncertain checkout identity is incomplete")
     cursor = connection.execute(
         """
         UPDATE bkash_checkout_sessions
-           SET status = %s, lease_expires_at = NULL, terminal_at = now()
+           SET status = %s, provider_payment_id = %s, checkout_url = %s,
+               lease_expires_at = NULL, terminal_at = now()
          WHERE tenant_id = %s AND id = %s AND status = 'creating'
         """,
-        ("unknown" if uncertain else "failed", tenant, session),
+        (
+            "unknown" if uncertain else "failed",
+            provider_payment_id if uncertain else None,
+            checkout_url if uncertain else None,
+            tenant, session,
+        ),
     )
     if cursor.rowcount != 1:
         raise ValueError("bKash checkout reservation is no longer active")
@@ -197,7 +207,9 @@ def mark_bkash_checkout_completed(
         """
         UPDATE bkash_checkout_sessions
            SET status = 'completed'
-         WHERE tenant_id = %s AND id = %s AND status = 'created'
+         WHERE tenant_id = %s AND id = %s
+           AND status IN ('created', 'unknown')
+           AND provider_payment_id IS NOT NULL
         """,
         (tenant, session),
     )
