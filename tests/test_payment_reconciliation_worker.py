@@ -87,7 +87,7 @@ def test_worker_registry_is_immutable_and_rejects_invalid_entries():
             config=ReconciliationWorkerConfig(database_url="postgresql://example"),
             reconcilers={"Stripe": lambda job: {"outcome": "pending"}},
         )
-    with pytest.raises(ValueError, match="callable"):
+    with pytest.raises(TypeError, match="callable"):
         PaymentReconciliationWorker(
             pool=Pool(),
             config=ReconciliationWorkerConfig(database_url="postgresql://example"),
