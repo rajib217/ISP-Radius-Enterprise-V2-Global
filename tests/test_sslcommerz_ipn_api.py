@@ -557,7 +557,9 @@ def test_bounded_body_reader_stops_chunked_request_without_content_length():
     from isp_radius.api.sslcommerz import _read_bounded_request_body
 
     class _ChunkedRequest:
-        headers = {}
+        @property
+        def headers(self):
+            return {}
 
         async def stream(self):
             yield b"x" * 16_384
