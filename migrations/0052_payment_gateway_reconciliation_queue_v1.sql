@@ -108,6 +108,24 @@ BEGIN
        AND NEW.lease_token IS DISTINCT FROM OLD.lease_token THEN
         RAISE EXCEPTION 'A lease token cannot change without a new generation';
     END IF;
+    IF OLD.status IN ('queued', 'retry_wait')
+       AND NEW.status NOT IN ('queued', 'retry_wait', 'leased', 'cancelled') THEN
+        RAISE EXCEPTION 'Invalid payment reconciliation queue transition';
+    END IF;
+    IF OLD.status = 'leased'
+       AND NEW.status NOT IN (
+           'leased', 'retry_wait', 'completed', 'review_required', 'dead_letter', 'cancelled'
+       ) THEN
+        RAISE EXCEPTION 'Invalid leased payment reconciliation transition';
+    END IF;
+    IF NEW.status = 'leased' AND OLD.status <> 'leased'
+       AND NEW.lease_generation <> OLD.lease_generation + 1 THEN
+        RAISE EXCEPTION 'A new lease must increment its fencing generation';
+    END IF;
+    IF OLD.status = 'leased' AND NEW.status <> 'leased'
+       AND NEW.lease_generation <> OLD.lease_generation THEN
+        RAISE EXCEPTION 'Lease generation is immutable after claim';
+    END IF;
     NEW.updated_at := now();
     RETURN NEW;
 END;
