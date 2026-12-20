@@ -6216,8 +6216,16 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
 def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
     from decimal import Decimal
 
+    from psycopg_pool import ConnectionPool
+
     from isp_radius.aaa.authentication import hash_subscriber_password
     from isp_radius.billing.payments import record_gateway_risk_review
+    from isp_radius.billing.sslcommerz import (
+        SSLCommerzTransactionQuery,
+        SSLCommerzValidation,
+    )
+    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+    from isp_radius.worker.sslcommerz_reconciliation import create_sslcommerz_reconciler
     from isp_radius.persistence.payment_reconciliation_repository import (
         enqueue_payment_reconciliation,
         finish_payment_reconciliation_job,
@@ -6281,6 +6289,17 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 (subscriber_id, tenant_id, f"recon-{suffix[:12]}", plan_id),
             )
 
+            class _PaymentCredentialKeyProvider:
+                def generate_data_key(self):
+                    return b"k" * 32, b"wrapped-integration-key", "integration-kms-v1"
+
+                def decrypt_data_key(self, *, wrapped_key, key_version):
+                    assert wrapped_key == b"wrapped-integration-key"
+                    assert key_version == "integration-kms-v1"
+                    return b"k" * 32
+
+            credential_key_provider = _PaymentCredentialKeyProvider()
+
             def create_gateway_account(provider, account_key):
                 connection.execute(
                     """
@@ -6291,16 +6310,36 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                     """,
                     (tenant_id, provider, account_key, operator_id, operator_id),
                 )
+                if provider == "sslcommerz":
+                    encrypted = encrypt_gateway_credentials(
+                        {
+                            "store_id": "integration-store",
+                            "store_passwd": "integration-store-password",
+                            "environment": "sandbox",
+                        },
+                        tenant_id=tenant_id,
+                        provider=provider,
+                        account_key=account_key,
+                        credential_version=1,
+                        key_provider=credential_key_provider,
+                    )
+                    ciphertext = encrypted.ciphertext
+                    nonce = encrypted.nonce
+                    wrapped_key = encrypted.wrapped_data_key
+                    kms_key_version = encrypted.key_version
+                else:
+                    ciphertext, nonce = b"c" * 32, b"n" * 12
+                    wrapped_key, kms_key_version = b"wrapped-key", "integration-kms-v1"
                 connection.execute(
                     """
                     INSERT INTO payment_gateway_credential_versions (
                         tenant_id, provider, account_key, credential_version,
                         ciphertext, nonce, wrapped_data_key, kms_key_version, created_by
-                    ) VALUES (%s, %s, %s, 1, %s, %s, %s, 'integration-kms-v1', %s)
+                    ) VALUES (%s, %s, %s, 1, %s, %s, %s, %s, %s)
                     """,
                     (
                         tenant_id, provider, account_key,
-                        b"c" * 32, b"n" * 12, b"wrapped-key", operator_id,
+                        ciphertext, nonce, wrapped_key, kms_key_version, operator_id,
                     ),
                 )
                 connection.execute(
@@ -6524,6 +6563,79 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             ).fetchone()[0]
             assert payment_count == 0
             assert intent_status == "pending"
+
+        adapter_validation_id = f"adapter-validation-{suffix}"
+        adapter_transaction_id = f"adapter-bank-transaction-{suffix}"
+        adapter_transaction_at = datetime.now(UTC).isoformat()
+
+        class _SSLCommerzIntegrationClient:
+            def query_transaction(self, *, transaction_id):
+                return [
+                    SSLCommerzTransactionQuery(
+                        transaction_id=transaction_id,
+                        status="VALID",
+                        validation_id=adapter_validation_id,
+                    )
+                ]
+
+            def validate_notification(self, *, notification):
+                assert notification["tran_id"] == f"SSL-{suffix}-B"
+                assert notification["val_id"] == adapter_validation_id
+                return SSLCommerzValidation(
+                    validation_id=adapter_validation_id,
+                    transaction_id=f"SSL-{suffix}-B",
+                    bank_transaction_id=adapter_transaction_id,
+                    status="VALID",
+                    amount=Decimal("500.00"),
+                    currency="BDT",
+                    risk_level=1,
+                    transaction_at=adapter_transaction_at,
+                )
+
+        provider_client = _SSLCommerzIntegrationClient()
+        pool = ConnectionPool(
+            conninfo=DATABASE_URL, min_size=1, max_size=2, timeout=5, open=False,
+        )
+        pool.open(wait=True, timeout=10)
+        try:
+            sslcommerz_reconciler = create_sslcommerz_reconciler(
+                pool=pool,
+                credential_key_provider_factory=lambda: credential_key_provider,
+                client_factory=lambda credentials: provider_client,
+            )
+            reconciliation_job = {
+                "tenant_id": tenant_id,
+                "intent_id": ssl_intent_ids[1],
+                "provider": "sslcommerz",
+                "account_key": ssl_account_key,
+            }
+            first_adapter_result = sslcommerz_reconciler(reconciliation_job)
+            duplicate_adapter_result = sslcommerz_reconciler(reconciliation_job)
+            assert first_adapter_result["outcome"] == "review_required"
+            assert first_adapter_result["error_code"] == "provider_risk_review_required"
+            assert duplicate_adapter_result["outcome"] == "review_required"
+            with pool.connection() as pooled_connection:
+                adapter_review = pooled_connection.execute(
+                    """
+                    SELECT status, payload_digest
+                      FROM payment_gateway_risk_reviews
+                     WHERE tenant_id = %s AND provider = 'sslcommerz'
+                       AND gateway_account_key = %s AND provider_validation_id = %s
+                    """,
+                    (tenant_id, ssl_account_key, adapter_validation_id),
+                ).fetchone()
+                assert adapter_review is not None
+                assert adapter_review[0] == "pending"
+                adapter_payment_count = pooled_connection.execute(
+                    """
+                    SELECT count(*) FROM payments
+                     WHERE tenant_id = %s AND payment_intent_id = %s
+                    """,
+                    (tenant_id, ssl_intent_ids[1]),
+                ).fetchone()[0]
+                assert adapter_payment_count == 0
+        finally:
+            pool.close()
     finally:
         second_worker.close()
         first_worker.close()
