@@ -6214,7 +6214,10 @@ def test_read_only_journal_list_and_detail_are_tenant_scoped():
 
 
 def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
+    from decimal import Decimal
+
     from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.payments import record_gateway_risk_review
     from isp_radius.persistence.payment_reconciliation_repository import (
         enqueue_payment_reconciliation,
         finish_payment_reconciliation_job,
@@ -6464,6 +6467,63 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             assert finish_payment_reconciliation_job(
                 connection, job=stripe_batch[0], outcome="confirmed",
             ) is False
+
+        occurred_at = datetime.now(UTC)
+        validation_id = f"validation-{suffix}"
+        transaction_id = f"bank-transaction-{suffix}"
+        evidence_digest = "b" * 64
+        risk_evidence = {
+            "tenant_id": tenant_id,
+            "provider": "sslcommerz",
+            "gateway_account_key": ssl_account_key,
+            "provider_order_reference": f"SSL-{suffix}-A",
+            "provider_validation_id": validation_id,
+            "external_transaction_id": transaction_id,
+            "amount": Decimal("500.00"),
+            "currency": "BDT",
+            "occurred_at": occurred_at,
+            "payload_digest": evidence_digest,
+        }
+        with connection.transaction():
+            first_review = record_gateway_risk_review(connection, **risk_evidence)
+        with connection.transaction():
+            duplicate_review = record_gateway_risk_review(connection, **risk_evidence)
+        assert first_review["duplicate"] is False
+        assert duplicate_review["duplicate"] is True
+        assert duplicate_review["risk_review_id"] == first_review["risk_review_id"]
+
+        with pytest.raises(ValueError, match="different evidence"), connection.transaction():
+            record_gateway_risk_review(
+                connection, **{**risk_evidence, "payload_digest": "c" * 64},
+            )
+
+        with connection.transaction():
+            review = connection.execute(
+                """
+                SELECT status, payload_digest
+                  FROM payment_gateway_risk_reviews
+                 WHERE tenant_id = %s AND provider = 'sslcommerz'
+                   AND gateway_account_key = %s AND provider_validation_id = %s
+                """,
+                (tenant_id, ssl_account_key, validation_id),
+            ).fetchone()
+            assert review == ("pending", evidence_digest)
+            payment_count = connection.execute(
+                """
+                SELECT count(*) FROM payments
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, ssl_intent_ids[0]),
+            ).fetchone()[0]
+            intent_status = connection.execute(
+                """
+                SELECT status FROM payment_intents
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, ssl_intent_ids[0]),
+            ).fetchone()[0]
+            assert payment_count == 0
+            assert intent_status == "pending"
     finally:
         second_worker.close()
         first_worker.close()
