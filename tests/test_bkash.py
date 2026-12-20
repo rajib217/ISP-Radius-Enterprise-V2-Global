@@ -268,3 +268,16 @@ def test_provider_response_duplicate_json_keys_are_rejected():
 
     with pytest.raises(BkashError, match="invalid JSON"):
         _json_object(b'{"statusCode":"0000","statusCode":"0001"}')
+
+
+
+def test_grant_token_accepts_numeric_refresh_token_from_documented_response():
+    opener = FakeOpener([{
+        "statusCode": "0000",
+        "id_token": "access-token-value-0123456789",
+        "refresh_token": 12345678901234567890123456789012,
+        "expires_in": "3600",
+    }])
+    client = BkashTokenizedCheckoutClient(credentials(), opener_factory=lambda: opener)
+    result = client.grant_token()
+    assert result.refresh_token == "12345678901234567890123456789012"
