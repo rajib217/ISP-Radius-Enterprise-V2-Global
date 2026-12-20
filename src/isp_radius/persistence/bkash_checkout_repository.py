@@ -183,6 +183,15 @@ def complete_bkash_checkout(
            SET status = 'created', provider_payment_id = %s,
                checkout_url = %s, lease_expires_at = NULL, terminal_at = now()
          WHERE tenant_id = %s AND id = %s AND status = 'creating'
+           AND EXISTS (
+               SELECT 1
+                 FROM payment_gateway_accounts account
+                WHERE account.tenant_id = bkash_checkout_sessions.tenant_id
+                  AND account.provider = 'bkash'
+                  AND account.account_key = bkash_checkout_sessions.gateway_account_key
+                  AND account.status = 'active'
+                  AND account.active_credential_version = bkash_checkout_sessions.credential_version
+           )
         """,
         (provider_payment_id, checkout_url, tenant, session),
     )
