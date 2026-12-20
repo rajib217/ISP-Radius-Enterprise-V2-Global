@@ -19,8 +19,10 @@ def test_disabled_provider_registry_is_empty_and_immutable():
 
 def test_enabled_registry_registers_only_server_owned_sslcommerz(monkeypatch):
     observed = []
+
     def adapter(job):
         return {"outcome": "pending"}
+
     monkeypatch.setattr(
         registry,
         "create_sslcommerz_reconciler",
