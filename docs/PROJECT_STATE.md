@@ -2,6 +2,9 @@
 
 Last updated: 2026-12-21
 
+- SSLCommerz production-boundary hardening is ported onto the current mainline in PR #128: checkout redirects are pinned to the credential environment and standard HTTPS port; IPN bodies are streamed with a 32 KiB cap and checkout JSON with a 1 KiB cap. Live mode remains disabled and official sandbox certification remains external.
+
+
 ## Repository
 - Project: ISP RADIUS Enterprise V2
 - Repository: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global

@@ -33,6 +33,12 @@
 - [x] Add a versioned protocol capability contract and representative PAP, CHAP, MS-CHAPv2 and EAP request-attribute fixtures.
 - [x] Add and pass a containerized FreeRADIUS 3.2.11 REST/PAP integration test covering config parsing, PAP accept/reject, unsupported-method rejection and accounting Start forwarding.
 
+### SSLCommerz production-boundary hardening
+- [x] Pin checkout redirects to the exact sandbox/live merchant host and standard HTTPS port.
+- [x] Bound IPN bodies while streaming to 32 KiB, including chunked requests without Content-Length.
+- [x] Bound operator checkout JSON to 1 KiB and add regression tests for oversized bodies and environment-crossing redirects.
+- [ ] Complete official SSLCommerz sandbox certification and obtain production approval.
+
 ## Payment gateway reconciliation
 - [x] Add durable tenant-scoped reconciliation jobs with fenced leases and append-only attempts.
 - [x] Add provider-filtered claims and immutable server-owned adapter registry to prevent cross-provider job consumption.
