@@ -613,3 +613,15 @@ Last updated: 2026-12-18
 - Remaining external gate: an eligible merchant must execute the real test-mode flow and provide redacted provider-side evidence. No Stripe credentials should be shared in chat.
 - Stripe's supported-country list does not currently include Bangladesh. Direct local merchant activation is unavailable; production requires a genuinely eligible entity and Stripe approval in a supported market.
 - `STRIPE_LIVE_ENABLED` remains false. The PR stays draft and must not be merged or live-enabled based only on deterministic tests or CI.
+
+
+## bKash Tokenized Checkout implementation status
+
+- Active branch: `feature/bkash-tokenized-checkout-v1`, stacked on Stripe PR #115 to preserve migration ordering. The bKash PR must target the Stripe branch until #115 is merged; then retarget/rebase to `main`.
+- The first adapter profile is pinned to Tokenized Checkout `v1.2.0-beta`. The current bKash developer portal recommends redirect-based Tokenized Checkout and TLS 1.2 or higher. Before sandbox certification, compare the implementation against the exact current merchant-onboarding pack and do not mix API versions.
+- Added `src/isp_radius/billing/bkash.py`: fixed-host HTTPS client for grant/refresh token, Create Payment, Execute Payment and Query Payment; strict BDT amount precision; provider payment/checkout URL validation; exact invoice/payment/amount/currency/status reconciliation; canonical verified event generation.
+- Added `src/isp_radius/persistence/bkash_checkout_repository.py`: one checkout reservation per tenant payment intent, verified contact-version binding, safe creation lease and KMS-encrypted access/refresh token cache with a database refresh lease fenced across workers.
+- Added migrations `0052_bkash_checkout_sessions_v1.sql` and `0053_bkash_token_cache_v1.sql`. The checkout row binds the active merchant credential version and provider payment ID. Token cache ciphertext is encrypted with the existing payment-credential KMS envelope contract; token values are never plaintext database columns.
+- Added `src/isp_radius/api/bkash.py`: MFA/CSRF/Origin-protected operator checkout and account-scoped callback. The callback is explicitly untrusted and unsigned; Execute/Query reconciliation is required. Only a matching `Completed` provider response enters `process_verified_gateway_event`. The browser cannot provide amount, invoice, tenant, merchant account or callback URL.
+- Added deterministic client/API tests in `tests/test_bkash.py` and `tests/test_bkash_api.py`. PostgreSQL migration/lease concurrency tests, CI on the exact branch head and official merchant sandbox certification remain open.
+- `BKASH_LIVE_ENABLED` defaults to false. Do not activate live mode before provider onboarding confirmation, official sandbox evidence, reconciliation signoff and explicit production approval.
