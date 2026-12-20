@@ -590,7 +590,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add migration `0053_bkash_token_cache_v1.sql` for encrypted token cache persistence and refresh-lease identity.
 - [x] Add authenticated operator checkout endpoint and account-scoped browser callback. Callback fields are untrusted; only provider Query Payment `Completed` facts that match payment ID, invoice, amount, BDT currency and transaction ID may enter `process_verified_gateway_event`.
 - [x] Add deterministic adapter and API tests for token grant/refresh, checkout URL validation, BDT/order mismatches, forged success callbacks, Execute/Query reconciliation, duplicate callback fields and credential rotation.
-- [ ] Add real-PostgreSQL tests for migrations 0052/0053, checkout lease/replay/contact invalidation and concurrent token refresh fencing.
-- [ ] Run unit, Ruff, PostgreSQL integration, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI on the exact final PR head; fix every failure before review.
+- [x] Add real-PostgreSQL tests for migrations 0052/0053, checkout lease/replay/contact invalidation, abandoned token-lease recovery and two-session token-refresh serialization.
+- [x] Run unit, Ruff, PostgreSQL integration, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI on code head `dab2d063840244aa123cbb4c54d0c2c20a02ccae`; all checks passed, including 766 tests.
 - [ ] Confirm the exact API profile, endpoint hosts, callback fields and token semantics against the merchant's current official onboarding pack; then complete official bKash sandbox certification with redacted evidence.
 - [ ] Keep `BKASH_LIVE_ENABLED=false` until sandbox evidence, reconciliation operations and explicit production approval are complete.
