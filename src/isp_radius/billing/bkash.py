@@ -94,7 +94,7 @@ class BkashCredentials:
         ):
             if not isinstance(value, str) or not 1 <= len(value) <= maximum or value != value.strip():
                 raise ValueError(f"bKash {field} is invalid")
-        if any(character in self.username + self.password for character in "\\r\\n"):
+        if any(character in self.username + self.password for character in "\r\n"):
             raise ValueError("bKash username or password contains an invalid header character")
         if self.environment not in {"sandbox", "live"}:
             raise ValueError("bKash environment must be sandbox or live")
