@@ -269,6 +269,14 @@ def get_bkash_access_token(
     version = int(account["credential_version"])
     lease_id = str(uuid4())
     with connection.transaction():
+        active = resolve_active_payment_gateway_credential(
+            connection, provider="bkash", account_key=account_key,
+        )
+        if (
+            active is None or str(active["tenant_id"]) != tenant
+            or int(active["credential_version"]) != version
+        ):
+            raise ValueError("bKash token cache requires the active merchant credential version")
         row = connection.execute(
             """
             SELECT ciphertext, nonce, wrapped_data_key, kms_key_version,
