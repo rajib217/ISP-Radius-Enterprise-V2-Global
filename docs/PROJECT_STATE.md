@@ -1,6 +1,7 @@
 # Project State
 
 Last updated: 2026-12-21
+- bKash Tokenized Checkout is being ported to the current mainline in PR #130 with migrations 0054 (checkout sessions) and 0055 (encrypted token cache). The flow treats browser returns as untrusted signals and requires server-side Execute/Query reconciliation before canonical payment processing. Official merchant sandbox certification and production approval remain outstanding; live processing stays disabled.
 - Stripe Checkout and signed webhook integration is being ported to the current mainline in PR #129 with migration 0053 (after reconciliation migration 0052). It validates raw-body signatures, merchant account, provider object, tenant/intent/order/amount/currency and canonical event idempotency. Stripe live mode remains disabled; direct Stripe onboarding is not available to Bangladesh-registered businesses, so only an eligible authorized merchant may certify test mode.
 
 - SSLCommerz production-boundary hardening is ported onto the current mainline in PR #128: checkout redirects are pinned to the credential environment and standard HTTPS port; IPN bodies are streamed with a 32 KiB cap and checkout JSON with a 1 KiB cap. Live mode remains disabled and official sandbox certification remains external.

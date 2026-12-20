@@ -31,6 +31,7 @@ from isp_radius.api.accounting_configuration import create_accounting_configurat
 from isp_radius.api.accounting_report_schedules import create_accounting_report_schedule_router
 from isp_radius.api.accounting_reports import create_accounting_reports_router
 from isp_radius.api.allocations import create_allocation_router
+from isp_radius.api.bkash import create_bkash_router
 from isp_radius.api.credit_notes import create_credit_note_router
 from isp_radius.api.debit_notes import create_debit_note_router
 from isp_radius.api.fiscal_periods import create_fiscal_period_router
@@ -2710,6 +2711,16 @@ app.include_router(
 # Stripe uses signed raw-body webhooks and provider-object settlement reconciliation.
 app.include_router(
     create_stripe_router(
+        database_dependency=_database_connection,
+        require_permission=require_operator_permission,
+        csrf_guard=_operator_csrf_guard,
+        origin_guard=_operator_origin_guard,
+    )
+)
+
+# bKash browser returns are signals only; settlement requires Execute/Query reconciliation.
+app.include_router(
+    create_bkash_router(
         database_dependency=_database_connection,
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,

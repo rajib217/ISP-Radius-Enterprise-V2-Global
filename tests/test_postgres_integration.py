@@ -3,6 +3,7 @@
 These tests run in CI against PostgreSQL 16. Local runs skip when DATABASE_URL
 or psycopg is unavailable.
 """
+import hashlib
 import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -2558,6 +2559,230 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     subscriber_contact_version=contact_version,
                 )
 
+            # bKash Tokenized Checkout has its own session table and encrypted
+            # token cache. Token refresh is serialized across workers by a fenced lease.
+            from isp_radius.billing.bkash import BkashToken
+            from isp_radius.persistence.bkash_checkout_repository import (
+                complete_bkash_checkout,
+                get_bkash_access_token,
+                reserve_bkash_checkout,
+            )
+            bkash_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="bkash", account_key="bkash-main",
+            )
+            bkash_encrypted = encrypt_gateway_credentials(
+                {
+                    "app_key": "bkash-test-app-key",
+                    "app_secret": "bkash-test-app-secret",
+                    "username": "bkash-test-user",
+                    "password": "bkash-test-password",
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="bkash", account_key="bkash-main",
+                credential_version=bkash_version,
+                key_provider=_PaymentCredentialKeyProvider(),
+            )
+            with connection.transaction():
+                bkash_account = create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="bkash", account_key="bkash-main",
+                    credential_version=bkash_version, encrypted=bkash_encrypted,
+                )
+            assert bkash_account["credential_version"] == 1
+
+            bkash_expiry = datetime.now(UTC) + timedelta(hours=2)
+            bkash_intent = create_payment_intent(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                created_by=operator_id, idempotency_key="bkash-checkout-integration-001",
+                provider="bkash", gateway_account_key="bkash-main",
+                provider_order_reference="BKASH-ORDER-1001",
+                amount=Decimal("125.5000"), currency="BDT", expires_at=bkash_expiry,
+            )
+            bkash_contact_digest = hashlib.sha256(
+                f"{tenant_id}:{subscriber_id}:{contact_version}".encode()
+            ).hexdigest()
+            with connection.transaction():
+                bkash_reservation = reserve_bkash_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(bkash_intent["id"]),
+                    actor_user_id=operator_id, credential_version=bkash_version,
+                    customer_data_digest=bkash_contact_digest,
+                    subscriber_contact_version=contact_version,
+                )
+            assert bkash_reservation["status"] == "creating"
+            assert bkash_reservation["amount"] == Decimal("125.5000")
+            assert bkash_reservation["currency"] == "BDT"
+            assert bkash_reservation["order_reference"] == "BKASH-ORDER-1001"
+
+            bkash_checkout_url = (
+                "https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365492"
+            )
+            with connection.transaction():
+                complete_bkash_checkout(
+                    connection, tenant_id=tenant_id,
+                    session_id=str(bkash_reservation["session_id"]),
+                    provider_payment_id="TR0001VK1565072365492",
+                    checkout_url=bkash_checkout_url,
+                )
+            with connection.transaction():
+                bkash_retry = reserve_bkash_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(bkash_intent["id"]),
+                    actor_user_id=operator_id, credential_version=bkash_version,
+                    customer_data_digest=bkash_contact_digest,
+                    subscriber_contact_version=contact_version,
+                )
+            assert bkash_retry["status"] == "created"
+            assert bkash_retry["duplicate"] is True
+            assert bkash_retry["provider_payment_id"] == "TR0001VK1565072365492"
+            assert bkash_retry["checkout_url"] == bkash_checkout_url
+            with pytest.raises(psycopg.errors.RaiseException, match="immutable"), connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE bkash_checkout_sessions
+                       SET checkout_url = 'https://merchantdemo.sandbox.bka.sh/checkout?tampered=1'
+                     WHERE tenant_id = %s AND payment_intent_id = %s
+                    """,
+                    (tenant_id, bkash_intent["id"]),
+                )
+
+            class _BkashTokenClient:
+                def __init__(self):
+                    self.grants = 0
+                    self.refreshes = 0
+
+                def _token(self, prefix):
+                    now = datetime.now(UTC)
+                    return BkashToken(
+                        id_token=prefix + "-access-token-0123456789",
+                        refresh_token=prefix + "-refresh-token-0123456789",
+                        expires_at=now + timedelta(hours=1),
+                        refresh_expires_at=now + timedelta(days=28),
+                    )
+
+                def grant_token(self):
+                    self.grants += 1
+                    return self._token("grant")
+
+                def refresh_token(self, _refresh_token):
+                    self.refreshes += 1
+                    return self._token("refresh")
+
+            bkash_token_client = _BkashTokenClient()
+            bkash_token_account = {
+                "tenant_id": tenant_id, "account_key": "bkash-main",
+                "credential_version": bkash_version,
+            }
+            first_bkash_token = get_bkash_access_token(
+                connection, account=bkash_token_account, credentials=object(),
+                client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
+            )
+            cached_bkash_token = get_bkash_access_token(
+                connection, account=bkash_token_account, credentials=object(),
+                client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
+            )
+            assert first_bkash_token.id_token == cached_bkash_token.id_token
+            assert bkash_token_client.grants == 1
+            assert bkash_token_client.refreshes == 0
+            token_cache_row = connection.execute(
+                """
+                SELECT ciphertext, nonce, wrapped_data_key, access_expires_at,
+                       refresh_expires_at, lease_id, lease_expires_at
+                  FROM bkash_token_cache
+                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
+                   AND credential_version = %s
+                """,
+                (tenant_id, bkash_version),
+            ).fetchone()
+            assert token_cache_row[0] is not None
+            assert first_bkash_token.id_token.encode() not in bytes(token_cache_row[0])
+            assert token_cache_row[5] is None and token_cache_row[6] is None
+
+            connection.execute(
+                """
+                UPDATE bkash_token_cache
+                   SET access_expires_at = now() - interval '2 minutes'
+                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
+                   AND credential_version = %s
+                """,
+                (tenant_id, bkash_version),
+            )
+            refreshed_bkash_token = get_bkash_access_token(
+                connection, account=bkash_token_account, credentials=object(),
+                client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
+            )
+            assert refreshed_bkash_token.id_token.startswith("refresh-")
+            assert bkash_token_client.refreshes == 1
+
+            connection.execute(
+                """
+                UPDATE bkash_token_cache
+                   SET access_expires_at = now() - interval '2 minutes',
+                       lease_id = %s, lease_expires_at = now() + interval '1 minute'
+                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
+                   AND credential_version = %s
+                """,
+                (str(uuid4()), tenant_id, bkash_version),
+            )
+            reclaimed_bkash_token = get_bkash_access_token(
+                connection, account=bkash_token_account, credentials=object(),
+                client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
+            )
+            assert reclaimed_bkash_token.id_token.startswith("refresh-")
+            assert bkash_token_client.refreshes == 2
+            reclaimed_lease = connection.execute(
+                """
+                SELECT lease_id, lease_expires_at
+                  FROM bkash_token_cache
+                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
+                   AND credential_version = %s
+                """,
+                (tenant_id, bkash_version),
+            ).fetchone()
+            assert reclaimed_lease == (None, None)
+
+            pending_bkash_intent = create_payment_intent(
+                connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
+                created_by=operator_id, idempotency_key="bkash-contact-rotation-002",
+                provider="bkash", gateway_account_key="bkash-main",
+                provider_order_reference="BKASH-ORDER-1002",
+                amount=Decimal("50.0000"), currency="BDT", expires_at=bkash_expiry,
+            )
+            with connection.transaction():
+                pending_bkash_reservation = reserve_bkash_checkout(
+                    connection, tenant_id=tenant_id, intent_id=str(pending_bkash_intent["id"]),
+                    actor_user_id=operator_id, credential_version=bkash_version,
+                    customer_data_digest="d" * 64,
+                    subscriber_contact_version=contact_version,
+                )
+
+            rotated_bkash_version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="bkash", account_key="bkash-main",
+            )
+            rotated_bkash_encrypted = encrypt_gateway_credentials(
+                {
+                    "app_key": "bkash-test-app-key-rotated",
+                    "app_secret": "bkash-test-app-secret-rotated",
+                    "username": "bkash-test-user",
+                    "password": "bkash-test-password",
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="bkash", account_key="bkash-main",
+                credential_version=rotated_bkash_version,
+                key_provider=_PaymentCredentialKeyProvider(),
+            )
+            with connection.transaction():
+                create_or_rotate_payment_gateway_credentials(
+                    connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                    provider="bkash", account_key="bkash-main",
+                    credential_version=rotated_bkash_version, encrypted=rotated_bkash_encrypted,
+                )
+            with pytest.raises(ValueError, match="reservation is no longer active"), connection.transaction():
+                complete_bkash_checkout(
+                    connection, tenant_id=tenant_id,
+                    session_id=str(pending_bkash_reservation["session_id"]),
+                    provider_payment_id="TR0001VK1565072365493",
+                    checkout_url="https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365493",
+                )
+
             # A contact change during a second checkout's creation lease invalidates
             # the lease. A provider result can no longer be committed or returned.
             pending_contact_intent = create_payment_intent(
@@ -2606,6 +2831,26 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 (tenant_id, pending_contact_intent["id"]),
             ).fetchone()
             assert invalidated_checkout == ("unknown", None)
+
+            invalidated_stripe_checkout = connection.execute(
+                """
+                SELECT status, lease_expires_at
+                  FROM stripe_checkout_sessions
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, pending_stripe_intent["id"]),
+            ).fetchone()
+            assert invalidated_stripe_checkout == ("unknown", None)
+
+            invalidated_bkash_checkout = connection.execute(
+                """
+                SELECT status, lease_expires_at
+                  FROM bkash_checkout_sessions
+                 WHERE tenant_id = %s AND payment_intent_id = %s
+                """,
+                (tenant_id, pending_bkash_intent["id"]),
+            ).fetchone()
+            assert invalidated_bkash_checkout == ("unknown", None)
 
 
             intent = create_payment_intent(
@@ -3067,7 +3312,6 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
 
         # Exercise signed Stripe webhook intake against PostgreSQL and prove
         # distinct provider event IDs for the same transaction still post once.
-        import hashlib
         import hmac
         import json
 
@@ -7013,4 +7257,189 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
     finally:
         second_worker.close()
         first_worker.close()
+        connection.close()
+
+
+def test_bkash_token_refresh_is_serialized_across_postgres_sessions():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.bkash import BkashToken
+    from isp_radius.persistence.bkash_checkout_repository import get_bkash_access_token
+    from isp_radius.persistence.payment_gateway_credentials_repository import (
+        create_or_rotate_payment_gateway_credentials,
+        get_next_payment_gateway_credential_version,
+    )
+    from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+
+    class _KeyProvider:
+        def generate_data_key(self):
+            return b"z" * 32, b"wrapped-bkash-concurrency-key", "test-bkash-concurrency-kms"
+
+        def decrypt_data_key(self, *, wrapped_key, key_version):
+            assert wrapped_key == b"wrapped-bkash-concurrency-key"
+            assert key_version == "test-bkash-concurrency-kms"
+            return b"z" * 32
+
+    class _SeedTokenClient:
+        def grant_token(self):
+            now = datetime.now(UTC)
+            return BkashToken(
+                id_token="seed-access-token-0123456789",
+                refresh_token="seed-refresh-token-0123456789",
+                expires_at=now + timedelta(hours=1),
+                refresh_expires_at=now + timedelta(days=28),
+            )
+
+        def refresh_token(self, _refresh_token):
+            raise AssertionError("initial token setup must use grant")
+
+    class _BlockingRefreshClient:
+        def __init__(self):
+            self.refreshes = 0
+
+        def refresh_token(self, _refresh_token):
+            self.refreshes += 1
+            refresh_started.set()
+            if not allow_refresh.wait(timeout=15):
+                raise TimeoutError("test did not release bKash token refresh")
+            now = datetime.now(UTC)
+            return BkashToken(
+                id_token="concurrent-access-token-0123456789",
+                refresh_token="concurrent-refresh-token-0123456789",
+                expires_at=now + timedelta(hours=1),
+                refresh_expires_at=now + timedelta(days=28),
+            )
+
+        def grant_token(self):
+            raise AssertionError("concurrent refresh must not fall back to grant")
+
+    class _NoRefreshExpectedClient:
+        def refresh_token(self, _refresh_token):
+            raise AssertionError("second worker must reuse the first worker's token")
+
+        def grant_token(self):
+            raise AssertionError("second worker must reuse the first worker's token")
+
+    tenant_id = str(uuid4())
+    operator_id = str(uuid4())
+    account_key = f"bkash-{uuid4().hex[:12]}"
+    key_provider = _KeyProvider()
+    connection = psycopg.connect(DATABASE_URL)
+    second_connection = None
+    try:
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO tenants (id, name, slug, default_currency, timezone)
+                VALUES (%s, 'bKash Concurrency Tenant', %s, 'BDT', 'Asia/Dhaka')
+                """,
+                (tenant_id, f"bkash-concurrency-{tenant_id[:8]}"),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_users (id, email, password_hash)
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    operator_id, f"bkash-concurrency-{operator_id[:8]}@example.test",
+                    hash_subscriber_password("bkash-concurrency-password"),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO operator_tenant_memberships (tenant_id, user_id, role)
+                VALUES (%s, %s, 'billing')
+                """,
+                (tenant_id, operator_id),
+            )
+            version = get_next_payment_gateway_credential_version(
+                connection, tenant_id=tenant_id, provider="bkash", account_key=account_key,
+            )
+            encrypted = encrypt_gateway_credentials(
+                {
+                    "app_key": "bkash-concurrency-app-key",
+                    "app_secret": "bkash-concurrency-app-secret",
+                    "username": "bkash-concurrency-user",
+                    "password": "bkash-concurrency-password",
+                    "environment": "sandbox",
+                },
+                tenant_id=tenant_id, provider="bkash", account_key=account_key,
+                credential_version=version, key_provider=key_provider,
+            )
+            create_or_rotate_payment_gateway_credentials(
+                connection, tenant_id=tenant_id, actor_user_id=operator_id,
+                provider="bkash", account_key=account_key,
+                credential_version=version, encrypted=encrypted,
+            )
+
+        account = {
+            "tenant_id": tenant_id,
+            "account_key": account_key,
+            "credential_version": version,
+        }
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO bkash_token_cache (
+                    tenant_id, gateway_account_key, credential_version,
+                    lease_id, lease_expires_at
+                ) VALUES (%s, %s, %s, %s, now() + interval '1 minute')
+                """,
+                (tenant_id, account_key, version, str(uuid4())),
+            )
+        get_bkash_access_token(
+            connection, account=account, credentials=object(),
+            client=_SeedTokenClient(), key_provider=key_provider,
+        )
+        with connection.transaction():
+            connection.execute(
+                """
+                UPDATE bkash_token_cache
+                   SET access_expires_at = now() - interval '2 minutes'
+                 WHERE tenant_id = %s AND gateway_account_key = %s
+                   AND credential_version = %s
+                """,
+                (tenant_id, account_key, version),
+            )
+
+        second_connection = psycopg.connect(DATABASE_URL)
+        refresh_started = Event()
+        allow_refresh = Event()
+        blocking_client = _BlockingRefreshClient()
+        lock_key = f"bkash-token:{tenant_id}:{account_key}:{version}"
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_future = executor.submit(
+                get_bkash_access_token,
+                connection,
+                account=account,
+                credentials=object(),
+                client=blocking_client,
+                key_provider=key_provider,
+            )
+            assert refresh_started.wait(timeout=10)
+            with second_connection.transaction():
+                lock_available = second_connection.execute(
+                    "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))",
+                    (lock_key,),
+                ).fetchone()[0]
+            assert lock_available is False
+            second_future = executor.submit(
+                get_bkash_access_token,
+                second_connection,
+                account=account,
+                credentials=object(),
+                client=_NoRefreshExpectedClient(),
+                key_provider=key_provider,
+            )
+            allow_refresh.set()
+            first_token = first_future.result(timeout=25)
+            second_token = second_future.result(timeout=25)
+        assert blocking_client.refreshes == 1
+        assert first_token.id_token == second_token.id_token
+        assert first_token.id_token == "concurrent-access-token-0123456789"
+    finally:
+        if second_connection is not None:
+            second_connection.close()
         connection.close()

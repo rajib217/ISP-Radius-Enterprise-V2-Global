@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0053 in filename order.
+- Apply every numbered migration from 0001 through 0055 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -313,3 +313,18 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Signed Stripe webhook intake verifies the raw request body, timestamp tolerance and account-specific webhook secret before provider-object reconciliation.
 - Distinct Stripe event IDs for the same provider transaction remain idempotent at the canonical verified-payment processor. Tenant, intent, merchant account, order reference, amount and currency must match before posting.
 - The migration is numbered 0053 because the payment reconciliation queue migration 0052 is already present on the mainline. Stripe live processing remains disabled pending eligible merchant onboarding, test-mode certification and explicit production approval.
+
+
+## 0054: bKash Tokenized Checkout sessions
+
+- Adds a separate tenant-scoped bKash checkout session table bound to one pending BDT payment intent, exact active merchant account/credential version and verified subscriber-contact profile version.
+- Enforces one checkout session per payment intent, a bounded creation lease, provider payment ID uniqueness, fixed provider-host checkout URL constraints and immutable terminal evidence.
+- Contact profile changes invalidate only in-progress bKash creation leases. An unknown session with a known provider payment ID can transition to completed only after server-side Execute/Query reconciliation.
+- Browser callback parameters are untrusted navigation hints, never settlement evidence. The API must reconcile payment ID, transaction ID, merchant invoice/order reference, amount, BDT currency and merchant account before invoking the verified payment processor.
+
+## 0055: Encrypted bKash token cache
+
+- Stores bKash access/refresh token bundles only as KMS envelope-encrypted ciphertext bound to tenant, merchant account and exact credential version.
+- PostgreSQL advisory locks serialize token grant/refresh across API workers without holding a database transaction during provider calls. UUID-fenced leases protect token cache updates and can be reclaimed after worker loss.
+- Credential rotation creates a separate cache identity; only the active credential version may refresh or use tokens.
+- The token cache is operational state, not payment evidence. Token fields must never appear in logs, audit metadata, API responses or browser code. Official merchant sandbox certification remains a separate gate.
