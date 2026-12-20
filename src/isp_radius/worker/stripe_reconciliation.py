@@ -87,18 +87,27 @@ def create_stripe_reconciler(
             provider != "stripe"
             or intent_account_key != account_key
             or intent_status not in {"pending", "confirmed"}
-            or checkout_account_key != account_key
-            or checkout_credential_version != active_version
             or active_version != credential_version
         ):
             return {"outcome": "review_required", "error_code": "intent_binding_mismatch"}
+        if checkout_status is None:
+            return {
+                "outcome": "unknown",
+                "error_code": "stripe_checkout_session_missing",
+                "provider_status": "MISSING",
+            }
         if checkout_status == "failed":
             return {"outcome": "failed", "provider_status": "CHECKOUT_FAILED"}
+        if (
+            checkout_account_key != account_key
+            or checkout_credential_version != active_version
+        ):
+            return {"outcome": "review_required", "error_code": "checkout_binding_mismatch"}
         if checkout_status != "created" or not isinstance(provider_session_id, str):
             return {
                 "outcome": "unknown",
                 "error_code": "stripe_checkout_session_not_ready",
-                "provider_status": str(checkout_status or "MISSING"),
+                "provider_status": str(checkout_status),
             }
 
         if credential_key_provider_factory is None:
