@@ -4,8 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from contextlib import suppress
 from collections.abc import Callable
+from contextlib import suppress
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
