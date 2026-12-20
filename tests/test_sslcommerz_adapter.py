@@ -110,7 +110,7 @@ def test_checkout_rejects_out_of_range_amount_and_untrusted_redirect_host():
         "customer_email": "customer@example.test",
         "customer_phone": "+8801700000000",
     }
-    with pytest.raises(SSLCommerzError, match="trusted"):
+    with pytest.raises(SSLCommerzError, match="configured merchant environment"):
         client.create_checkout(**args)
     with pytest.raises(SSLCommerzError, match="limits"):
         client.create_checkout(**{**args, "amount": __import__("decimal").Decimal("9.99")})
