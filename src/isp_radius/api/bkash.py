@@ -203,6 +203,8 @@ def create_bkash_router(
             ):
                 raise HTTPException(status_code=503, detail="bKash public callback URL is not configured")
             callback_url = f"{callback_base}/payments/bkash/callback/{account_key}"
+            if len(callback_url) > 255:
+                raise HTTPException(status_code=503, detail="bKash callback URL exceeds provider limits")
             contact_digest = hashlib.sha256(
                 f"{principal.tenant_id}:{subscriber_id}:{contact_metadata['contact_version']}".encode()
             ).hexdigest()
