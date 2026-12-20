@@ -601,3 +601,15 @@ Last updated: 2026-12-18
 
 - Webhook settlement now requires the Checkout Session's persisted credential version to match the currently active merchant credential version. A session created under an older credential version fails closed before provider-object reconciliation.
 - Added API coverage for credential rotation and PostgreSQL settlement cases for wrong amount, currency, order reference and cross-tenant event metadata. These cases must not create additional payments.
+
+
+## Stripe Checkout PR #115 current release status
+
+- Active branch: `feature/stripe-checkout-webhook-v1`; draft PR: https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/pull/115.
+- Implementation includes migration 0051, tenant-scoped durable Checkout Session persistence, verified-contact version binding, MFA/CSRF/Origin-protected operator checkout, account-scoped signed webhook intake, provider-object reconciliation and handoff through the existing verified-payment processor.
+- PostgreSQL tests cover signed webhook settlement, duplicate replay, duplicate transaction identity, exactly-one payment, amount/currency/order mismatches, cross-tenant metadata and credential-version rotation.
+- Required CI passed on implementation commit `fde18213fe6194659aaab0fb6a5a4e18ac9d37a0`: unit/PostgreSQL suite, Ruff, FreeRADIUS REST integration and Ubuntu 24.04 package-matched REST/PAP compatibility. The later documentation-only test-procedure commit is `a7030f15febfeaac55ee7611dbbad2f0dddf5e67`; CI must be observed on the latest PR head before declaring the PR validation current.
+- `docs/STRIPE_INTEGRATION_V1.md` now contains the operator checkout contract, credential rotation behavior, unknown-outcome reconciliation and a real Stripe test-mode certification procedure using Stripe CLI forwarding and an application-created Checkout Session.
+- Remaining external gate: an eligible merchant must execute the real test-mode flow and provide redacted provider-side evidence. No Stripe credentials should be shared in chat.
+- Stripe's supported-country list does not currently include Bangladesh. Direct local merchant activation is unavailable; production requires a genuinely eligible entity and Stripe approval in a supported market.
+- `STRIPE_LIVE_ENABLED` remains false. The PR stays draft and must not be merged or live-enabled based only on deterministic tests or CI.
