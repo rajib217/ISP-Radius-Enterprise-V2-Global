@@ -490,13 +490,24 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Record the provider-specific lifecycle differences and security gates in `docs/MULTI_PROVIDER_PAYMENT_GATEWAY_ROLLOUT_V1.md`.
 - [x] Decide that checkout creation, notification authentication and server-side settlement reconciliation are separate adapter capabilities; the existing verified-event processor remains the only ledger boundary.
 - [x] Add provider-neutral checkout, bounded notification and settlement-reconciliation lifecycle contracts with exact intent matching (merged PR #102; CI green).
-- [ ] Complete SSLCommerz rollout and certify end to end. Strict v4 client and dedicated validated IPN are merged. The active hosted-checkout branch adds authenticated operator checkout creation from server-owned intents, tenant-bound active credentials, platform-owned HTTPS callbacks, durable one-session-per-intent idempotency, PII-minimized contact handling and a default-off live-mode gate. Remaining: persistent/verified subscriber contact fields, full PostgreSQL end-to-end provider fixtures, official sandbox certification, reconciliation runbook and live enablement approval.
+- [x] Implement SSLCommerz v4 checkout and Order Validation API client (PR #103), dedicated form-IPN and durable risk review (PR #108), hosted checkout (PR #109), PostgreSQL checkout lifecycle (PR #110), verified subscriber contacts (PR #113), and PostgreSQL IPN/risk-review/controlled-release lifecycle (PR #114).
 - [ ] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
 - [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
 - [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
 - [ ] Complete provider-specific automated vectors, tenant/account isolation, credential rotation, sandbox interoperability and operational reconciliation evidence before enabling any provider for production.
 - Scope exclusions for the first checkout release: external refunds, payouts, recurring charges and saved payment methods remain separate milestones.
 
+
+### SSLCommerz production-boundary hardening (active branch)
+
+- [x] Pin hosted checkout redirect host to the exact merchant environment: sandbox credentials only accept `sandbox.sslcommerz.com`; live credentials only accept `securepay.sslcommerz.com`.
+- [x] Reject provider checkout redirects on non-standard HTTPS ports.
+- [x] Stream and bound SSLCommerz form-IPN bodies at 32 KiB, including requests without a trustworthy Content-Length; separately bound operator checkout JSON to 1 KiB.
+- [x] Add regression tests for cross-environment redirects, non-standard ports and oversized streamed IPN bodies.
+- [x] Extend sandbox certification/reconciliation runbook with environment-isolation tests and a safe unknown-checkout recovery procedure.
+- [ ] Run final-head CI and complete code review.
+- [ ] Complete official sandbox certification with an authorized merchant, retain redacted evidence and obtain operations/finance/security signoff.
+- [ ] Keep `SSLCOMMERZ_LIVE_ENABLED=false` until the external certification and explicit production approval gates are complete.
 
 ### Controlled payment gateway risk release (implementation branch)
 - [x] Add one-time release metadata and a database guard that only links a cleared review to a matching gateway payment.
