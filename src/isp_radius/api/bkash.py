@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from contextlib import suppress
 from collections.abc import Callable
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -356,7 +357,7 @@ def create_bkash_router(
                     ),
                 )
         except Exception:  # noqa: BLE001 - provider payment exists; preserve its ID for Query reconciliation.
-            try:
+            with suppress(Exception):
                 with connection.transaction():
                     fail_bkash_checkout(
                         connection, tenant_id=principal.tenant_id,
@@ -364,8 +365,6 @@ def create_bkash_router(
                         provider_payment_id=checkout.payment_id,
                         checkout_url=checkout.checkout_url,
                     )
-            except Exception:  # noqa: BLE001 - expired creation lease remains a reconciliation stop.
-                pass
             raise HTTPException(
                 status_code=503,
                 detail="bKash payment was created but could not be safely recorded; reconcile before retrying",
