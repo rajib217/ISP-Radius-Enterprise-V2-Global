@@ -6801,6 +6801,16 @@ def test_bkash_token_refresh_is_serialized_across_postgres_sessions():
             "account_key": account_key,
             "credential_version": version,
         }
+        with connection.transaction():
+            connection.execute(
+                """
+                INSERT INTO bkash_token_cache (
+                    tenant_id, gateway_account_key, credential_version,
+                    lease_id, lease_expires_at
+                ) VALUES (%s, %s, %s, %s, now() + interval '1 minute')
+                """,
+                (tenant_id, account_key, version, str(uuid4())),
+            )
         get_bkash_access_token(
             connection, account=account, credentials=object(),
             client=_SeedTokenClient(), key_provider=key_provider,
