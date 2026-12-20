@@ -2773,9 +2773,8 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                     provider="bkash", account_key="bkash-main",
                     credential_version=rotated_bkash_version, encrypted=rotated_bkash_encrypted,
                 )
-            with pytest.raises(ValueError, match="reservation is no longer active"):
-                with connection.transaction():
-                    complete_bkash_checkout(
+            with pytest.raises(ValueError, match="reservation is no longer active"), connection.transaction():
+                complete_bkash_checkout(
                         connection, tenant_id=tenant_id,
                         session_id=str(pending_bkash_reservation["session_id"]),
                         provider_payment_id="TR0001VK1565072365493",
