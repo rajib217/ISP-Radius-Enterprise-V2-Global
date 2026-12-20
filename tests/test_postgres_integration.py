@@ -6231,6 +6231,10 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
         recover_expired_payment_reconciliation_leases,
     )
     from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+    from isp_radius.worker.payment_reconciliation_dispatcher import (
+        PaymentReconciliationWorker,
+        ReconciliationWorkerConfig,
+    )
     from isp_radius.worker.sslcommerz_reconciliation import create_sslcommerz_reconciler
 
     suffix = uuid4().hex
@@ -6722,6 +6726,62 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                     (tenant_id, ssl_intent_ids[2]),
                 ).fetchone()
                 assert confirmed_intent == ("confirmed", payment_rows[0][0])
+
+            with pool.connection() as pooled_connection, pooled_connection.transaction():
+                pooled_connection.execute(
+                    """
+                    UPDATE payment_gateway_reconciliation_jobs
+                       SET available_at = now()
+                     WHERE tenant_id = %s AND id IN (%s, %s)
+                       AND status = 'retry_wait'
+                    """,
+                    (tenant_id, ssl_job_a["id"], ssl_job_b["id"]),
+                )
+                pooled_connection.execute(
+                    """
+                    UPDATE payment_gateway_reconciliation_jobs
+                       SET lease_expires_at = now() - interval '1 second'
+                     WHERE tenant_id = %s AND id = %s AND status = 'leased'
+                    """,
+                    (tenant_id, stripe_job["id"]),
+                )
+
+            dispatched_providers = []
+
+            def pending_sslcommerz_adapter(job):
+                dispatched_providers.append(job["provider"])
+                return {"outcome": "pending", "error_code": "integration_pending"}
+
+            worker = PaymentReconciliationWorker(
+                pool=pool,
+                config=ReconciliationWorkerConfig(
+                    database_url=DATABASE_URL,
+                    batch_size=10,
+                    lease_seconds=60,
+                ),
+                reconcilers={"sslcommerz": pending_sslcommerz_adapter},
+            )
+            assert worker.run_cycle() == 2
+            assert dispatched_providers == ["sslcommerz", "sslcommerz"]
+
+            with pool.connection() as pooled_connection:
+                worker_ssl_states = pooled_connection.execute(
+                    """
+                    SELECT status FROM payment_gateway_reconciliation_jobs
+                     WHERE tenant_id = %s AND id IN (%s, %s)
+                    """,
+                    (tenant_id, ssl_job_a["id"], ssl_job_b["id"]),
+                ).fetchall()
+                assert {row[0] for row in worker_ssl_states} == {"retry_wait"}
+                untouched_stripe_state = pooled_connection.execute(
+                    """
+                    SELECT status, lease_generation
+                      FROM payment_gateway_reconciliation_jobs
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (tenant_id, stripe_job["id"]),
+                ).fetchone()
+                assert untouched_stripe_state == ("leased", reclaimed_stripe[0]["lease_generation"])
         finally:
             pool.close()
     finally:
