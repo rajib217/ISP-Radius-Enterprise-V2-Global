@@ -392,35 +392,35 @@ def create_bkash_router(
             raise HTTPException(status_code=400, detail="bKash callback is incomplete")
         provider_payment_id = payment_values[0]
 
-        account = resolve_active_payment_gateway_credential(
-            connection, provider="bkash", account_key=account_key,
-        )
-        if account is None:
-            raise HTTPException(status_code=404, detail="bKash merchant account is not configured")
+        with connection.transaction():
+            account = resolve_active_payment_gateway_credential(
+                connection, provider="bkash", account_key=account_key,
+            )
+            if account is None:
+                raise HTTPException(status_code=404, detail="bKash merchant account is not configured")
+            row = connection.execute(
+                """
+                SELECT intent.id, intent.provider, intent.gateway_account_key,
+                       intent.provider_order_reference, intent.amount, intent.currency,
+                       intent.expires_at, checkout.id, checkout.status,
+                       checkout.provider_payment_id, checkout.credential_version,
+                       checkout.subscriber_contact_version
+                  FROM payment_intents intent
+                  JOIN bkash_checkout_sessions checkout
+                    ON checkout.tenant_id = intent.tenant_id
+                   AND checkout.payment_intent_id = intent.id
+                 WHERE intent.tenant_id = %s
+                   AND intent.provider = 'bkash'
+                   AND intent.gateway_account_key = %s
+                   AND checkout.provider_payment_id = %s
+                """,
+                (account["tenant_id"], account_key, provider_payment_id),
+            ).fetchone()
         try:
             credentials = credentials_for(account)
             client = provider_client(credentials)
         except Exception:  # noqa: BLE001 - never disclose KMS or merchant credential details.
             raise HTTPException(status_code=503, detail="bKash reconciliation service is unavailable") from None
-
-        row = connection.execute(
-            """
-            SELECT intent.id, intent.provider, intent.gateway_account_key,
-                   intent.provider_order_reference, intent.amount, intent.currency,
-                   intent.expires_at, checkout.id, checkout.status,
-                   checkout.provider_payment_id, checkout.credential_version,
-                   checkout.subscriber_contact_version
-              FROM payment_intents intent
-              JOIN bkash_checkout_sessions checkout
-                ON checkout.tenant_id = intent.tenant_id
-               AND checkout.payment_intent_id = intent.id
-             WHERE intent.tenant_id = %s
-               AND intent.provider = 'bkash'
-               AND intent.gateway_account_key = %s
-               AND checkout.provider_payment_id = %s
-            """,
-            (account["tenant_id"], account_key, provider_payment_id),
-        ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="bKash payment session not found")
         (
