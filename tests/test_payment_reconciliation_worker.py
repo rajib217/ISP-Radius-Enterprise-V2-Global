@@ -97,8 +97,6 @@ def test_worker_registry_is_immutable_and_rejects_invalid_entries():
 
 
 def test_worker_dispatches_only_to_adapter_matching_job_provider(monkeypatch):
-    import isp_radius.worker.payment_reconciliation_dispatcher as dispatcher
-
     calls = []
     worker = PaymentReconciliationWorker(
         pool=Pool(),
