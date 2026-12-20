@@ -117,8 +117,13 @@ def _amount(value: object) -> Decimal:
         amount = Decimal(str(value))
     except InvalidOperation:
         raise BkashError("bKash amount is invalid") from None
-    if not amount.is_finite() or amount <= 0 or amount.quantize(Decimal("0.01")) != amount:
+    if not amount.is_finite() or amount <= 0:
         raise BkashError("bKash amount must be positive BDT with at most two decimals")
+    try:
+        if amount.quantize(Decimal("0.01")) != amount:
+            raise BkashError("bKash amount must be positive BDT with at most two decimals")
+    except InvalidOperation:
+        raise BkashError("bKash amount must be positive BDT with at most two decimals") from None
     return amount
 
 
@@ -252,11 +257,15 @@ class BkashTokenizedCheckoutClient:
             raise BkashError("bKash token lifetime is invalid") from None
         if not 60 <= lifetime <= 86_400:
             raise BkashError("bKash token lifetime is outside the supported range")
-        if not isinstance(access, str) or not isinstance(refresh, str):
+        if (
+            not isinstance(access, str)
+            or not isinstance(refresh, (str, int))
+            or isinstance(refresh, bool)
+        ):
             raise BkashError("bKash token response is incomplete")
         return BkashToken(
             id_token=access,
-            refresh_token=refresh,
+            refresh_token=str(refresh),
             expires_at=current + timedelta(seconds=lifetime),
             refresh_expires_at=current + timedelta(days=28),
         )
