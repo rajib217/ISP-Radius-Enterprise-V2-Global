@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+import re
 from uuid import UUID, uuid4
 
 import psycopg
@@ -24,6 +26,7 @@ from isp_radius.security.payment_gateway_credentials import (
 _CHECKOUT_LEASE = timedelta(seconds=45)
 _TOKEN_LEASE = timedelta(seconds=35)
 _TOKEN_SKEW = timedelta(seconds=60)
+_BKASH_INVOICE_REFERENCE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 
 
 def reserve_bkash_checkout(
@@ -69,6 +72,19 @@ def reserve_bkash_checkout(
     ) = row
     if provider != "bkash" or currency != "BDT":
         raise ValueError("payment intent is not a BDT bKash intent")
+    if not isinstance(order_reference, str) or not _BKASH_INVOICE_REFERENCE.fullmatch(order_reference):
+        raise ValueError("bKash order reference must be 1-32 safe invoice characters")
+    try:
+        normalized_amount = Decimal(amount)
+        if (
+            not normalized_amount.is_finite() or normalized_amount <= 0
+            or normalized_amount.quantize(Decimal("0.01")) != normalized_amount
+        ):
+            raise ValueError("bKash amount must be positive BDT with at most two decimals")
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        if isinstance(exc, ValueError) and str(exc).startswith("bKash amount"):
+            raise
+        raise ValueError("bKash amount must be positive BDT with at most two decimals") from None
     if active_version != credential_version:
         raise ValueError("bKash merchant credentials changed")
     if intent_status != "pending" or expires_at <= datetime.now(UTC):
