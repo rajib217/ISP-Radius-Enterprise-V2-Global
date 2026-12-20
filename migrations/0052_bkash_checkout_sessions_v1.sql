@@ -151,9 +151,19 @@ BEGIN
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'bKash checkout identity is immutable';
     END IF;
-    IF OLD.status IN ('unknown', 'failed', 'completed')
+    IF OLD.status IN ('failed', 'completed')
        AND NEW IS DISTINCT FROM OLD THEN
         RAISE EXCEPTION 'Terminal bKash checkout sessions are immutable';
+    END IF;
+    IF OLD.status = 'unknown' AND NEW IS DISTINCT FROM OLD
+       AND NOT (
+           NEW.status = 'completed'
+           AND OLD.provider_payment_id IS NOT NULL
+           AND NEW.provider_payment_id IS NOT DISTINCT FROM OLD.provider_payment_id
+           AND NEW.checkout_url IS NOT DISTINCT FROM OLD.checkout_url
+           AND NEW.terminal_at IS NOT DISTINCT FROM OLD.terminal_at
+       ) THEN
+        RAISE EXCEPTION 'Unknown bKash checkout may only complete after provider reconciliation';
     END IF;
     IF OLD.status = 'creating'
        AND NEW.status NOT IN ('creating', 'created', 'unknown', 'failed') THEN
