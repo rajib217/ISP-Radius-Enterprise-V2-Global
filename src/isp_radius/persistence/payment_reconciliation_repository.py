@@ -174,7 +174,6 @@ def finish_payment_reconciliation_job(
                                    ELSE now() + (%s * interval '1 second') END,
                lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
                lease_started_at = NULL,
-               lease_started_at = NULL,
                last_outcome = %s, last_error_code = %s,
                completed_at = CASE WHEN %s THEN now() ELSE NULL END
          WHERE tenant_id = %s AND id = %s AND status = 'leased'
@@ -216,6 +215,7 @@ def recover_expired_payment_reconciliation_leases(connection, *, max_attempts: i
                              THEN 'dead_letter' ELSE 'retry_wait' END,
                available_at = now() + interval '15 seconds',
                lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+               lease_started_at = NULL,
                last_outcome = 'unknown', last_error_code = 'worker_lease_expired',
                completed_at = CASE WHEN attempts >= LEAST(max_attempts, %s)
                                    THEN now() ELSE NULL END
