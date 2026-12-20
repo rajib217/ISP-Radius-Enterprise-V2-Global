@@ -10,9 +10,9 @@ import logging
 import os
 import signal
 import time
-from threading import Event
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from threading import Event
 from types import MappingProxyType
 from uuid import uuid4
 
