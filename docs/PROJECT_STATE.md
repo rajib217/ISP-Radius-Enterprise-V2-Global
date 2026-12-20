@@ -574,3 +574,15 @@ Last updated: 2026-12-18
 - Provider settlement queries must use server-owned intent/account/environment facts and exact amount/currency/order matching. Only the existing canonical verified-event processor may post payment and ledger effects.
 - This is a design milestone only. No reconciliation migration, worker or operator API is claimed implemented yet. The next implementation milestone must include PostgreSQL concurrency/recovery tests and provider-specific official sandbox evidence.
 - Stripe, bKash and SSLCommerz live-mode gates remain closed; their draft PRs remain unmerged. Nagad implementation remains blocked on its current official merchant guide and sandbox access.
+
+
+## Payment gateway reconciliation queue implementation (PR in progress)
+
+- Branch `feature/payment-gateway-reconciliation-worker-v1` is stacked on the reconciliation design PR branch.
+- Migration `0052_payment_gateway_reconciliation_queue_v1.sql` adds tenant-scoped jobs, exact payment-intent and merchant-account foreign keys, durable states, UUID lease tokens, monotonically increasing fencing generations, and append-only attempt history.
+- Repository operations support idempotent enqueue, bounded `FOR UPDATE SKIP LOCKED` leasing, fenced completion, retry/dead-letter handling and expired-lease recovery.
+- Added `POST /operator/payment-intents/{intent_id}/reconciliation`, protected by `billing:write`, Origin, CSRF and an idempotency key. The tenant is always taken from the authenticated operator principal. The route audits the request and returns a queue job, never a payment confirmation.
+- Added an injectable worker framework. It intentionally does not lease work without a server-registered provider reconciler. No provider query implementation is being guessed or dynamically loaded from tenant data.
+- A provider adapter must query the authoritative provider API and, on confirmation, route a canonical verified event through the existing `process_verified_gateway_event` processor. The queue and worker never write payments or journal entries directly. Canonical event processing must remain idempotent if a worker loses its lease after a provider response.
+- Added unit tests for queue repository contracts and worker safety gates. Full PostgreSQL migration/concurrency tests and CI on the final PR head are still required.
+- Provider query adapters, operational metrics/alerts, sandbox recovery evidence, and live approval remain outstanding. Stripe, bKash and SSLCommerz live-mode gates remain closed; Nagad remains blocked on its current official merchant guide and sandbox access.
