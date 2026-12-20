@@ -548,3 +548,24 @@ def test_ipn_rejects_oversized_streamed_body_before_provider_validation(monkeypa
     )
     assert response.status_code == 413
     assert provider_client.notifications == []
+
+
+
+def test_bounded_body_reader_stops_chunked_request_without_content_length():
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from isp_radius.api.sslcommerz import _read_bounded_request_body
+
+    class _ChunkedRequest:
+        headers = {}
+
+        async def stream(self):
+            yield b"x" * 16_384
+            yield b"y" * 16_385
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(_read_bounded_request_body(_ChunkedRequest(), max_bytes=32_768))
+    assert exc.value.status_code == 413
