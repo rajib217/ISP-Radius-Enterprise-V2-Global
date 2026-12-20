@@ -139,7 +139,9 @@ BEFORE INSERT ON bkash_checkout_sessions
 FOR EACH ROW EXECUTE FUNCTION validate_bkash_checkout_session_binding();
 
 CREATE FUNCTION guard_bkash_checkout_session_immutable()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+DECLARE
+    active_version INTEGER;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'bKash checkout sessions cannot be deleted';
@@ -184,6 +186,20 @@ BEGIN
          OR NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at
          OR NEW.terminal_at IS DISTINCT FROM OLD.terminal_at) THEN
         RAISE EXCEPTION 'Created bKash checkout sessions are immutable';
+    END IF;
+    IF (OLD.status = 'creating' AND NEW.status = 'created')
+       OR (OLD.status IN ('created', 'unknown') AND NEW.status = 'completed') THEN
+        SELECT account.active_credential_version
+          INTO active_version
+          FROM payment_gateway_accounts account
+         WHERE account.tenant_id = NEW.tenant_id
+           AND account.provider = 'bkash'
+           AND account.account_key = NEW.gateway_account_key
+           AND account.status = 'active'
+         FOR UPDATE;
+        IF NOT FOUND OR active_version IS DISTINCT FROM NEW.credential_version THEN
+            RAISE EXCEPTION 'bKash checkout cannot complete under a retired merchant credential version';
+        END IF;
     END IF;
     IF OLD.status = 'created'
        AND NEW.status = 'completed'
