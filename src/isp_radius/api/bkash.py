@@ -508,7 +508,7 @@ def create_bkash_router(
                 )
         except LookupError:
             raise HTTPException(status_code=404, detail="bKash payment intent not found") from None
-        except (BkashError, ValueError, psycopg.IntegrityError):
+        except (BkashError, ValueError, psycopg.Error):
             raise HTTPException(
                 status_code=409,
                 detail="bKash settlement evidence conflicts with the stored payment intent",
