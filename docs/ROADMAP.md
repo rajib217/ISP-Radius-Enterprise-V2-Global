@@ -574,4 +574,6 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Route reconciled events through the existing verified-payment processor.
 - [x] Add PostgreSQL checkout persistence lifecycle tests for reservation, completion, idempotent retry, terminal immutability and verified-contact invalidation.
 - [x] Add PostgreSQL end-to-end signed webhook-to-ledger tests for replay, duplicate event/transaction handling and exactly-one payment posting.
-- [ ] Complete Stripe test-mode interoperability, reconciliation runbook and explicit production approval. Live mode remains disabled.
+- [x] Document the Stripe unknown-outcome reconciliation runbook and authorized test-mode certification procedure, including Stripe CLI forwarding, genuine app-created Checkout Session, replay checks, negative checks and redacted evidence requirements.
+- [ ] Complete real Stripe test-mode interoperability with an authorized merchant in a supported country; capture provider-side evidence and operational reconciliation signoff.
+- [ ] Obtain explicit production approval before any live activation. Stripe direct merchant onboarding is not currently available to Bangladesh-registered businesses; keep live mode disabled unless a genuinely eligible entity is approved.
