@@ -11,7 +11,8 @@ The reconciliation worker processes durable payment-gateway jobs only through ex
 - The claim query filters with `provider = ANY(...)` inside the same `FOR UPDATE SKIP LOCKED` transaction. Jobs for providers absent from the registry are not leased.
 - Dispatch selects the adapter by the job's exact provider. There is no fallback adapter and no cross-provider routing.
 - A registry mismatch is treated as a review-required internal safety error, not as a payment confirmation.
-- An empty registry performs no queue recovery or leasing. The worker entry point remains fail-closed until server-owned composition and deployment configuration are explicitly wired.
+- Both job leasing and expired-lease recovery are filtered to the exact immutable registry keys. An SSLCommerz-only worker cannot lease or recover Stripe/bKash jobs.
+- An empty registry performs no queue recovery or leasing. The CLI refuses to start unless SSLCommerz is explicitly enabled.
 
 ## Payment safety
 
