@@ -323,3 +323,24 @@ def test_si_aggregator_merchant_association_tlv_is_validated_and_sent_server_sid
         callback_url="https://radius.example.com/payments/bkash/callback/bkash-bd",
     )
     assert json.loads(opener.requests[0][0].data)["merchantAssociationInfo"] == association
+
+
+
+def test_create_payment_rejects_nonstandard_redirect_port():
+    opener = FakeOpener([{
+        "statusCode": "0000",
+        "transactionStatus": "Initiated",
+        "intent": "sale",
+        "paymentID": "TR0001VK1565072365492",
+        "bkashURL": "https://merchantdemo.sandbox.bka.sh:8443/checkout?paymentId=TR0001VK1565072365492",
+        "amount": "125.50",
+        "currency": "BDT",
+        "merchantInvoiceNumber": "INV-2026-0001",
+    }])
+    client = BkashTokenizedCheckoutClient(credentials(), opener_factory=lambda: opener)
+    with pytest.raises(BkashError, match="approved provider host"):
+        client.create_payment(
+            token=token(),
+            intent=intent(),
+            callback_url="https://radius.example.com/callback",
+        )
