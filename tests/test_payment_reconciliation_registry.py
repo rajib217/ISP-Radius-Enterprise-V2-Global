@@ -1,0 +1,57 @@
+import pytest
+
+from isp_radius.worker import payment_reconciliation_registry as registry
+from isp_radius.worker import sslcommerz_reconciliation
+
+
+class Pool:
+    pass
+
+
+def test_disabled_provider_registry_is_empty_and_immutable():
+    result = registry.create_server_owned_reconciliation_registry(
+        pool=Pool(),
+        sslcommerz_enabled=False,
+    )
+    assert dict(result) == {}
+    with pytest.raises(TypeError):
+        result["stripe"] = lambda job: {"outcome": "confirmed"}
+
+
+def test_enabled_registry_registers_only_server_owned_sslcommerz(monkeypatch):
+    observed = []
+
+    def adapter(job):
+        return {"outcome": "pending"}
+
+    monkeypatch.setattr(
+        sslcommerz_reconciliation,
+        "create_sslcommerz_reconciler",
+        lambda **kwargs: observed.append(kwargs) or adapter,
+    )
+    def key_provider_factory():
+        return object()
+
+    def client_factory(credentials):
+        return object()
+
+    result = registry.create_server_owned_reconciliation_registry(
+        pool=Pool(),
+        sslcommerz_enabled=True,
+        credential_key_provider_factory=key_provider_factory,
+        client_factory=client_factory,
+    )
+
+    assert tuple(result) == ("sslcommerz",)
+    assert result["sslcommerz"] is adapter
+    assert observed[0]["credential_key_provider_factory"] is key_provider_factory
+    assert observed[0]["client_factory"] is client_factory
+
+
+@pytest.mark.parametrize("enabled", [None, 1, "true", [], {}])
+def test_provider_registry_requires_an_explicit_boolean(enabled):
+    with pytest.raises(TypeError, match="boolean"):
+        registry.create_server_owned_reconciliation_registry(
+            pool=Pool(),
+            sslcommerz_enabled=enabled,
+        )

@@ -127,3 +127,17 @@ def test_worker_does_not_fall_back_to_another_provider_adapter(monkeypatch):
     worker._process({"id": str(uuid4()), "provider": "bkash", "attempts": 1})
     assert observed[0]["outcome"] == "review_required"
     assert observed[0]["error_code"] == "adapter_registry_mismatch"
+
+
+
+def test_worker_config_validates_private_metrics_bind_settings():
+    with pytest.raises(ValueError, match="metrics bind"):
+        ReconciliationWorkerConfig(
+            database_url="postgresql://example",
+            metrics_host="",
+        )
+    with pytest.raises(ValueError, match="metrics bind"):
+        ReconciliationWorkerConfig(
+            database_url="postgresql://example",
+            metrics_port=70000,
+        )

@@ -301,6 +301,6 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Uses `FOR UPDATE SKIP LOCKED` batch claiming, UUID lease tokens and monotonically increasing lease generations. Completion must match the current unexpired token and generation.
 - Attempt history is append-only. Jobs and attempt records cannot be deleted or rewritten.
 - Retry and dead-letter outcomes never imply payment failure. A provider-side unknown or pending result remains retryable; unsupported providers and evidence mismatches require review.
-- The worker is intentionally inert until a server-owned provider query registry is wired. Tenant data and environment-selected arbitrary module paths cannot install executable adapters.
+- The worker uses an immutable server-owned provider registry. Both queue leasing and expired-lease recovery are filtered to the exact registered provider set; tenant data and arbitrary environment-selected module paths cannot install executable adapters. The CLI requires explicit SSLCommerz enablement and a startup-valid KMS provider.
 - A confirmed result is valid only after the adapter has queried the provider and passed a canonical `VerifiedGatewayEvent` through the existing payment processor. The queue itself never writes payments, subscriber credits or journal entries.
 - Run migration and concurrency tests on PostgreSQL before deployment. Do not deploy the worker as an active service until a provider adapter is registered and sandbox recovery scenarios have passed.

@@ -2,11 +2,12 @@
 
 ## Status
 
-A server-owned reconciliation adapter and strict Transaction Query API client are
-implemented on the reconciliation-worker stack. The adapter is not enabled as a
-standalone worker service. CI and PostgreSQL integration validation for the complete
-provider workflow are still required. Official SSLCommerz sandbox certification and
-live merchant approval have not been completed.
+A server-owned reconciliation adapter, strict Transaction Query API client, explicit
+provider registry and guarded worker CLI are implemented. The worker can be started
+for controlled staging verification when `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`
+and the payment credential KMS provider is available. PostgreSQL concurrency/integration
+validation and official SSLCommerz sandbox certification remain outstanding. Live
+merchant approval has not been completed.
 
 ## Provider query protocol
 
@@ -62,12 +63,11 @@ explicit production approval are complete.
 
 ## Worker activation boundary
 
-This adapter is injectable into `PaymentReconciliationWorker`, but the worker entry
-point remains fail-closed until a server-owned multi-provider registry and provider
-filtering are wired. Do not start a generic queue consumer with only this SSLCommerz
-adapter registered: Stripe and bKash jobs must never be leased and marked unsupported
-by an SSLCommerz-only worker. Provider-specific adapter selection must happen before
-leasing work, or the queue lease query must filter by the registered provider set.
+The worker CLI composes this adapter through a server-owned immutable registry.
+Both leasing and expired-lease recovery filter by the exact registered provider set,
+so the SSLCommerz worker cannot consume or reset Stripe/bKash jobs. The CLI requires
+`PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`; KMS configuration is checked at
+startup. See `docs/PAYMENT_RECONCILIATION_OPERATIONS_V1.md` for deployment settings.
 
 ## Validation still required
 

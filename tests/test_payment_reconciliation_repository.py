@@ -155,9 +155,11 @@ def test_finish_rejects_untrusted_error_code():
 def test_expired_lease_recovery_is_bounded_by_attempt_limit():
     connection = FakeConnection([Result(rowcount=3)])
     assert recover_expired_payment_reconciliation_leases(
-        connection, max_attempts=6,
+        connection, providers=("sslcommerz",), max_attempts=6,
     ) == 3
     assert "lease_expires_at <= now()" in connection.calls[0][0]
+    assert "provider = ANY(%s)" in connection.calls[0][0]
+    assert connection.calls[0][1] == (6, 6, ["sslcommerz"])
 
 
 def test_lease_returns_without_database_access_for_empty_provider_registry():
@@ -174,5 +176,31 @@ def test_lease_rejects_invalid_provider_filter(providers):
     with pytest.raises(ValueError, match="provider filters"):
         lease_payment_reconciliation_jobs(
             connection, worker_id=str(uuid4()), providers=providers,
+        )
+    assert connection.calls == []
+
+
+
+def test_expired_lease_recovery_is_provider_scoped():
+    connection = FakeConnection([Result(rowcount=2)])
+    assert recover_expired_payment_reconciliation_leases(
+        connection, providers=("sslcommerz", "stripe"),
+    ) == 2
+    assert connection.calls[0][1] == (8, 8, ["sslcommerz", "stripe"])
+
+
+def test_expired_lease_recovery_does_nothing_for_empty_registry():
+    connection = FakeConnection([])
+    assert recover_expired_payment_reconciliation_leases(
+        connection, providers=(),
+    ) == 0
+    assert connection.calls == []
+
+
+def test_expired_lease_recovery_rejects_invalid_provider_filter():
+    connection = FakeConnection([])
+    with pytest.raises(ValueError, match="provider filters"):
+        recover_expired_payment_reconciliation_leases(
+            connection, providers=("Stripe",),
         )
     assert connection.calls == []
