@@ -99,6 +99,10 @@ The worker framework is present but deliberately refuses to lease jobs until a s
 
 Pending and unknown provider results are retried with bounded exponential backoff. Failed, cancelled, unsupported or mismatched evidence is routed to review, not silently treated as a successful payment. This workflow does not release risk-held transactions.
 
+## Payment reconciliation worker
+
+The durable reconciliation queue and worker are implemented in feature PRs #119–#121. The worker claims only providers present in its immutable server-owned adapter registry. PostgreSQL filters each lease batch by those exact provider keys; a provider cannot consume another provider's jobs. An empty registry does not recover or lease jobs. See `docs/PAYMENT_RECONCILIATION_WORKER_V1.md` for the safety contract and current registration status. Queueing reconciliation is not payment confirmation. Only the canonical verified-event processor can record confirmed funds and post the associated journal.
+
 ## Read payments
 
 - `GET /operator/payments`: tenant-scoped list with optional `subscriber_id` and `channel`; `limit` is 1 to 100 and `offset` is bounded.
