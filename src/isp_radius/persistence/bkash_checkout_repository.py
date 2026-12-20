@@ -293,100 +293,23 @@ def get_bkash_access_token(
     client: BkashTokenizedCheckoutClient,
     key_provider,
 ) -> BkashToken:
-    """Use a tenant/account/credential-version encrypted cache and fenced refresh lease."""
+    """Use an encrypted cache and a session lock to serialize cross-worker refreshes."""
     tenant = str(UUID(str(account["tenant_id"])))
     account_key = str(account["account_key"])
     version = int(account["credential_version"])
     lease_id = str(uuid4())
-    with connection.transaction():
-        connection.execute(
-            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-            (f"bkash-token:{tenant}:{account_key}:{version}",),
-        )
-        active = resolve_active_payment_gateway_credential(
-            connection, provider="bkash", account_key=account_key,
-        )
-        if (
-            active is None or str(active["tenant_id"]) != tenant
-            or int(active["credential_version"]) != version
-        ):
-            raise ValueError("bKash token cache requires the active merchant credential version")
-        row = connection.execute(
-            """
-            SELECT ciphertext, nonce, wrapped_data_key, kms_key_version,
-                   access_expires_at, refresh_expires_at, lease_id, lease_expires_at
-              FROM bkash_token_cache
-             WHERE tenant_id = %s AND gateway_account_key = %s AND credential_version = %s
-             FOR UPDATE
-            """,
-            (tenant, account_key, version),
-        ).fetchone()
-        now = datetime.now(UTC)
-        encrypted = _encrypted_from_row(row) if row is not None else None
-        if (
-            encrypted is not None and row[4] is not None
-            and row[4] > now + _TOKEN_SKEW
-        ):
-            cached = encrypted
-            lease_claimed = False
-        else:
-            cached = encrypted
-            if row is not None and row[6] is not None and row[7] > now:
-                raise BkashUnavailable("bKash token refresh is already in progress")
-            if row is None:
-                connection.execute(
-                    """
-                    INSERT INTO bkash_token_cache (
-                        tenant_id, gateway_account_key, credential_version,
-                        lease_id, lease_expires_at
-                    ) VALUES (%s, %s, %s, %s, %s)
-                    """,
-                    (tenant, account_key, version, lease_id, now + _TOKEN_LEASE),
-                )
-            else:
-                connection.execute(
-                    """
-                    UPDATE bkash_token_cache
-                       SET lease_id = %s, lease_expires_at = %s, updated_at = now()
-                     WHERE tenant_id = %s AND gateway_account_key = %s
-                       AND credential_version = %s
-                    """,
-                    (lease_id, now + _TOKEN_LEASE, tenant, account_key, version),
-                )
-            lease_claimed = True
-    if not lease_claimed:
-        return _token_from_encrypted(
-            cached, tenant_id=tenant, account_key=account_key,
-            credential_version=version, key_provider=key_provider,
-        )
-
+    lock_key = f"bkash-token:{tenant}:{account_key}:{version}"
+    lock_acquired = False
     try:
-        if cached is not None:
-            previous = _token_from_encrypted(
-                cached, tenant_id=tenant, account_key=account_key,
-                credential_version=version, key_provider=key_provider,
+        # This is a session-level advisory lock, not a transaction-level lock:
+        # it remains held while the provider call runs outside DB transactions.
+        with connection.transaction():
+            connection.execute(
+                "SELECT pg_advisory_lock(hashtextextended(%s, 0))",
+                (lock_key,),
             )
-        else:
-            previous = None
-        if previous is not None and previous.refresh_expires_at > datetime.now(UTC) + _TOKEN_SKEW:
-            try:
-                token = client.refresh_token(previous.refresh_token)
-            except BkashError:
-                # A refresh response can be lost after bKash rotates the token.
-                # A fresh grant safely re-establishes the account token state.
-                token = client.grant_token()
-        else:
-            token = client.grant_token()
-        encrypted_token = encrypt_gateway_credentials(
-            {
-                "access_token": token.id_token,
-                "refresh_token": token.refresh_token,
-                "access_expires_at": token.expires_at.isoformat(),
-                "refresh_expires_at": token.refresh_expires_at.isoformat(),
-            },
-            tenant_id=tenant, provider="bkash", account_key=account_key,
-            credential_version=version, key_provider=key_provider,
-        )
+            lock_acquired = True
+
         with connection.transaction():
             active = resolve_active_payment_gateway_credential(
                 connection, provider="bkash", account_key=account_key,
@@ -395,36 +318,130 @@ def get_bkash_access_token(
                 active is None or str(active["tenant_id"]) != tenant
                 or int(active["credential_version"]) != version
             ):
-                raise ValueError("bKash merchant credentials rotated during token refresh")
-            cursor = connection.execute(
+                raise ValueError("bKash token cache requires the active merchant credential version")
+            row = connection.execute(
                 """
-                UPDATE bkash_token_cache
-                   SET ciphertext = %s, nonce = %s, wrapped_data_key = %s,
-                       kms_key_version = %s, access_expires_at = %s,
-                       refresh_expires_at = %s, lease_id = NULL,
-                       lease_expires_at = NULL, updated_at = now()
+                SELECT ciphertext, nonce, wrapped_data_key, kms_key_version,
+                       access_expires_at, refresh_expires_at
+                  FROM bkash_token_cache
                  WHERE tenant_id = %s AND gateway_account_key = %s
-                   AND credential_version = %s AND lease_id = %s
+                   AND credential_version = %s
+                 FOR UPDATE
                 """,
-                (
-                    encrypted_token.ciphertext, encrypted_token.nonce,
-                    encrypted_token.wrapped_data_key, encrypted_token.key_version,
-                    token.expires_at, token.refresh_expires_at,
-                    tenant, account_key, version, lease_id,
-                ),
+                (tenant, account_key, version),
+            ).fetchone()
+            now = datetime.now(UTC)
+            cached = _encrypted_from_row(row) if row is not None else None
+            if (
+                cached is not None and row[4] is not None
+                and row[4] > now + _TOKEN_SKEW
+            ):
+                lease_claimed = False
+            else:
+                if row is None:
+                    connection.execute(
+                        """
+                        INSERT INTO bkash_token_cache (
+                            tenant_id, gateway_account_key, credential_version,
+                            lease_id, lease_expires_at
+                        ) VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (tenant, account_key, version, lease_id, now + _TOKEN_LEASE),
+                    )
+                else:
+                    # Any prior lease belongs to a dead/disconnected session: this
+                    # worker now owns the account-scoped session advisory lock.
+                    connection.execute(
+                        """
+                        UPDATE bkash_token_cache
+                           SET lease_id = %s, lease_expires_at = %s, updated_at = now()
+                         WHERE tenant_id = %s AND gateway_account_key = %s
+                           AND credential_version = %s
+                        """,
+                        (lease_id, now + _TOKEN_LEASE, tenant, account_key, version),
+                    )
+                lease_claimed = True
+
+        if not lease_claimed:
+            return _token_from_encrypted(
+                cached, tenant_id=tenant, account_key=account_key,
+                credential_version=version, key_provider=key_provider,
             )
-            if cursor.rowcount != 1:
-                raise BkashUnavailable("bKash token refresh lease was lost")
-        return token
-    except Exception:
-        with connection.transaction():
-            connection.execute(
-                """
-                UPDATE bkash_token_cache
-                   SET lease_id = NULL, lease_expires_at = NULL, updated_at = now()
-                 WHERE tenant_id = %s AND gateway_account_key = %s
-                   AND credential_version = %s AND lease_id = %s
-                """,
-                (tenant, account_key, version, lease_id),
+
+        try:
+            previous = (
+                _token_from_encrypted(
+                    cached, tenant_id=tenant, account_key=account_key,
+                    credential_version=version, key_provider=key_provider,
+                )
+                if cached is not None else None
             )
-        raise
+            if previous is not None and previous.refresh_expires_at > datetime.now(UTC) + _TOKEN_SKEW:
+                try:
+                    token = client.refresh_token(previous.refresh_token)
+                except BkashError:
+                    # A refresh response can be lost after bKash rotates the token.
+                    # A fresh grant safely re-establishes the account token state.
+                    token = client.grant_token()
+            else:
+                token = client.grant_token()
+            encrypted_token = encrypt_gateway_credentials(
+                {
+                    "access_token": token.id_token,
+                    "refresh_token": token.refresh_token,
+                    "access_expires_at": token.expires_at.isoformat(),
+                    "refresh_expires_at": token.refresh_expires_at.isoformat(),
+                },
+                tenant_id=tenant, provider="bkash", account_key=account_key,
+                credential_version=version, key_provider=key_provider,
+            )
+            with connection.transaction():
+                active = resolve_active_payment_gateway_credential(
+                    connection, provider="bkash", account_key=account_key,
+                )
+                if (
+                    active is None or str(active["tenant_id"]) != tenant
+                    or int(active["credential_version"]) != version
+                ):
+                    raise ValueError("bKash merchant credentials rotated during token refresh")
+                cursor = connection.execute(
+                    """
+                    UPDATE bkash_token_cache
+                       SET ciphertext = %s, nonce = %s, wrapped_data_key = %s,
+                           kms_key_version = %s, access_expires_at = %s,
+                           refresh_expires_at = %s, lease_id = NULL,
+                           lease_expires_at = NULL, updated_at = now()
+                     WHERE tenant_id = %s AND gateway_account_key = %s
+                       AND credential_version = %s AND lease_id = %s
+                    """,
+                    (
+                        encrypted_token.ciphertext, encrypted_token.nonce,
+                        encrypted_token.wrapped_data_key, encrypted_token.key_version,
+                        token.expires_at, token.refresh_expires_at,
+                        tenant, account_key, version, lease_id,
+                    ),
+                )
+                if cursor.rowcount != 1:
+                    raise BkashUnavailable("bKash token refresh lease was lost")
+            return token
+        except Exception:
+            with suppress(psycopg.Error):
+                with connection.transaction():
+                    connection.execute(
+                        """
+                        UPDATE bkash_token_cache
+                           SET lease_id = NULL, lease_expires_at = NULL, updated_at = now()
+                         WHERE tenant_id = %s AND gateway_account_key = %s
+                           AND credential_version = %s AND lease_id = %s
+                        """,
+                        (tenant, account_key, version, lease_id),
+                    )
+            raise
+    finally:
+        if lock_acquired:
+            with suppress(psycopg.Error):
+                with connection.transaction():
+                    connection.execute(
+                        "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
+                        (lock_key,),
+                    )
