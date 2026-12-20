@@ -429,20 +429,19 @@ def get_bkash_access_token(
         except Exception:
             with suppress(psycopg.Error), connection.transaction():
                 connection.execute(
-                        """
-                        UPDATE bkash_token_cache
-                           SET lease_id = NULL, lease_expires_at = NULL, updated_at = now()
-                         WHERE tenant_id = %s AND gateway_account_key = %s
-                           AND credential_version = %s AND lease_id = %s
-                        """,
-                        (tenant, account_key, version, lease_id),
-                    )
+                    """
+                    UPDATE bkash_token_cache
+                       SET lease_id = NULL, lease_expires_at = NULL, updated_at = now()
+                     WHERE tenant_id = %s AND gateway_account_key = %s
+                       AND credential_version = %s AND lease_id = %s
+                    """,
+                    (tenant, account_key, version, lease_id),
+                )
             raise
     finally:
         if lock_acquired:
-            with suppress(psycopg.Error):
-                with connection.transaction():
-                    connection.execute(
-                        "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
-                        (lock_key,),
-                    )
+            with suppress(psycopg.Error), connection.transaction():
+                connection.execute(
+                    "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
+                    (lock_key,),
+                )
