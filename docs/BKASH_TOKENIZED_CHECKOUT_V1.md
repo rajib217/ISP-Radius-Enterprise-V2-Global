@@ -79,3 +79,11 @@ An unknown checkout is never eligible for automatic Create Payment retry. A retr
 ## Scope exclusions
 
 Refund API execution, recurring charges, saved agreements, auth/capture, payout/disbursement and the separate bKash Webhook/IPN product are not included in this hosted Tokenized Checkout milestone. They require separate provider-specific design and authorization.
+
+
+## References
+
+- bKash Developer Portal, Product Overview: https://developer.bka.sh/docs/product-overview (Tokenized Checkout recommendation, TLS 1.2+ requirement, sandbox and production onboarding flow).
+- bKash SI/Aggregator Integration Guideline: https://s3-ap-southeast-1.amazonaws.com/developer.pay.bka.sh/bKash_SI_Aggregator_Guide.pdf (v1.2.0+ profile and merchant-association TLV requirements for SI/Aggregator accounts).
+
+These references are design inputs, not a substitute for the current merchant-specific integration pack supplied during onboarding.
