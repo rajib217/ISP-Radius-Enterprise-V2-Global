@@ -505,7 +505,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Stream and bound SSLCommerz form-IPN bodies at 32 KiB, including requests without a trustworthy Content-Length; separately bound operator checkout JSON to 1 KiB.
 - [x] Add regression tests for cross-environment redirects, non-standard ports and oversized streamed IPN bodies.
 - [x] Extend sandbox certification/reconciliation runbook with environment-isolation tests and a safe unknown-checkout recovery procedure.
-- [ ] Run final-head CI and complete code review.
+- [x] Run final-head CI on code head `7e190577d4151f7e6a44dec927f2194ea29ae509`: 720 tests passed, Ruff passed, FreeRADIUS REST integration passed and Ubuntu 24.04 package compatibility passed.
 - [ ] Complete official sandbox certification with an authorized merchant, retain redacted evidence and obtain operations/finance/security signoff.
 - [ ] Keep `SSLCOMMERZ_LIVE_ENABLED=false` until the external certification and explicit production approval gates are complete.
 
