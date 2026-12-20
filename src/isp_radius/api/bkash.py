@@ -278,6 +278,18 @@ def create_bkash_router(
         )
         try:
             token = access_token(connection, account, credentials, client)
+        except Exception:  # noqa: BLE001 - no Create Payment call has been made yet.
+            with connection.transaction():
+                fail_bkash_checkout(
+                    connection, tenant_id=principal.tenant_id,
+                    session_id=reservation["session_id"], uncertain=False,
+                )
+            raise HTTPException(
+                status_code=503,
+                detail="bKash authorization is temporarily unavailable; create a new payment intent before retrying",
+            ) from None
+
+        try:
             checkout = client.create_payment(
                 token=token, intent=intent, callback_url=callback_url,
             )
@@ -328,7 +340,17 @@ def create_bkash_router(
                         contact_metadata["contact_version"],
                     ),
                 )
-        except Exception:  # noqa: BLE001 - provider payment exists; never retry creation.
+        except Exception:  # noqa: BLE001 - provider payment exists; preserve its ID for Query reconciliation.
+            try:
+                with connection.transaction():
+                    fail_bkash_checkout(
+                        connection, tenant_id=principal.tenant_id,
+                        session_id=reservation["session_id"], uncertain=True,
+                        provider_payment_id=checkout.payment_id,
+                        checkout_url=checkout.checkout_url,
+                    )
+            except Exception:  # noqa: BLE001 - expired creation lease remains a reconciliation stop.
+                pass
             raise HTTPException(
                 status_code=503,
                 detail="bKash payment was created but could not be safely recorded; reconcile before retrying",
@@ -407,7 +429,7 @@ def create_bkash_router(
             checkout_credential_version, _contact_version,
         ) = row
         if (
-            checkout_status not in {"created", "completed"}
+            checkout_status not in {"created", "unknown", "completed"}
             or stored_payment_id != provider_payment_id
             or bound_account != account_key
             or checkout_credential_version != account["credential_version"]
