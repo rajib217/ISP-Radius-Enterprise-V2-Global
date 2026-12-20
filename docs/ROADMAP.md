@@ -584,6 +584,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Pin the first adapter to the documented Tokenized Checkout v1.2.0-beta profile; explicitly prohibit mixing v1.2.0-beta and other API versions.
 - [x] Add strict fixed-host HTTPS client operations for grant token, refresh token, Create Payment, Execute Payment and Query Payment. Validate BDT precision, server-owned invoice facts, provider payment IDs and approved hosted checkout URL hosts.
 - [x] Add KMS envelope-encrypted access/refresh token cache bound to tenant, merchant account and credential version, with a PostgreSQL fenced refresh lease for multi-worker concurrency.
+- [x] Support optional bKash SI/Aggregator `merchantAssociationInfo` TLV with strict MI/MW/RF parsing; the value is server-side merchant metadata and is never accepted from checkout requests.
+- [x] Document the unknown Create Payment outcome runbook and current developer-portal references; require merchant-onboarding confirmation before sandbox certification.
 - [x] Add migration `0052_bkash_checkout_sessions_v1.sql` for one tenant-bound session per payment intent, active credential binding, verified contact version, creation lease and immutable lifecycle.
 - [x] Add migration `0053_bkash_token_cache_v1.sql` for encrypted token cache persistence and refresh-lease identity.
 - [x] Add authenticated operator checkout endpoint and account-scoped browser callback. Callback fields are untrusted; only provider Query Payment `Completed` facts that match payment ID, invoice, amount, BDT currency and transaction ID may enter `process_verified_gateway_event`.
