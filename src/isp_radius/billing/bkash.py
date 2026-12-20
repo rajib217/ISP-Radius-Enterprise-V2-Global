@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 from urllib.parse import urlsplit
 
 from isp_radius.billing.gateways import VerifiedGatewayEvent
@@ -182,7 +182,12 @@ class BkashTokenizedCheckoutClient:
         self.credentials = credentials
         self.timeout_seconds = timeout_seconds
         self._base_url = _SANDBOX_BASE if credentials.environment == "sandbox" else _LIVE_BASE
-        self._opener = opener_factory() if opener_factory else build_opener(_NoRedirect())
+        if opener_factory is not None:
+            self._opener = opener_factory()
+        else:
+            tls_context = ssl.create_default_context()
+            tls_context.minimum_version = ssl.TLSVersion.TLSv1_2
+            self._opener = build_opener(_NoRedirect(), HTTPSHandler(context=tls_context))
 
     def _request(
         self,
