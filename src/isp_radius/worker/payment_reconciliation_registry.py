@@ -9,11 +9,10 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
-from psycopg_pool import ConnectionPool
-
 from isp_radius.billing.sslcommerz import SSLCommerzV4Client
 from isp_radius.security.payment_gateway_credentials import PaymentCredentialKeyProvider
 from isp_radius.worker.sslcommerz_reconciliation import create_sslcommerz_reconciler
+from psycopg_pool import ConnectionPool
 
 
 Reconciler = Callable[[dict[str, object]], dict[str, str]]
