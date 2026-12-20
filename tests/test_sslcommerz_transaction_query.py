@@ -51,12 +51,9 @@ def test_transaction_query_returns_empty_when_provider_has_no_match():
     [
         b'{"APIConnect":"FAILED","no_of_trans_found":0,"element":[]}',
         b'{"APIConnect":"DONE","no_of_trans_found":2,"element":[]}',
-        b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['
-        b'{"tran_id":"OTHER-ORDER","status":"VALID","val_id":"validation-123"}]}',
-        b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['
-        b'{"tran_id":"ISP-ORDER-123","status":"VALID","val_id":""}]}',
-        b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['
-        b'{"tran_id":"ISP-ORDER-123","status":"SUCCESS"}]}',
+        (\n            b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['\n            b'{"tran_id":"OTHER-ORDER","status":"VALID","val_id":"validation-123"}]}',\n        ),
+        (\n            b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['\n            b'{"tran_id":"ISP-ORDER-123","status":"VALID","val_id":""}]}',\n        ),
+        (\n            b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['\n            b'{"tran_id":"ISP-ORDER-123","status":"SUCCESS"}]}',\n        ),
     ],
 )
 def test_transaction_query_rejects_ambiguous_or_untrusted_records(body):
