@@ -16,6 +16,7 @@ from isp_radius.api.payments import _enforce_gateway_webhook_rate_limit
 from isp_radius.billing.bkash import (
     BkashCredentials,
     BkashError,
+    BkashRejected,
     BkashTokenizedCheckoutClient,
     BkashUnavailable,
 )
@@ -297,6 +298,16 @@ def create_bkash_router(
             checkout = client.create_payment(
                 token=token, intent=intent, callback_url=callback_url,
             )
+        except BkashRejected:
+            with connection.transaction():
+                fail_bkash_checkout(
+                    connection, tenant_id=principal.tenant_id,
+                    session_id=reservation["session_id"], uncertain=False,
+                )
+            raise HTTPException(
+                status_code=409,
+                detail="bKash rejected payment creation; review merchant configuration before retrying",
+            ) from None
         except Exception:  # noqa: BLE001 - provider may have created a payment before failure.
             with connection.transaction():
                 fail_bkash_checkout(
