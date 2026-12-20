@@ -1,6 +1,10 @@
 -- Durable tenant-scoped payment gateway reconciliation queue with fenced leases.
 BEGIN;
 
+ALTER TABLE payment_intents
+    ADD CONSTRAINT payment_intents_reconciliation_binding_unique
+    UNIQUE (tenant_id, id, provider, gateway_account_key);
+
 CREATE TABLE payment_gateway_reconciliation_jobs (
     id UUID NOT NULL,
     tenant_id UUID NOT NULL,
@@ -31,8 +35,9 @@ CREATE TABLE payment_gateway_reconciliation_jobs (
     completed_at TIMESTAMPTZ,
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, request_key),
-    FOREIGN KEY (tenant_id, payment_intent_id)
-        REFERENCES payment_intents (tenant_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY (tenant_id, payment_intent_id, provider, gateway_account_key)
+        REFERENCES payment_intents (tenant_id, id, provider, gateway_account_key)
+        ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, provider, gateway_account_key)
         REFERENCES payment_gateway_accounts (tenant_id, provider, account_key)
         ON DELETE RESTRICT,
