@@ -128,22 +128,8 @@ BEGIN
        OR intent_currency IS DISTINCT FROM 'BDT'
        OR intent_amount <= 0 OR intent_amount <> round(intent_amount, 2)
        OR intent_order_reference IS NULL
-       OR intent_order_reference !~ '^[A-Za-z0-9._-]{1,32} 'bKash checkout does not match its pending BDT intent and active merchant binding';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER bkash_checkout_session_binding_guard
-BEFORE INSERT ON bkash_checkout_sessions
-FOR EACH ROW EXECUTE FUNCTION validate_bkash_checkout_session_binding();
-
-CREATE FUNCTION guard_bkash_checkout_session_immutable()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
-DECLARE
-    active_version INTEGER;
-BEGIN
-    IF TG_OP = 'DELETE' THEN
+       OR intent_order_reference !~ '^[A-Za-z0-9._-]{1,32}$'
+       OR intent_expires_at <= now() THEN
         RAISE EXCEPTION 'bKash checkout sessions cannot be deleted';
     END IF;
     IF NEW.id IS DISTINCT FROM OLD.id
