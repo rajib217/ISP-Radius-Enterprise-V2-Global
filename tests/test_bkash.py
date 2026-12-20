@@ -281,3 +281,42 @@ def test_grant_token_accepts_numeric_refresh_token_from_documented_response():
     client = BkashTokenizedCheckoutClient(credentials(), opener_factory=lambda: opener)
     result = client.grant_token()
     assert result.refresh_token == "12345678901234567890123456789012"
+
+
+
+def test_si_aggregator_merchant_association_tlv_is_validated_and_sent_server_side():
+    from isp_radius.billing.bkash import _validate_merchant_association_info
+
+    association = "MI05MID54RF09123456One"
+    assert _validate_merchant_association_info(association) == association
+    with pytest.raises(ValueError, match="exactly one"):
+        _validate_merchant_association_info("MI01AMW01B")
+    with pytest.raises(ValueError, match="tag or length"):
+        _validate_merchant_association_info("XX01A")
+    with pytest.raises(ValueError, match="truncated"):
+        _validate_merchant_association_info("MI05ABC")
+
+    opener = FakeOpener([{
+        "statusCode": "0000",
+        "transactionStatus": "Initiated",
+        "paymentID": "TR0001VK1565072365492",
+        "bkashURL": "https://merchantdemo.sandbox.bka.sh/checkout?paymentId=TR0001VK1565072365492",
+        "amount": "125.50",
+        "currency": "BDT",
+        "merchantInvoiceNumber": "INV-2026-0001",
+    }])
+    si_credentials = BkashCredentials(
+        app_key="sandbox-app-key",
+        app_secret="sandbox-app-secret",
+        username="sandbox-user",
+        password="sandbox-password",
+        environment="sandbox",
+        merchant_association_info=association,
+    )
+    client = BkashTokenizedCheckoutClient(si_credentials, opener_factory=lambda: opener)
+    client.create_payment(
+        token=token(),
+        intent=intent(),
+        callback_url="https://radius.example.com/payments/bkash/callback/bkash-bd",
+    )
+    assert json.loads(opener.requests[0][0].data)["merchantAssociationInfo"] == association
