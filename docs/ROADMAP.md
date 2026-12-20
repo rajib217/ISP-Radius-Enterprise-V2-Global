@@ -39,6 +39,11 @@
 - [x] Bound operator checkout JSON to 1 KiB and add regression tests for oversized bodies and environment-crossing redirects.
 - [ ] Complete official SSLCommerz sandbox certification and obtain production approval.
 
+## Stripe gateway
+- [x] Add tenant-scoped hosted Checkout reservations, credential-version binding and verified-contact provenance.
+- [x] Add signed raw-body webhook verification and canonical verified-event processor handoff.
+- [ ] Complete eligible-merchant test-mode certification and security/finance/operations signoff before any live activation.
+
 ## Payment gateway reconciliation
 - [x] Add durable tenant-scoped reconciliation jobs with fenced leases and append-only attempts.
 - [x] Add provider-filtered claims and immutable server-owned adapter registry to prevent cross-provider job consumption.
