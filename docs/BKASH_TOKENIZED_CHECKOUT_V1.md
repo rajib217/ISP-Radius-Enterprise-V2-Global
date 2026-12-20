@@ -49,6 +49,19 @@ The v1.2.0-beta documentation describes BDT only, sale intent and two decimal pl
 - Execute/Query network calls occur outside database transactions. The existing verified payment processor is the only ledger boundary.
 - Live mode remains disabled by default until official sandbox certification, merchant reconciliation signoff and explicit production approval.
 
+## Unknown Create Payment outcome runbook
+
+A timeout, connection reset, malformed response or database failure can occur after bKash has created a payment. The checkout reservation is therefore changed to `unknown`, not automatically retried.
+
+1. Preserve the payment intent, tenant/account key, credential version, session ID, internal invoice reference, amount/currency, request correlation ID and UTC time window.
+2. If the provider payment ID was received, use the same active merchant account and Query Payment API to reconcile it. If the ID was not received, use the merchant's authorized bKash portal/support process to search the exact merchant invoice and time window.
+3. Compare the merchant account, invoice/reference, amount, BDT currency, payment status and transaction ID. Do not infer success from a customer screenshot, browser callback or local log.
+4. If an exact provider payment is found, attach the provider evidence to the existing session and reconcile through the verified payment processor. If no payment exists, obtain explicit provider-side confirmation before creating a new payment intent.
+5. If multiple candidates exist or facts differ, keep the session unresolved and escalate to the merchant account owner. Never guess which payment belongs to the subscriber.
+6. Record a redacted, append-only operational audit note. Do not include access/refresh tokens, app credentials, wallet numbers, OTPs, PINs or raw callback query strings.
+
+An unknown checkout is never eligible for automatic Create Payment retry. A retry requires an independently authorized new payment intent after the old provider outcome is conclusively resolved.
+
 ## Certification checklist
 
 - [ ] Confirm exact API version, base URLs, token endpoints, required headers, response fields, callback query fields and timeout policy against the merchant's current official onboarding pack.
