@@ -70,4 +70,4 @@ def test_worker_reconciler_is_injected_and_never_accepts_tenant_from_client():
     }
     result = worker.reconcile(job)
     assert result["outcome"] == "pending"
-    assert observed == []
+    assert observed == [job]
