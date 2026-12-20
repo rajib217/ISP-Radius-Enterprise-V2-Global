@@ -74,7 +74,7 @@ Alert on worker/database down, growing oldest pending age, repeated cycle/metric
 Before production:
 1. Complete real SSLCommerz sandbox timeout/lost-IPN recovery scenarios with an authorized merchant account.
 2. Verify exact provider-side transaction query and Order Validation evidence, including pending, missing, duplicate, failed, risk-level-1 and mismatched-amount/currency cases.
-3. PostgreSQL integration tests now cover duplicate enqueue, tenant intent binding, simultaneous `SKIP LOCKED` leases, provider-scoped expired-lease recovery and lease-generation fencing (PR #123). Add provider-query idempotency, canonical processor handoff and risk-review idempotency integration coverage before production.
+3. PostgreSQL integration tests now cover duplicate enqueue, tenant intent binding, simultaneous `SKIP LOCKED` leases, provider-scoped expired-lease recovery, lease-generation fencing, encrypted SSLCommerz credential decryption, risk-level-1 hold/idempotency, canonical risk-level-0 payment posting, duplicate event handling and worker dispatch isolation (PRs #123–#127). Official provider sandbox scenarios remain a separate required gate.
 4. Produce redacted evidence and obtain finance, security and operations signoff.
 5. Obtain explicit production approval. Only then may the live processing flag be considered; the repository default remains false.
 

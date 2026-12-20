@@ -1,6 +1,6 @@
 # Stripe Integration v1
 
-Status: Stripe provider client, durable checkout persistence, verified-contact binding, operator checkout API, public signed webhook intake, deterministic tests and PostgreSQL webhook-to-ledger settlement tests are implemented on the Stripe rollout branch. Negative PostgreSQL settlement cases cover amount, currency, order-reference and tenant mismatches; credential-version rotation is enforced and tested. Official Stripe test-mode certification and production approval remain outstanding. Stripe is not production-supported by this milestone.
+Status: Stripe provider client, durable checkout persistence, verified-contact binding, operator checkout API, public signed webhook intake, deterministic tests and PostgreSQL webhook-to-ledger settlement tests are merged in PR #129. Migration 0053 follows the mainline reconciliation migration 0052. Negative PostgreSQL settlement cases cover amount, currency, order-reference and tenant mismatches; credential-version rotation is enforced and tested. Official eligible-merchant test-mode certification and production approval remain outstanding. Stripe live processing remains disabled.
 
 ## Implemented foundation
 
