@@ -6373,10 +6373,10 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 )
 
             create_intent(
-                ssl_intent_ids[0], "sslcommerz", ssl_account_key, f"SSL-{suffix}-A",
+                ssl_intent_ids[0], "sslcommerz", ssl_account_key, f"SSL-{suffix[:20]}-A",
             )
             create_intent(
-                ssl_intent_ids[1], "sslcommerz", ssl_account_key, f"SSL-{suffix}-B",
+                ssl_intent_ids[1], "sslcommerz", ssl_account_key, f"SSL-{suffix[:20]}-B",
             )
             create_intent(
                 stripe_intent_id, "stripe", stripe_account_key, f"STRIPE-{suffix}",
