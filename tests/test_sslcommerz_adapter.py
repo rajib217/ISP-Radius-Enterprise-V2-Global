@@ -247,3 +247,47 @@ def test_checkout_accepts_four_decimal_storage_when_value_is_exactly_two_decimal
     assert checkout.session_key == "session-1"
     with pytest.raises(SSLCommerzError, match="limits"):
         client.create_checkout(**{**args, "amount": __import__("decimal").Decimal("125.001")})
+
+
+
+@pytest.mark.parametrize(
+    ("environment", "gateway_url", "accepted"),
+    [
+        ("sandbox", "https://sandbox.sslcommerz.com/gwprocess/v4/session", True),
+        ("live", "https://securepay.sslcommerz.com/gwprocess/v4/session", True),
+        ("sandbox", "https://securepay.sslcommerz.com/gwprocess/v4/session", False),
+        ("live", "https://sandbox.sslcommerz.com/gwprocess/v4/session", False),
+        ("sandbox", "https://sandbox.sslcommerz.com:8443/gwprocess/v4/session", False),
+        ("live", "https://securepay.sslcommerz.com:8443/gwprocess/v4/session", False),
+    ],
+)
+def test_checkout_redirect_is_pinned_to_environment_and_standard_https_port(
+    environment, gateway_url, accepted,
+):
+    opener = _Opener(
+        (
+            '{"status":"SUCCESS","sessionkey":"session-1",'
+            f'"GatewayPageURL":"{gateway_url}"' + "}"
+        ).encode()
+    )
+    client = SSLCommerzV4Client(
+        _credentials(environment=environment),
+        opener_factory=lambda: opener,
+    )
+    args = {
+        "transaction_id": "ISPORDER1001",
+        "amount": __import__("decimal").Decimal("125.00"),
+        "currency": "BDT",
+        "success_url": "https://billing.example.test/success",
+        "fail_url": "https://billing.example.test/fail",
+        "cancel_url": "https://billing.example.test/cancel",
+        "ipn_url": "https://billing.example.test/ipn",
+        "customer_name": "Customer",
+        "customer_email": "customer@example.test",
+        "customer_phone": "+8801700000000",
+    }
+    if accepted:
+        assert client.create_checkout(**args).gateway_page_url == gateway_url
+    else:
+        with pytest.raises(SSLCommerzError, match="configured merchant environment"):
+            client.create_checkout(**args)
