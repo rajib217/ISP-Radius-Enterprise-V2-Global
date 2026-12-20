@@ -53,15 +53,15 @@ def test_transaction_query_returns_empty_when_provider_has_no_match():
         b'{"APIConnect":"DONE","no_of_trans_found":2,"element":[]}',
         (
             b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['
-            b'{"tran_id":"OTHER-ORDER","status":"VALID","val_id":"validation-123"}]}',
+            b'{"tran_id":"OTHER-ORDER","status":"VALID","val_id":"validation-123"}]}'
         ),
         (
             b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['
-            b'{"tran_id":"ISP-ORDER-123","status":"VALID","val_id":""}]}',
+            b'{"tran_id":"ISP-ORDER-123","status":"VALID","val_id":""}]}'
         ),
         (
             b'{"APIConnect":"DONE","no_of_trans_found":1,"element":['
-            b'{"tran_id":"ISP-ORDER-123","status":"SUCCESS"}]}',
+            b'{"tran_id":"ISP-ORDER-123","status":"SUCCESS"}]}'
         ),
     ],
 )
