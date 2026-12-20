@@ -47,8 +47,10 @@ def create_stripe_reconciler(
                 """
                 SELECT intent.provider, intent.gateway_account_key,
                        intent.provider_order_reference, intent.amount, intent.currency,
-                       intent.expires_at, checkout.status, checkout.provider_session_id,
-                       account.active_credential_version, credential.credential_version,
+                       intent.expires_at, intent.status, checkout.status,
+                       checkout.provider_session_id, checkout.gateway_account_key,
+                       checkout.credential_version, account.active_credential_version,
+                       credential.credential_version,
                        credential.ciphertext, credential.nonce,
                        credential.wrapped_data_key, credential.kms_key_version
                   FROM payment_intents intent
@@ -76,13 +78,17 @@ def create_stripe_reconciler(
             return {"outcome": "review_required", "error_code": "intent_or_merchant_not_found"}
         (
             provider, intent_account_key, order_reference, amount, currency,
-            expires_at, checkout_status, provider_session_id,
+            expires_at, intent_status, checkout_status, provider_session_id,
+            checkout_account_key, checkout_credential_version,
             active_version, credential_version, ciphertext, nonce,
             wrapped_data_key, kms_key_version,
         ) = row
         if (
             provider != "stripe"
             or intent_account_key != account_key
+            or intent_status not in {"pending", "confirmed"}
+            or checkout_account_key != account_key
+            or checkout_credential_version != active_version
             or active_version != credential_version
         ):
             return {"outcome": "review_required", "error_code": "intent_binding_mismatch"}
