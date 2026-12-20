@@ -333,7 +333,7 @@ def get_bkash_access_token(
                 (tenant, account_key, version),
             ).fetchone()
             now = datetime.now(UTC)
-            cached = _encrypted_from_row(row) if row is not None else None
+            cached = _encrypted_from_row(row) if row is not None and row[0] is not None else None
             if (
                 cached is not None and row[4] is not None
                 and row[4] > now + _TOKEN_SKEW
