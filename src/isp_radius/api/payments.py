@@ -23,6 +23,9 @@ from isp_radius.billing.payments import (
     record_manual_payment,
 )
 from isp_radius.persistence.operator_repository import consume_api_rate_limit
+from isp_radius.persistence.payment_reconciliation_repository import (
+    enqueue_payment_reconciliation,
+)
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
 )
@@ -248,6 +251,53 @@ def create_payment_router(
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         return _response(intent)
+
+    @router.post("/operator/payment-intents/{intent_id}/reconciliation")
+    async def request_payment_reconciliation(
+        intent_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_write_injection,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        origin_guard(request)
+        csrf_guard(request, principal, csrf_token)
+        if not idempotency_key or len(idempotency_key) > 128:
+            raise HTTPException(status_code=400, detail="A valid Idempotency-Key is required")
+        try:
+            intent_uuid = str(UUID(intent_id))
+            request_key = f"operator:{principal.tenant_id}:{intent_uuid}:{idempotency_key}"
+            with connection.transaction():
+                job = enqueue_payment_reconciliation(
+                    connection,
+                    tenant_id=principal.tenant_id,
+                    intent_id=intent_uuid,
+                    request_key=request_key[:128],
+                    reason="operator_requested",
+                )
+                connection.execute(
+                    """
+                    INSERT INTO operator_audit_events (
+                        id, tenant_id, actor_user_id, actor_kind, action,
+                        target_type, target_id, correlation_id, metadata
+                    ) VALUES (%s, %s, %s, 'operator',
+                              'billing.payment_reconciliation.requested',
+                              'payment_intent', %s, %s,
+                              jsonb_build_object('job_id', %s))
+                    """,
+                    (
+                        str(uuid4()), principal.tenant_id, principal.user_id,
+                        intent_uuid,
+                        request.headers.get("X-Request-ID", "")[:128] or None,
+                        job["id"],
+                    ),
+                )
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Payment intent not found") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        return _response(job)
 
     @router.get("/operator/payments")
     def read_payments(
