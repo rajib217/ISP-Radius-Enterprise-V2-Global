@@ -267,13 +267,15 @@ def create_payment_router(
             raise HTTPException(status_code=400, detail="A valid Idempotency-Key is required")
         try:
             intent_uuid = str(UUID(intent_id))
-            request_key = f"operator:{principal.tenant_id}:{intent_uuid}:{idempotency_key}"
+            request_key = "operator:" + hashlib.sha256(
+                f"{principal.tenant_id}:{intent_uuid}:{idempotency_key}".encode()
+            ).hexdigest()
             with connection.transaction():
                 job = enqueue_payment_reconciliation(
                     connection,
                     tenant_id=principal.tenant_id,
                     intent_id=intent_uuid,
-                    request_key=request_key[:128],
+                    request_key=request_key,
                     reason="operator_requested",
                 )
                 connection.execute(
