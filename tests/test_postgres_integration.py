@@ -6724,8 +6724,6 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 assert confirmed_intent == ("confirmed", payment_rows[0][0])
         finally:
             pool.close()
-        finally:
-            pool.close()
     finally:
         second_worker.close()
         first_worker.close()
