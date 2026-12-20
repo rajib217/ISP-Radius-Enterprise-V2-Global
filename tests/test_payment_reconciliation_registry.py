@@ -70,8 +70,11 @@ def test_registry_registers_only_explicitly_enabled_stripe(monkeypatch):
         "create_stripe_reconciler",
         lambda **kwargs: observed.append(kwargs) or adapter,
     )
-    key_provider_factory = lambda: object()
-    stripe_client_factory = lambda credentials: object()
+    def key_provider_factory():
+        return object()
+
+    def stripe_client_factory(credentials):
+        return object()
 
     result = registry.create_server_owned_reconciliation_registry(
         pool=Pool(),
