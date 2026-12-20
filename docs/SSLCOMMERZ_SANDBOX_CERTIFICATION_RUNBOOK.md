@@ -7,6 +7,7 @@
 - Use SSLCommerz sandbox credentials only.
 - Keep `SSLCOMMERZ_LIVE_ENABLED=false` throughout sandbox testing.
 - Never place store passwords, API tokens, customer contact details, raw IPN bodies or unredacted provider responses in Git, issue comments or CI artifacts.
+- Confirm sandbox credentials can redirect only to `sandbox.sslcommerz.com` and live credentials only to `securepay.sslcommerz.com`, using standard HTTPS port 443.
 - Use the platform-owned HTTPS callback URL configured by `SSLCOMMERZ_PUBLIC_BASE_URL`.
 - Verify that the callback is reachable from SSLCommerz sandbox infrastructure before running provider scenarios.
 - Use test subscribers with both email and phone contact channels verified through the contact challenge workflow.
