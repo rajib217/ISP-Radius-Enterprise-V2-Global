@@ -81,6 +81,24 @@ The server verifies the order reference, exact amount/currency, event time and i
 
 A retry with the same provider event ID and payload digest returns the original outcome. Reusing an event ID with a different digest is rejected. A distinct event ID referring to the same already-confirmed intent and external transaction returns the existing payment instead of posting again.
 
+## Operator-triggered payment reconciliation
+
+`POST /operator/payment-intents/{intent_id}/reconciliation`
+
+Required headers:
+- `Idempotency-Key`: a client-generated value up to 128 characters.
+- `X-CSRF-Token`: existing operator CSRF double-submit token.
+
+The route requires `billing:write`, Origin validation and CSRF validation. The authenticated tenant determines intent ownership. The request cannot supply a provider, account, amount, currency, order reference, environment, credentials or provider URL. A server-generated SHA-256 idempotency scope prevents duplicate operator requests for the same tenant, intent and key.
+
+Only pending intents with an active merchant account can be enqueued. The response returns a job identifier and current queue state, not a payment confirmation. A queued request is not evidence that the provider was queried or that funds were received.
+
+Migration 0052 adds a durable queue with tenant-bound intent/account foreign keys, `SKIP LOCKED` claims, UUID lease tokens, monotonically increasing lease generations and append-only attempt history. Expired leases are recovered to bounded retry or dead-letter states. A stale worker cannot complete a newer lease.
+
+The worker framework is present but deliberately refuses to lease jobs until a server-owned provider query adapter is registered. No dynamic module loading from tenant data or arbitrary environment paths is allowed. Provider query adapters must validate exact provider/account/environment/order/amount/currency facts and, for a confirmed result, pass a canonical `VerifiedGatewayEvent` through `process_verified_gateway_event` before reporting success. The reconciliation queue itself never posts payments or journal entries.
+
+Pending and unknown provider results are retried with bounded exponential backoff. Failed, cancelled, unsupported or mismatched evidence is routed to review, not silently treated as a successful payment. This workflow does not release risk-held transactions.
+
 ## Read payments
 
 - `GET /operator/payments`: tenant-scoped list with optional `subscriber_id` and `channel`; `limit` is 1 to 100 and `offset` is bounded.
@@ -92,7 +110,7 @@ All operator endpoints use the existing MFA-verified session and centralized RBA
 
 - Invoice allocation and customer-credit application are implemented separately in `docs/PAYMENT_ALLOCATION_API_V1.md`.
 - Refund recording is implemented separately in `docs/REFUND_API_V1.md`; external payout initiation, chargebacks and disputes remain unsupported.
-- Receipt numbering, PDF/email receipts and reconciliation.
+- Receipt numbering and PDF/email receipts.
 - Hosted checkout creation and provider-specific adapters.
 - Gateway fees, withholding, FX, tax and fiscal-period close.
 - Live gateway interoperability claims. A provider is not supported until its exact adapter, credentials, signature/replay behavior, staging fixtures and live sandbox evidence are reviewed.
