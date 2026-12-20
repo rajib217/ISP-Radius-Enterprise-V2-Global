@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from isp_radius.api.bkash import create_bkash_router
-from isp_radius.billing.bkash import BkashCheckout, BkashToken
+from isp_radius.billing.bkash import BkashCheckout, BkashRejected, BkashToken
 from isp_radius.billing.gateways import VerifiedGatewayEvent
 from isp_radius.security.operator_auth import OperatorPrincipal
 
@@ -334,3 +334,24 @@ def test_bkash_callback_rejects_ambiguous_payment_id_aliases(monkeypatch):
     assert response.status_code == 400
     assert "ambiguous" in response.json()["detail"]
     assert provider.execute_calls == []
+
+
+
+def test_explicit_bkash_create_rejection_is_not_marked_unknown(monkeypatch):
+    monkeypatch.setenv("BKASH_PUBLIC_BASE_URL", "https://radius.example.com")
+    client, connection, provider, observed = _setup(monkeypatch)
+
+    def reject_create(**_kwargs):
+        raise BkashRejected("bKash Create Payment was rejected")
+
+    provider.create_payment = reject_create
+    response = client.post(
+        f"/operator/payment-intents/{connection.intent_id}/bkash-checkout",
+        json={},
+        headers={
+            "Origin": "https://operator.example",
+            "X-CSRF-Token": "csrf-test-token",
+        },
+    )
+    assert response.status_code == 409
+    assert observed["checkout_failed"]["uncertain"] is False
