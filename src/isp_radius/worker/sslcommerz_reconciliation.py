@@ -25,10 +25,10 @@ from isp_radius.billing.sslcommerz import (
     parse_transaction_timestamp,
     validation_payload_digest,
 )
-from isp_radius.persistence.payment_gateway_credentials_repository import (
-    resolve_active_payment_gateway_credential,
+from isp_radius.security.payment_gateway_credentials import (
+    EncryptedGatewayCredentials,
+    decrypt_gateway_credentials,
 )
-from isp_radius.security.payment_gateway_credentials import decrypt_gateway_credentials
 
 
 def create_sslcommerz_reconciler(
@@ -57,9 +57,32 @@ def create_sslcommerz_reconciler(
                 """,
                 (tenant_id, intent_id),
             ).fetchone()
-            account = resolve_active_payment_gateway_credential(
-                connection, provider="sslcommerz", account_key=account_key,
-            )
+            credential_row = connection.execute(
+                """
+                SELECT account.tenant_id, credential.credential_version,
+                       credential.ciphertext, credential.nonce,
+                       credential.wrapped_data_key, credential.kms_key_version
+                  FROM payment_gateway_accounts account
+                  JOIN payment_gateway_credential_versions credential
+                    ON credential.tenant_id = account.tenant_id
+                   AND credential.provider = account.provider
+                   AND credential.account_key = account.account_key
+                   AND credential.credential_version = account.active_credential_version
+                 WHERE account.tenant_id = %s AND account.provider = 'sslcommerz'
+                   AND account.account_key = %s AND account.status = 'active'
+                """,
+                (tenant_id, account_key),
+            ).fetchone()
+            account = None if credential_row is None else {
+                "tenant_id": str(credential_row[0]),
+                "credential_version": int(credential_row[1]),
+                "encrypted": EncryptedGatewayCredentials(
+                    ciphertext=bytes(credential_row[2]),
+                    nonce=bytes(credential_row[3]),
+                    wrapped_data_key=bytes(credential_row[4]),
+                    key_version=str(credential_row[5]),
+                ),
+            }
 
         if intent is None:
             return {"outcome": "review_required", "error_code": "intent_not_found"}
