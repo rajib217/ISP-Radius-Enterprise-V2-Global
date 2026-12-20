@@ -58,7 +58,7 @@ CREATE TABLE bkash_checkout_sessions (
     ),
     CHECK (
         checkout_url IS NULL OR
-        checkout_url ~ '^https://(merchantdemo\.sandbox\.bka\.sh|payment\.sandbox\.bka\.sh|payment\.bkash\.com|payment\.bka\.sh)/'
+        checkout_url ~ '^https://(merchantdemo\.sandbox\.bka\.sh|payment\.sandbox\.bka\.sh|payment\.bkash\.com|payment\.pay\.bka\.sh|payment\.bka\.sh)/'
     )
 );
 
