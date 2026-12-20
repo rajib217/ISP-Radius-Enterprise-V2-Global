@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 
-from isp_radius.billing.bkash import BkashToken, BkashTokenizedCheckoutClient
+from isp_radius.billing.bkash import BkashError, BkashToken, BkashTokenizedCheckoutClient
 from isp_radius.persistence.payment_gateway_credentials_repository import (
     resolve_active_payment_gateway_credential,
 )
@@ -341,7 +341,7 @@ def get_bkash_access_token(
         if previous is not None and previous.refresh_expires_at > datetime.now(UTC) + _TOKEN_SKEW:
             try:
                 token = client.refresh_token(previous.refresh_token)
-            except Exception:
+            except BkashError:
                 # A refresh response can be lost after bKash rotates the token.
                 # A fresh grant safely re-establishes the account token state.
                 token = client.grant_token()
