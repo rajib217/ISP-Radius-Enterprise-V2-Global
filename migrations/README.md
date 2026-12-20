@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0051 in filename order.
+- Apply every numbered migration from 0001 through 0053 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -302,3 +302,18 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Stores only a SHA-256 digest of verified contact facts, never plaintext email or phone.
 - A subscriber contact-version change moves any matching in-progress Stripe reservation to `unknown`. Expired or ambiguous reservations are never blindly retried.
 - The database does not confirm payments. Only a reconciled provider event may enter the existing verified-payment processor.
+
+
+## 0052: bKash Tokenized Checkout sessions
+
+- Adds a separate tenant-scoped bKash checkout session table. It binds each session to one pending BDT payment intent, the exact active merchant account/credential version and the verified subscriber contact version.
+- Enforces one checkout session per payment intent, a bounded creation lease, provider payment ID uniqueness, fixed provider-host checkout URL constraints and immutable terminal evidence.
+- Contact profile changes invalidate only in-progress bKash creation leases. An unknown session with a known provider payment ID can transition to completed only after server-side provider reconciliation.
+- Browser callback parameters are not authenticated settlement evidence. The API must execute/query the stored payment ID and reconcile amount, currency, invoice, status and transaction identity before invoking the verified payment processor.
+
+## 0053: Encrypted bKash token cache
+
+- Stores the bKash access/refresh token bundle only as KMS envelope-encrypted ciphertext, bound to tenant, merchant account and exact credential version. No token is stored in plaintext.
+- A distributed database lease serializes token grant/refresh across API workers. Refresh operations happen outside database transactions; the lease is fenced when the encrypted token bundle is committed.
+- Credential rotation creates a separate cache identity. Only the currently active credential version may refresh or use tokens.
+- The cache is mutable operational state, not payment evidence. Never expose token fields in logs, audit metadata, API responses or browser code.
