@@ -70,6 +70,16 @@ def enqueue_payment_reconciliation(
     }
 
 
+def _validated_provider_filter(providers: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    if any(
+        not isinstance(provider, str)
+        or not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", provider)
+        for provider in providers
+    ):
+        raise ValueError("provider filters must be safe lowercase identifiers")
+    return tuple(sorted(set(providers)))
+
+
 def lease_payment_reconciliation_jobs(
     connection, *, worker_id: str, providers: tuple[str, ...] | list[str],
     limit: int = 10, lease_seconds: int = 60,
@@ -81,13 +91,7 @@ def lease_payment_reconciliation_jobs(
         raise ValueError("lease_seconds must be between 5 and 300")
     if not providers:
         return []
-    if any(
-        not isinstance(provider, str)
-        or not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", provider)
-        for provider in providers
-    ):
-        raise ValueError("provider filters must be safe lowercase identifiers")
-    selected_providers = tuple(sorted(set(providers)))
+    selected_providers = _validated_provider_filter(providers)
     rows = connection.execute(
         """
         WITH candidates AS (
@@ -217,9 +221,14 @@ def finish_payment_reconciliation_job(
     return True
 
 
-def recover_expired_payment_reconciliation_leases(connection, *, max_attempts: int = 8) -> int:
+def recover_expired_payment_reconciliation_leases(
+    connection, *, providers: tuple[str, ...] | list[str], max_attempts: int = 8,
+) -> int:
     if not 1 <= max_attempts <= 100:
         raise ValueError("max_attempts must be between 1 and 100")
+    selected_providers = _validated_provider_filter(providers)
+    if not selected_providers:
+        return 0
     cursor = connection.execute(
         """
         UPDATE payment_gateway_reconciliation_jobs
@@ -231,8 +240,9 @@ def recover_expired_payment_reconciliation_leases(connection, *, max_attempts: i
                last_outcome = 'unknown', last_error_code = 'worker_lease_expired',
                completed_at = CASE WHEN attempts >= LEAST(max_attempts, %s)
                                    THEN now() ELSE NULL END
-         WHERE status = 'leased' AND lease_expires_at <= now()
+         WHERE status = 'leased' AND provider = ANY(%s)
+           AND lease_expires_at <= now()
         """,
-        (max_attempts, max_attempts),
+        (max_attempts, max_attempts, list(selected_providers)),
     )
     return cursor.rowcount
