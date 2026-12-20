@@ -264,10 +264,24 @@ class PaymentReconciliationWorker:
 def main() -> int:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     config = config_from_environment()
-    enabled = os.environ.get("PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED", "false").strip().lower()
-    if enabled not in {"true", "false"}:
-        raise RuntimeError("PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED must be true or false")
-    if enabled != "true":
+    provider_flags = {
+        "sslcommerz": os.environ.get(
+            "PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED", "false"
+        ).strip().lower(),
+        "stripe": os.environ.get(
+            "PAYMENT_RECONCILIATION_STRIPE_ENABLED", "false"
+        ).strip().lower(),
+        "bkash": os.environ.get(
+            "PAYMENT_RECONCILIATION_BKASH_ENABLED", "false"
+        ).strip().lower(),
+    }
+    invalid_flags = [name for name, value in provider_flags.items() if value not in {"true", "false"}]
+    if invalid_flags:
+        raise RuntimeError("Payment reconciliation provider flags must be true or false")
+    enabled_providers = {
+        name: value == "true" for name, value in provider_flags.items()
+    }
+    if not any(enabled_providers.values()):
         raise SystemExit(
             "Payment reconciliation worker is disabled; explicitly enable a certified provider"
         )
@@ -297,7 +311,9 @@ def main() -> int:
         config=config,
         reconcilers=create_server_owned_reconciliation_registry(
             pool=pool,
-            sslcommerz_enabled=True,
+            sslcommerz_enabled=enabled_providers["sslcommerz"],
+            stripe_enabled=enabled_providers["stripe"],
+            bkash_enabled=enabled_providers["bkash"],
             credential_key_provider_factory=lambda: key_provider,
         ),
     )
