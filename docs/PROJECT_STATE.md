@@ -31,6 +31,8 @@ Last updated: 2026-12-18
 
 - Payment gateway foundation: tenant-scoped encrypted merchant credentials (PR #99), provider-neutral adapter conformance (PR #97), multi-provider rollout design (PR #101), and lifecycle contract (PR #102) are merged. PR #102 adds immutable intent facts, bounded callback inputs, safe checkout URLs and exact order/amount/currency reconciliation checks. No concrete provider is production-enabled or certified.
 - SSLCommerz v4 implementation is in progress in PR #103. The initial client uses fixed sandbox/live hosts, bounded HTTPS requests, no redirects, strict duplicate-key/form parsing, BDT amount validation, trusted hosted-checkout URL validation and mandatory Order Validation API lookup. It preserves risk_level=1 as a separate review signal. Checkout/IPN lifecycle routes, durable risk-review handling, full intent/account reconciliation and sandbox certification are not yet implemented.
+- Payment reconciliation provider isolation is implemented on draft PR #121: PostgreSQL claims are filtered to the immutable server-owned adapter registry, dispatch is exact-provider only, and an empty registry does not recover or lease work. See `docs/PAYMENT_RECONCILIATION_WORKER_V1.md`. SSLCommerz adapter PR #120 is not yet activated; Stripe and bKash reconciliation adapters are not registered. Provider live mode and certification remain disabled/pending.
+
 
 ## Current security and integration invariants
 - Browser uses the operator session cookie and CSRF token flow. No service credentials or monitoring bearer tokens in browser bundles.
