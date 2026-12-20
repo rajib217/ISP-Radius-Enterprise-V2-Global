@@ -22,10 +22,10 @@ The worker records queue outcomes only. It never creates payment records or jour
 
 ## Current provider registration status
 
-- SSLCommerz transaction-query adapter: implemented in PR #120, but not yet activated in the worker entry point.
-- Stripe and bKash: no reconciliation adapter is registered by this milestone.
-- No provider live mode is enabled by this worker change.
-- Official provider sandbox certification remains a separate external release gate.
+- SSLCommerz transaction-query adapter: registered by explicit server-owned composition and available through `isp-radius-payment-reconciliation-worker` when `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`.
+- Stripe and bKash: no reconciliation adapter is registered.
+- `SSLCOMMERZ_LIVE_ENABLED` remains false by default; this implementation does not certify or enable live processing.
+- Official provider sandbox certification remains a separate external release gate. See `docs/PAYMENT_RECONCILIATION_OPERATIONS_V1.md`.
 
 ## Validation requirements
 
