@@ -1,9 +1,11 @@
+import asyncio
 from contextlib import nullcontext
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
-from fastapi import FastAPI
+import pytest
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from isp_radius.api.sslcommerz import create_sslcommerz_webhook_router
@@ -552,11 +554,6 @@ def test_ipn_rejects_oversized_streamed_body_before_provider_validation(monkeypa
 
 
 def test_bounded_body_reader_stops_chunked_request_without_content_length():
-    import asyncio
-
-    import pytest
-    from fastapi import HTTPException
-
     from isp_radius.api.sslcommerz import _read_bounded_request_body
 
     class _ChunkedRequest:
