@@ -8,6 +8,7 @@
 - Keep `SSLCOMMERZ_LIVE_ENABLED=false` throughout sandbox testing.
 - Never place store passwords, API tokens, customer contact details, raw IPN bodies or unredacted provider responses in Git, issue comments or CI artifacts.
 - Use the platform-owned HTTPS callback URL configured by `SSLCOMMERZ_PUBLIC_BASE_URL`.
+- Confirm sandbox credentials can redirect only to `sandbox.sslcommerz.com` and live credentials only to `securepay.sslcommerz.com`, using standard HTTPS port 443.
 - Verify that the callback is reachable from SSLCommerz sandbox infrastructure before running provider scenarios.
 - Use test subscribers with both email and phone contact channels verified through the contact challenge workflow.
 - Record all timestamps in UTC and retain only redacted evidence.
@@ -30,6 +31,9 @@
 | SC-12 | Timeout or ambiguous provider checkout response | Checkout session becomes `unknown`; do not blindly create another provider session. Reconcile with SSLCommerz first. |
 | SC-13 | Subscriber contact changes while checkout is being created | The in-progress session becomes `unknown`; no checkout URL is returned. |
 | SC-14 | Disable merchant account or rotate credentials during operations | New checkout/IPN processing fails closed against inactive or mismatched account/credential binding. |
+| SC-15 | Sandbox credentials receive a live checkout redirect, or live credentials receive a sandbox redirect | Client rejects the provider response; no cross-environment redirect is returned. |
+| SC-16 | Send an IPN larger than 32 KiB, including a chunked body without a trustworthy Content-Length | API stops reading at the configured bound and returns HTTP 413 before provider validation. |
+| SC-17 | Provider returns a checkout URL on a non-standard port or an unapproved hostname | Client rejects the URL; no redirect is exposed to the subscriber. |
 
 ## Evidence record
 
@@ -52,12 +56,14 @@ Do not store full names, email addresses, phone numbers, store passwords, bearer
 
 ## Reconciliation procedure
 
-1. Locate the tenant-scoped payment intent and durable checkout session.
-2. If checkout status is `unknown`, do not create a replacement intent or provider session until the provider portal confirms whether the original transaction/session exists.
-3. Compare the provider order reference, validation ID, bank transaction ID, amount, currency and transaction timestamp with the immutable intent and stored validation evidence.
-4. For risk-level-1 transactions, confirm the review status and two-person decision trail. A cleared review is not a payment; the controlled release action must complete successfully.
-5. Confirm exactly one payment, one matching payment-intent confirmation and one balanced posted journal entry.
-6. Record the reconciliation result and retain redacted evidence. Escalate mismatches; never edit immutable payment evidence to force a match.
+1. Locate the tenant-scoped payment intent and durable checkout session using the internal intent ID and provider order reference.
+2. If checkout status is `unknown`, do not create a replacement intent or provider session. Search the SSLCommerz merchant portal by the exact `tran_id` and creation window; confirm whether a session or transaction exists before taking any further action.
+3. If the provider confirms no session was created, record the portal evidence and follow the approved internal procedure for creating a fresh payment intent. Never reset or mutate the immutable `unknown` checkout row.
+4. If a transaction exists, obtain its provider validation ID and run the normal dedicated IPN/Order Validation API path. Do not manually construct a verified event or update the payment ledger.
+5. Compare the provider order reference, validation ID, bank transaction ID, amount, currency, store/account, environment and transaction timestamp with the immutable intent and stored validation evidence.
+6. For risk-level-1 transactions, confirm the review status and two-person decision trail. A cleared review is not a payment; the controlled release action must complete successfully.
+7. Confirm exactly one payment, one matching payment-intent confirmation and one balanced posted journal entry. Check duplicate provider events do not create another payment.
+8. Record the reconciliation result and retain redacted evidence. Escalate mismatches; never edit immutable payment evidence to force a match.
 
 ## Production enablement checklist
 
