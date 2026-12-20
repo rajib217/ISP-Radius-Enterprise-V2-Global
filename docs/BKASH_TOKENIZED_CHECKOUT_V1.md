@@ -30,6 +30,8 @@ The profile uses the bKash sandbox service host and production service host supp
 
 Grant-token requests use the merchant username/password headers and app_key/app_secret body fields. Payment operations use the returned id_token as the Authorization header value and the app key in X-App-Key. Do not assume a generic HMAC callback signature: this redirect flow is authenticated by server-to-server Execute/Query reconciliation.
 
+For direct merchant onboarding, `merchantAssociationInfo` is omitted. If bKash onboards the platform/account under its SI/Aggregator model, the server must include the merchant-specific TLV value supplied by bKash. The adapter accepts only the documented `MI`, `MW` and optional `RF` tags, validates lengths and requires exactly one of `MI` or `MW`. This value is stored in the encrypted server-side merchant credential bundle; it is never accepted from the browser. Do not invent merchant IDs or wallet numbers. The exact onboarding model and TLV values must be confirmed with bKash before sandbox certification.
+
 The v1.2.0-beta documentation describes BDT only, sale intent and two decimal places. Reject other currencies and precision. The API's documented default request timeout is 30 seconds; use a bounded timeout no greater than 30 seconds and bounded response bodies.
 
 ## Token lifecycle and concurrency
