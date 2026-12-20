@@ -99,6 +99,7 @@ class PaymentReconciliationWorker:
                 or not provider.isascii()
                 or not provider.replace("_", "").isalnum()
                 or provider.lower() != provider
+                or not provider[0].isalpha()
                 or len(provider) < 2
                 or len(provider) > 64
             ):
