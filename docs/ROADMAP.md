@@ -492,7 +492,7 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add provider-neutral checkout, bounded notification and settlement-reconciliation lifecycle contracts with exact intent matching (merged PR #102; CI green).
 - [ ] Complete SSLCommerz rollout and certify end to end. Strict v4 client and dedicated validated IPN are merged. The active hosted-checkout branch adds authenticated operator checkout creation from server-owned intents, tenant-bound active credentials, platform-owned HTTPS callbacks, durable one-session-per-intent idempotency, PII-minimized contact handling and a default-off live-mode gate. Remaining: persistent/verified subscriber contact fields, full PostgreSQL end-to-end provider fixtures, official sandbox certification, reconciliation runbook and live enablement approval.
 - [x] Implement Stripe checkout creation, exact raw-body webhook signature verification and server-side payment-object reconciliation.
-- [ ] Implement bKash against a pinned officially onboarded Tokenized Checkout API version, including token lifecycle, execute/query and timeout reconciliation.
+- [ ] Complete bKash Tokenized Checkout against the merchant's pinned official API profile, including token lifecycle, execute/query and timeout reconciliation; implementation is underway in `feature/bkash-tokenized-checkout-v1`.
 - [ ] Obtain Nagad's current official merchant integration guide and sandbox access before implementing its cryptography or callback protocol.
 - [ ] Complete provider-specific automated vectors, tenant/account isolation, credential rotation, sandbox interoperability and operational reconciliation evidence before enabling any provider for production.
 - Scope exclusions for the first checkout release: external refunds, payouts, recurring charges and saved payment methods remain separate milestones.
@@ -577,3 +577,18 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Document the Stripe unknown-outcome reconciliation runbook and authorized test-mode certification procedure, including Stripe CLI forwarding, genuine app-created Checkout Session, replay checks, negative checks and redacted evidence requirements.
 - [ ] Complete real Stripe test-mode interoperability with an authorized merchant in a supported country; capture provider-side evidence and operational reconciliation signoff.
 - [ ] Obtain explicit production approval before any live activation. Stripe direct merchant onboarding is not currently available to Bangladesh-registered businesses; keep live mode disabled unless a genuinely eligible entity is approved.
+
+
+### bKash Tokenized Checkout v1 (implementation branch)
+
+- [x] Pin the first adapter to the documented Tokenized Checkout v1.2.0-beta profile; explicitly prohibit mixing v1.2.0-beta and other API versions.
+- [x] Add strict fixed-host HTTPS client operations for grant token, refresh token, Create Payment, Execute Payment and Query Payment. Validate BDT precision, server-owned invoice facts, provider payment IDs and approved hosted checkout URL hosts.
+- [x] Add KMS envelope-encrypted access/refresh token cache bound to tenant, merchant account and credential version, with a PostgreSQL fenced refresh lease for multi-worker concurrency.
+- [x] Add migration `0052_bkash_checkout_sessions_v1.sql` for one tenant-bound session per payment intent, active credential binding, verified contact version, creation lease and immutable lifecycle.
+- [x] Add migration `0053_bkash_token_cache_v1.sql` for encrypted token cache persistence and refresh-lease identity.
+- [x] Add authenticated operator checkout endpoint and account-scoped browser callback. Callback fields are untrusted; only provider Query Payment `Completed` facts that match payment ID, invoice, amount, BDT currency and transaction ID may enter `process_verified_gateway_event`.
+- [x] Add deterministic adapter and API tests for token grant/refresh, checkout URL validation, BDT/order mismatches, forged success callbacks, Execute/Query reconciliation, duplicate callback fields and credential rotation.
+- [ ] Add real-PostgreSQL tests for migrations 0052/0053, checkout lease/replay/contact invalidation and concurrent token refresh fencing.
+- [ ] Run unit, Ruff, PostgreSQL integration, FreeRADIUS REST/PAP and Ubuntu 24.04 package CI on the exact final PR head; fix every failure before review.
+- [ ] Confirm the exact API profile, endpoint hosts, callback fields and token semantics against the merchant's current official onboarding pack; then complete official bKash sandbox certification with redacted evidence.
+- [ ] Keep `BKASH_LIVE_ENABLED=false` until sandbox evidence, reconciliation operations and explicit production approval are complete.
