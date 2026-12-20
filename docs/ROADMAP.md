@@ -560,3 +560,14 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add sandbox certification matrix, evidence template and reconciliation runbook.
 - [ ] Run official SSLCommerz sandbox certification with an authorized merchant account.
 - [ ] Obtain provider approval and explicit production signoff before enabling live mode.
+
+
+### Payment Gateway Reconciliation Operations v1 (design recorded)
+- [x] Define provider-neutral recovery triggers for lost callbacks, pending/unknown outcomes, checkout uncertainty and operator-requested reconciliation.
+- [x] Specify durable PostgreSQL queue states, fenced worker leases, bounded retry/dead-letter policy and append-only attempt evidence.
+- [x] Require provider-side authoritative query methods and exact intent/account/environment matching before a canonical verified event can be emitted.
+- [x] Preserve the existing verified-payment processor as the only ledger boundary; no reconciler may write payments or journals directly.
+- [x] Define tenant-scoped operator controls, MFA-gated dead-letter replay, risk-review protections, metrics and failure-test acceptance criteria in `docs/PAYMENT_GATEWAY_RECONCILIATION_OPERATIONS_V1.md`.
+- [ ] Implement migration, repository, worker, operator API, metrics and PostgreSQL concurrency/recovery tests.
+- [ ] Add provider query implementations only against pinned official API profiles and authorized sandbox evidence. Nagad remains blocked until its current official merchant guide and sandbox access are provided.
+- [ ] Complete provider-by-provider sandbox recovery scenarios and explicit production approval. All live-mode gates remain closed.
