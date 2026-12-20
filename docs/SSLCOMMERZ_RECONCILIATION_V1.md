@@ -2,11 +2,12 @@
 
 ## Status
 
-A server-owned reconciliation adapter and strict Transaction Query API client are
-implemented on the reconciliation-worker stack. The adapter is not enabled as a
-standalone worker service. CI and PostgreSQL integration validation for the complete
-provider workflow are still required. Official SSLCommerz sandbox certification and
-live merchant approval have not been completed.
+A server-owned reconciliation adapter, strict Transaction Query API client, explicit
+provider registry and guarded worker CLI are implemented. The worker can be started
+for controlled staging verification when `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`
+and the payment credential KMS provider is available. PostgreSQL concurrency/integration
+validation and official SSLCommerz sandbox certification remain outstanding. Live
+merchant approval has not been completed.
 
 ## Provider query protocol
 
