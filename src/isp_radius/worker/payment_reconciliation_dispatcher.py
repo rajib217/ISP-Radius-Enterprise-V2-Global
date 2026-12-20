@@ -105,7 +105,7 @@ class PaymentReconciliationWorker:
             ):
                 raise ValueError("reconciliation provider key is invalid")
             if not callable(adapter):
-                raise ValueError("reconciliation adapter must be callable")
+                raise TypeError("reconciliation adapter must be callable")
             normalized[provider] = adapter
         self.reconcilers = MappingProxyType(normalized)
         self.worker_id = str(uuid4())
