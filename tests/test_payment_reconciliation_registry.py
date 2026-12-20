@@ -19,14 +19,18 @@ def test_disabled_provider_registry_is_empty_and_immutable():
 
 def test_enabled_registry_registers_only_server_owned_sslcommerz(monkeypatch):
     observed = []
-    adapter = lambda job: {"outcome": "pending"}
+    def adapter(job):
+        return {"outcome": "pending"}
     monkeypatch.setattr(
         registry,
         "create_sslcommerz_reconciler",
         lambda **kwargs: observed.append(kwargs) or adapter,
     )
-    key_provider_factory = lambda: object()
-    client_factory = lambda credentials: object()
+    def key_provider_factory():
+        return object()
+
+    def client_factory(credentials):
+        return object()
 
     result = registry.create_server_owned_reconciliation_registry(
         pool=Pool(),
