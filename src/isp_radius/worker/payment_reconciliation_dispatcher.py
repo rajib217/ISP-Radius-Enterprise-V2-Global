@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
+import time
+from threading import Event
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from uuid import uuid4
 
 import psycopg
-from prometheus_client import CollectorRegistry, Counter, Gauge
+from prometheus_client import CollectorRegistry, Counter, Gauge, start_http_server
 from psycopg_pool import ConnectionPool
 
 from isp_radius.persistence.payment_reconciliation_repository import (
@@ -35,6 +38,8 @@ class ReconciliationWorkerConfig:
     max_attempts: int = 8
     retry_base_seconds: int = 15
     retry_max_seconds: int = 1800
+    metrics_host: str = "127.0.0.1"
+    metrics_port: int = 9120
 
     def __post_init__(self) -> None:
         if not self.database_url:
@@ -49,6 +54,8 @@ class ReconciliationWorkerConfig:
             raise ValueError("max_attempts must be between 1 and 100")
         if not 1 <= self.retry_base_seconds <= self.retry_max_seconds <= 86400:
             raise ValueError("retry backoff bounds are invalid")
+        if not self.metrics_host or not 1 <= self.metrics_port <= 65535:
+            raise ValueError("metrics bind settings are invalid")
 
 
 def config_from_environment() -> ReconciliationWorkerConfig:
@@ -70,6 +77,8 @@ def config_from_environment() -> ReconciliationWorkerConfig:
         max_attempts=integer("PAYMENT_RECONCILIATION_MAX_ATTEMPTS", 8),
         retry_base_seconds=integer("PAYMENT_RECONCILIATION_RETRY_BASE_SECONDS", 15),
         retry_max_seconds=integer("PAYMENT_RECONCILIATION_RETRY_MAX_SECONDS", 1800),
+        metrics_host=os.environ.get("PAYMENT_RECONCILIATION_METRICS_HOST", "127.0.0.1"),
+        metrics_port=integer("PAYMENT_RECONCILIATION_METRICS_PORT", 9120),
     )
 
 
@@ -202,30 +211,103 @@ class PaymentReconciliationWorker:
             return 0
         with self.pool.connection() as connection, connection.transaction():
             recover_expired_payment_reconciliation_leases(
-                connection, max_attempts=self.config.max_attempts,
+                connection, providers=tuple(self.reconcilers),
+                max_attempts=self.config.max_attempts,
             )
         jobs = self._lease()
         for job in jobs:
             self._process(job)
         return len(jobs)
 
-    def run_forever(self, stop_event) -> None:
+    def refresh_metrics(self) -> None:
+        try:
+            with self.pool.connection() as connection:
+                rows = connection.execute(
+                    """SELECT status, count(*)
+                         FROM payment_gateway_reconciliation_jobs
+                        GROUP BY status"""
+                ).fetchall()
+                oldest = connection.execute(
+                    """SELECT COALESCE(
+                               EXTRACT(EPOCH FROM now() - min(created_at)), 0
+                           )
+                         FROM payment_gateway_reconciliation_jobs
+                        WHERE status IN ('queued', 'retry_wait')"""
+                ).fetchone()
+            self.database_up.set(1)
+            known_states = (
+                "queued", "leased", "retry_wait", "completed",
+                "review_required", "dead_letter", "cancelled",
+            )
+            counts = {str(status): int(count) for status, count in rows}
+            for state in known_states:
+                self.queue_depth.labels(state=state).set(counts.get(state, 0))
+            self.oldest_pending_age.set(float(oldest[0] or 0))
+        except Exception:
+            self.database_up.set(0)
+            self.worker_errors.labels(reason="metrics_refresh_failed").inc()
+            logger.exception("payment_reconciliation_metrics_refresh_failed")
+
+    def run_forever(self, stop_event: Event) -> None:
         while not stop_event.is_set():
+            started = time.monotonic()
             try:
                 self.run_cycle()
+                self.last_cycle_timestamp.set(time.time())
             except (psycopg.Error, OSError):
+                self.worker_errors.labels(reason="cycle_failed").inc()
                 logger.exception("payment_reconciliation_cycle_failed")
-            stop_event.wait(self.config.poll_interval)
+            self.refresh_metrics()
+            stop_event.wait(max(0.1, self.config.poll_interval - (time.monotonic() - started)))
 
 
-def main() -> None:
+def main() -> int:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
-    config_from_environment()
-    # Provider query implementations are deliberately not auto-imported from tenant
-    # data or environment-selected module paths. Until a server-owned registry is
-    # installed, the process refuses to lease jobs.
-    logger.error("No server-registered payment reconciliation adapters are configured")
-    raise SystemExit(2)
+    config = config_from_environment()
+    enabled = os.environ.get("PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED", "false").strip().lower()
+    if enabled not in {"true", "false"}:
+        raise RuntimeError("PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED must be true or false")
+    if enabled != "true":
+        raise SystemExit(
+            "Payment reconciliation worker is disabled; explicitly enable a certified provider"
+        )
+
+    # Resolve the KMS-backed provider at startup so a missing optional dependency,
+    # key ID, region or KMS permission fails before any queue job is leased.
+    from isp_radius.security.aws_kms import payment_gateway_credential_key_provider
+    from isp_radius.worker.payment_reconciliation_registry import (
+        create_server_owned_reconciliation_registry,
+    )
+
+    key_provider = payment_gateway_credential_key_provider()
+    pool = ConnectionPool(
+        conninfo=config.database_url, min_size=1, max_size=4, timeout=5,
+        open=False, name="isp-radius-payment-reconciliation-worker",
+    )
+    stopping = Event()
+
+    def request_stop(_signum, _frame):
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, request_stop)
+    signal.signal(signal.SIGINT, request_stop)
+    pool.open(wait=True, timeout=10)
+    worker = PaymentReconciliationWorker(
+        pool=pool,
+        config=config,
+        reconcilers=create_server_owned_reconciliation_registry(
+            pool=pool,
+            sslcommerz_enabled=True,
+            credential_key_provider_factory=lambda: key_provider,
+        ),
+    )
+    try:
+        start_http_server(config.metrics_port, addr=config.metrics_host, registry=worker.registry)
+        worker.run_forever(stopping)
+    finally:
+        worker.worker_up.set(0)
+        pool.close()
+    return 0
 
 
 if __name__ == "__main__":
