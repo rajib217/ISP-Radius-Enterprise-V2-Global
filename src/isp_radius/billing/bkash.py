@@ -16,8 +16,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPResponse
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 from isp_radius.billing.gateways import VerifiedGatewayEvent
 from isp_radius.billing.payment_gateway_lifecycle import GatewayPaymentIntent
@@ -186,7 +186,7 @@ def _timestamp(value: object) -> datetime:
         except ValueError:
             pass
     try:
-        parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(candidate)
     except ValueError:
         raise BkashError("bKash transaction timestamp has an unsupported format") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
@@ -450,7 +450,7 @@ class BkashTokenizedCheckoutClient:
             json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         return VerifiedGatewayEvent(
-            event_id="bkash:" + hashlib.sha256(f"{payment_id}:{transaction_id}".encode("utf-8")).hexdigest(),
+            event_id="bkash:" + hashlib.sha256(f"{payment_id}:{transaction_id}".encode()).hexdigest(),
             order_reference=intent.order_reference,
             external_transaction_id=transaction_id,
             status="confirmed",
