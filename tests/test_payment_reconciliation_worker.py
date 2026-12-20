@@ -73,7 +73,6 @@ def test_worker_reconciler_is_injected_and_never_accepts_tenant_from_client():
     assert observed == [job]
 
 
-
 def test_worker_registry_is_immutable_and_rejects_invalid_entries():
     worker = PaymentReconciliationWorker(
         pool=Pool(),
