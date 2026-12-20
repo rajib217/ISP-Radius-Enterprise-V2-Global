@@ -6225,7 +6225,6 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
         SSLCommerzValidation,
     )
     from isp_radius.persistence.payment_reconciliation_repository import (
-
         enqueue_payment_reconciliation,
         finish_payment_reconciliation_job,
         lease_payment_reconciliation_jobs,
