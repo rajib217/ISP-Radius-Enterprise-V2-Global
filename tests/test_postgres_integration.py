@@ -2711,6 +2711,32 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
             assert refreshed_bkash_token.id_token.startswith("refresh-")
             assert bkash_token_client.refreshes == 1
 
+            from isp_radius.billing.bkash import BkashUnavailable
+            connection.execute(
+                """
+                UPDATE bkash_token_cache
+                   SET access_expires_at = now() - interval '2 minutes',
+                       lease_id = %s, lease_expires_at = now() + interval '1 minute'
+                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
+                   AND credential_version = %s
+                """,
+                (str(uuid4()), tenant_id, bkash_version),
+            )
+            with pytest.raises(BkashUnavailable, match="refresh is already in progress"):
+                get_bkash_access_token(
+                    connection, account=bkash_token_account, credentials=object(),
+                    client=bkash_token_client, key_provider=_PaymentCredentialKeyProvider(),
+                )
+            connection.execute(
+                """
+                UPDATE bkash_token_cache
+                   SET lease_id = NULL, lease_expires_at = NULL
+                 WHERE tenant_id = %s AND gateway_account_key = 'bkash-main'
+                   AND credential_version = %s
+                """,
+                (tenant_id, bkash_version),
+            )
+
             pending_bkash_intent = create_payment_intent(
                 connection, tenant_id=tenant_id, subscriber_id=subscriber_id,
                 created_by=operator_id, idempotency_key="bkash-contact-rotation-002",
