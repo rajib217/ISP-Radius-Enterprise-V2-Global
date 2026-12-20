@@ -6240,7 +6240,7 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
     subscriber_id = str(uuid4())
     ssl_account_key = "sslmerchant_" + suffix[:12]
     stripe_account_key = "stripemerch_" + suffix[:12]
-    ssl_intent_ids = [str(uuid4()), str(uuid4())]
+    ssl_intent_ids = [str(uuid4()), str(uuid4()), str(uuid4())]
     stripe_intent_id = str(uuid4())
     connection = psycopg.connect(DATABASE_URL)
     first_worker = psycopg.connect(DATABASE_URL)
@@ -6354,6 +6354,31 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             create_gateway_account("sslcommerz", ssl_account_key)
             create_gateway_account("stripe", stripe_account_key)
 
+            settlement_account_id = str(uuid4())
+            customer_credit_account_id = str(uuid4())
+            connection.execute(
+                """
+                INSERT INTO chart_of_accounts (
+                    id, tenant_id, code, name, account_type, currency
+                ) VALUES
+                    (%s, %s, %s, 'Gateway Settlement', 'asset', 'BDT'),
+                    (%s, %s, %s, 'Customer Advances', 'liability', 'BDT')
+                """,
+                (
+                    settlement_account_id, tenant_id, f"GW-CLEAR-{suffix[:8]}",
+                    customer_credit_account_id, tenant_id, f"GW-CREDIT-{suffix[:8]}",
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO payment_posting_profiles (
+                    tenant_id, currency, channel,
+                    settlement_account_id, customer_credit_account_id
+                ) VALUES (%s, 'BDT', 'gateway', %s, %s)
+                """,
+                (tenant_id, settlement_account_id, customer_credit_account_id),
+            )
+
             def create_intent(intent_id, provider, account_key, order_reference):
                 connection.execute(
                     """
@@ -6377,6 +6402,9 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             )
             create_intent(
                 ssl_intent_ids[1], "sslcommerz", ssl_account_key, f"SSL-{suffix[:20]}-B",
+            )
+            create_intent(
+                ssl_intent_ids[2], "sslcommerz", ssl_account_key, f"SSL-{suffix[:20]}-C",
             )
             create_intent(
                 stripe_intent_id, "stripe", stripe_account_key, f"STRIPE-{suffix}",
@@ -6564,56 +6592,91 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             assert payment_count == 0
             assert intent_status == "pending"
 
-        adapter_validation_id = f"adapter-validation-{suffix}"
-        adapter_transaction_id = f"adapter-bank-transaction-{suffix}"
-        adapter_transaction_at = datetime.now(UTC).isoformat()
-
-        class _SSLCommerzIntegrationClient:
-            def query_transaction(self, *, transaction_id):
-                return [
-                    SSLCommerzTransactionQuery(
-                        transaction_id=transaction_id,
-                        status="VALID",
-                        validation_id=adapter_validation_id,
-                    )
-                ]
-
-            def validate_notification(self, *, notification):
-                assert notification["tran_id"] == f"SSL-{suffix[:20]}-B"
-                assert notification["val_id"] == adapter_validation_id
-                return SSLCommerzValidation(
-                    validation_id=adapter_validation_id,
-                    transaction_id=f"SSL-{suffix[:20]}-B",
-                    bank_transaction_id=adapter_transaction_id,
-                    status="VALID",
-                    amount=Decimal("500.00"),
-                    currency="BDT",
-                    risk_level=1,
-                    transaction_at=adapter_transaction_at,
-                )
-
-        provider_client = _SSLCommerzIntegrationClient()
         pool = ConnectionPool(
             conninfo=DATABASE_URL, min_size=1, max_size=2, timeout=5, open=False,
         )
         pool.open(wait=True, timeout=10)
         try:
-            sslcommerz_reconciler = create_sslcommerz_reconciler(
-                pool=pool,
-                credential_key_provider_factory=lambda: credential_key_provider,
-                client_factory=lambda credentials: provider_client,
+            def make_sslcommerz_client(
+                order_reference, validation_id, bank_transaction_id, risk_level,
+            ):
+                transaction_at = datetime.now(UTC).isoformat()
+
+                class _SSLCommerzIntegrationClient:
+                    def query_transaction(self, *, transaction_id):
+                        assert transaction_id == order_reference
+                        return [
+                            SSLCommerzTransactionQuery(
+                                transaction_id=transaction_id,
+                                status="VALID",
+                                validation_id=validation_id,
+                            )
+                        ]
+
+                    def validate_notification(self, *, notification):
+                        assert notification["tran_id"] == order_reference
+                        assert notification["val_id"] == validation_id
+                        return SSLCommerzValidation(
+                            validation_id=validation_id,
+                            transaction_id=order_reference,
+                            bank_transaction_id=bank_transaction_id,
+                            status="VALID",
+                            amount=Decimal("500.00"),
+                            currency="BDT",
+                            risk_level=risk_level,
+                            transaction_at=transaction_at,
+                        )
+
+                return _SSLCommerzIntegrationClient()
+
+            def make_reconciler(client):
+                return create_sslcommerz_reconciler(
+                    pool=pool,
+                    credential_key_provider_factory=lambda: credential_key_provider,
+                    client_factory=lambda credentials: client,
+                )
+
+            adapter_validation_id = f"adapter-validation-{suffix}"
+            adapter_transaction_id = f"adapter-bank-transaction-{suffix}"
+            risk_client = make_sslcommerz_client(
+                f"SSL-{suffix[:20]}-B",
+                adapter_validation_id,
+                adapter_transaction_id,
+                1,
             )
-            reconciliation_job = {
+            risk_reconciler = make_reconciler(risk_client)
+            risk_job = {
                 "tenant_id": tenant_id,
                 "intent_id": ssl_intent_ids[1],
                 "provider": "sslcommerz",
                 "account_key": ssl_account_key,
             }
-            first_adapter_result = sslcommerz_reconciler(reconciliation_job)
-            duplicate_adapter_result = sslcommerz_reconciler(reconciliation_job)
+            first_adapter_result = risk_reconciler(risk_job)
+            duplicate_adapter_result = risk_reconciler(risk_job)
             assert first_adapter_result["outcome"] == "review_required"
             assert first_adapter_result["error_code"] == "provider_risk_review_required"
             assert duplicate_adapter_result["outcome"] == "review_required"
+
+            payment_validation_id = f"adapter-payment-validation-{suffix}"
+            payment_transaction_id = f"adapter-payment-transaction-{suffix}"
+            payment_client = make_sslcommerz_client(
+                f"SSL-{suffix[:20]}-C",
+                payment_validation_id,
+                payment_transaction_id,
+                0,
+            )
+            payment_reconciler = make_reconciler(payment_client)
+            payment_job = {
+                "tenant_id": tenant_id,
+                "intent_id": ssl_intent_ids[2],
+                "provider": "sslcommerz",
+                "account_key": ssl_account_key,
+            }
+            payment_result = payment_reconciler(payment_job)
+            duplicate_payment_result = payment_reconciler(payment_job)
+            assert payment_result["outcome"] == "confirmed"
+            assert duplicate_payment_result["outcome"] == "confirmed"
+
             with pool.connection() as pooled_connection:
                 adapter_review = pooled_connection.execute(
                     """
@@ -6626,14 +6689,39 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 ).fetchone()
                 assert adapter_review is not None
                 assert adapter_review[0] == "pending"
-                adapter_payment_count = pooled_connection.execute(
+                adapter_risk_payment_count = pooled_connection.execute(
                     """
                     SELECT count(*) FROM payments
                      WHERE tenant_id = %s AND payment_intent_id = %s
                     """,
                     (tenant_id, ssl_intent_ids[1]),
                 ).fetchone()[0]
-                assert adapter_payment_count == 0
+                assert adapter_risk_payment_count == 0
+
+                payment_rows = pooled_connection.execute(
+                    """
+                    SELECT id, journal_entry_id FROM payments
+                     WHERE tenant_id = %s AND payment_intent_id = %s
+                    """,
+                    (tenant_id, ssl_intent_ids[2]),
+                ).fetchall()
+                assert len(payment_rows) == 1
+                journal_status = pooled_connection.execute(
+                    """
+                    SELECT status FROM journal_entries
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (tenant_id, payment_rows[0][1]),
+                ).fetchone()
+                assert journal_status == ("posted",)
+                confirmed_intent = pooled_connection.execute(
+                    """
+                    SELECT status, payment_id FROM payment_intents
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (tenant_id, ssl_intent_ids[2]),
+                ).fetchone()
+                assert confirmed_intent == ("confirmed", payment_rows[0][0])
         finally:
             pool.close()
     finally:
