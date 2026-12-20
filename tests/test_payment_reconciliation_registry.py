@@ -1,6 +1,7 @@
 import pytest
 
 from isp_radius.worker import payment_reconciliation_registry as registry
+from isp_radius.worker import sslcommerz_reconciliation
 
 
 class Pool:
@@ -24,7 +25,7 @@ def test_enabled_registry_registers_only_server_owned_sslcommerz(monkeypatch):
         return {"outcome": "pending"}
 
     monkeypatch.setattr(
-        registry,
+        sslcommerz_reconciliation,
         "create_sslcommerz_reconciler",
         lambda **kwargs: observed.append(kwargs) or adapter,
     )
