@@ -396,7 +396,7 @@ class BkashTokenizedCheckoutClient:
             json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         return VerifiedGatewayEvent(
-            event_id=f"bkash:{payment_id}:{transaction_id}",
+            event_id="bkash:" + hashlib.sha256(f"{payment_id}:{transaction_id}".encode("utf-8")).hexdigest(),
             order_reference=intent.order_reference,
             external_transaction_id=transaction_id,
             status="confirmed",
