@@ -79,12 +79,15 @@ def test_lease_uses_skip_locked_and_returns_fencing_generation():
         "stale_intent", 2, token, 7, datetime.now(UTC), datetime.now(UTC),
     )])])
     jobs = lease_payment_reconciliation_jobs(
-        connection, worker_id=str(uuid4()), limit=4, lease_seconds=60,
+        connection, worker_id=str(uuid4()), providers=("sslcommerz",),
+        limit=4, lease_seconds=60,
     )
     assert len(jobs) == 1
     assert jobs[0]["lease_token"] == str(token)
     assert jobs[0]["lease_generation"] == 7
     assert "FOR UPDATE SKIP LOCKED" in connection.calls[0][0]
+    assert "provider = ANY(%s)" in connection.calls[0][0]
+    assert connection.calls[0][1][0] == ["sslcommerz"]
 
 
 def test_finish_rejects_stale_or_expired_fencing_token():
@@ -155,3 +158,21 @@ def test_expired_lease_recovery_is_bounded_by_attempt_limit():
         connection, max_attempts=6,
     ) == 3
     assert "lease_expires_at <= now()" in connection.calls[0][0]
+
+
+def test_lease_returns_without_database_access_for_empty_provider_registry():
+    connection = FakeConnection([])
+    assert lease_payment_reconciliation_jobs(
+        connection, worker_id=str(uuid4()), providers=(),
+    ) == []
+    assert connection.calls == []
+
+
+@pytest.mark.parametrize("providers", [("Stripe",), ("x",), ("bad provider",), ("a;b",)])
+def test_lease_rejects_invalid_provider_filter(providers):
+    connection = FakeConnection([])
+    with pytest.raises(ValueError, match="provider filters"):
+        lease_payment_reconciliation_jobs(
+            connection, worker_id=str(uuid4()), providers=providers,
+        )
+    assert connection.calls == []

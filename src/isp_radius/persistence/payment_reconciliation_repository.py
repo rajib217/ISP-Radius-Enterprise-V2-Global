@@ -71,19 +71,30 @@ def enqueue_payment_reconciliation(
 
 
 def lease_payment_reconciliation_jobs(
-    connection, *, worker_id: str, limit: int = 10, lease_seconds: int = 60,
+    connection, *, worker_id: str, providers: tuple[str, ...] | list[str],
+    limit: int = 10, lease_seconds: int = 60,
 ) -> list[dict[str, object]]:
     owner = str(UUID(worker_id))
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
     if not 5 <= lease_seconds <= 300:
         raise ValueError("lease_seconds must be between 5 and 300")
+    if not providers:
+        return []
+    if any(
+        not isinstance(provider, str)
+        or not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", provider)
+        for provider in providers
+    ):
+        raise ValueError("provider filters must be safe lowercase identifiers")
+    selected_providers = tuple(sorted(set(providers)))
     rows = connection.execute(
         """
         WITH candidates AS (
             SELECT tenant_id, id
               FROM payment_gateway_reconciliation_jobs
              WHERE status IN ('queued', 'retry_wait')
+               AND provider = ANY(%s)
                AND available_at <= now()
              ORDER BY available_at, created_at
              FOR UPDATE SKIP LOCKED
@@ -101,7 +112,7 @@ def lease_payment_reconciliation_jobs(
                   job.gateway_account_key, job.reason, job.attempts,
                   job.lease_token, job.lease_generation, job.lease_expires_at, job.lease_started_at
         """,
-        (limit, owner, lease_seconds),
+        (list(selected_providers), limit, owner, lease_seconds),
     ).fetchall()
     return [
         {
