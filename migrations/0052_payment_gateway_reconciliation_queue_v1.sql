@@ -23,6 +23,7 @@ CREATE TABLE payment_gateway_reconciliation_jobs (
     lease_token UUID,
     lease_generation BIGINT NOT NULL DEFAULT 0 CHECK (lease_generation >= 0),
     lease_expires_at TIMESTAMPTZ,
+    lease_started_at TIMESTAMPTZ,
     last_outcome VARCHAR(32),
     last_error_code VARCHAR(64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -37,10 +38,10 @@ CREATE TABLE payment_gateway_reconciliation_jobs (
         ON DELETE RESTRICT,
     CHECK (
         (status = 'leased' AND lease_owner IS NOT NULL AND lease_token IS NOT NULL
-         AND lease_expires_at IS NOT NULL)
+         AND lease_expires_at IS NOT NULL AND lease_started_at IS NOT NULL)
         OR
         (status <> 'leased' AND lease_owner IS NULL AND lease_token IS NULL
-         AND lease_expires_at IS NULL)
+         AND lease_expires_at IS NULL AND lease_started_at IS NULL)
     ),
     CHECK (
         (status IN ('completed', 'review_required', 'dead_letter', 'cancelled')
