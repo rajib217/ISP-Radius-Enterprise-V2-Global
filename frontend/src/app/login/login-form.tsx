@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Button, Chip, Input, Spinner } from "@heroui/react";
+import { Alert, Button, Card, Chip, Input, ListBox, Select, Spinner } from "@heroui/react";
 
 type TenantChoice = { tenant_id: string; role: string };
 type LoginResult = {
@@ -195,8 +195,8 @@ export function LoginForm() {
         </div>
       </div>
 
-      <section className="card border border-base-300/80 bg-base-100 shadow-2xl shadow-slate-950/10">
-        <div className="card-body p-6 sm:p-8">
+      <Card className="rounded-2xl border border-default-200 bg-surface shadow-2xl shadow-slate-950/10">
+        <Card.Content className="flex flex-col p-6 sm:p-8">
           <div className="mb-2">
             <Chip color="accent" variant="soft" size="sm">SECURE ACCESS</Chip>
             <h1 className="mt-4 text-2xl font-extrabold tracking-tight">
@@ -229,13 +229,19 @@ export function LoginForm() {
                 <Input className="w-full" autoComplete="current-password" type="password" required maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
               </label>
               {tenants.length > 0 && (
-                <label className="form-control w-full gap-2">
-                  <span className="label-text text-xs font-bold">Workspace</span>
-                  <select className="select select-bordered w-full bg-base-100" required value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
-                    <option value="">Select a workspace</option>
-                    {tenants.map((tenant) => <option key={tenant.tenant_id} value={tenant.tenant_id}>{tenant.tenant_id} · {tenant.role}</option>)}
-                  </select>
-                </label>
+                <Select className="w-full" variant="secondary" placeholder="Select a workspace" value={tenantId || null} onChange={(value) => setTenantId(typeof value === "string" ? value : "")} isRequired>
+                  <Select.Trigger className="min-h-11 rounded-lg border border-default-300 bg-surface px-3">
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {tenants.map((tenant) => <ListBox.Item key={tenant.tenant_id} id={tenant.tenant_id} textValue={`${tenant.tenant_id} ${tenant.role}`}>
+                        {tenant.tenant_id} · {tenant.role}
+                      </ListBox.Item>)}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
               )}
               <Button className="mt-2 w-full" size="lg" isDisabled={busy} type="submit">
                 {busy ? <Spinner size="sm" /> : null}
@@ -264,12 +270,12 @@ export function LoginForm() {
 
               <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs">
                 {mfa.method === "webauthn" && mfa.totp_fallback && (
-                  <button className="link link-hover text-primary" type="button" onClick={() => switchToFallback("totp")}>Use authenticator app</button>
+                  <Button size="sm" variant="tertiary" onPress={() => switchToFallback("totp")}>Use authenticator app</Button>
                 )}
                 {mfa.recovery_fallback && (
-                  <button className="link link-hover text-primary" type="button" onClick={() => switchToFallback("recovery")}>Use recovery code</button>
+                  <Button size="sm" variant="tertiary" onPress={() => switchToFallback("recovery")}>Use recovery code</Button>
                 )}
-                <button className="link link-hover text-base-content/60" type="button" onClick={() => { setMfa(null); setCode(""); setRecoveryMode(false); setError(""); }}>Back to sign in</button>
+                <Button size="sm" variant="tertiary" onPress={() => { setMfa(null); setCode(""); setRecoveryMode(false); setError(""); }}>Back to sign in</Button>
               </div>
               <p className="text-center text-[10px] leading-5 text-base-content/45">Verification challenges expire after five minutes and cannot be reused.</p>
             </div>
@@ -279,8 +285,8 @@ export function LoginForm() {
           <div className="flex items-center justify-center gap-2 text-[10px] text-base-content/45">
             <span aria-hidden="true">▣</span> Secure session · MFA protected · Backend authorized
           </div>
-        </div>
-      </section>
+        </Card.Content>
+      </Card>
       <p className="mt-5 text-center text-[10px] leading-5 text-base-content/40">
         Access is monitored and audited. Never share your password, authenticator code or recovery codes.
       </p>
