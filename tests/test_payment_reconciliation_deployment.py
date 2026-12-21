@@ -1,14 +1,13 @@
-from pathlib import Path
-
-
-ROOT = Path(__file__).parents[1]
+def _read_deployment_file(relative_path):
+    root = __file__.rsplit("/tests/", 1)[0]
+    with open(f"{root}/{relative_path}", encoding="utf-8") as source:
+        return source.read()
 
 
 def test_payment_reconciliation_systemd_unit_is_hardened_and_uses_restricted_service_user():
-    unit = (
-        ROOT / "deploy" / "systemd"
-        / "isp-radius-payment-reconciliation-worker.service"
-    ).read_text(encoding="utf-8")
+    unit = _read_deployment_file(
+        "deploy/systemd/isp-radius-payment-reconciliation-worker.service"
+    )
 
     required_directives = (
         "User=isp-radius",
@@ -29,9 +28,9 @@ def test_payment_reconciliation_systemd_unit_is_hardened_and_uses_restricted_ser
 
 
 def test_payment_reconciliation_environment_template_keeps_all_providers_and_live_modes_off():
-    environment = (
-        ROOT / "deploy" / "systemd" / "payment-reconciliation.env.example"
-    ).read_text(encoding="utf-8")
+    environment = _read_deployment_file(
+        "deploy/systemd/payment-reconciliation.env.example"
+    )
 
     for provider in ("SSLCOMMERZ", "STRIPE", "BKASH"):
         assert f"PAYMENT_RECONCILIATION_{provider}_ENABLED=false" in environment
