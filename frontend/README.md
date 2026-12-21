@@ -1,11 +1,14 @@
 # ISP RADIUS Operator Console
 
-Initial Next.js App Router foundation for the ISP RADIUS Enterprise operator console.
+Next.js App Router frontend for the ISP RADIUS Enterprise operator console.
 
-## Requirements
+## Stack
 
+- React 19 and Next.js 16 App Router
+- Strict TypeScript
+- Tailwind CSS 4
+- daisyUI 5.8.3 with project-specific light and dark themes
 - Node.js 22 or newer
-- npm 10 or newer
 
 ## Local development
 
@@ -23,9 +26,13 @@ npm run typecheck
 npm run build
 ```
 
+## UI system
+
+daisyUI is the primary component vocabulary for cards, badges, alerts, navigation and form controls. Tailwind utilities handle layout and precise responsive composition. Project themes are named `radiuslight` and `radiusdark`; component colors use daisyUI semantic tokens rather than hard-coded palette classes wherever possible.
+
 ## Current scope
 
-This is a presentation foundation only. The overview deliberately displays unavailable values until authenticated backend endpoints are connected. It does not implement authentication, authorization, tenant selection, payment actions, subscriber operations or network commands.
+The overview is a presentation foundation. Metrics and activity remain explicitly unavailable until authenticated backend endpoints are connected. It does not implement authentication, authorization, tenant selection, payment actions, subscriber operations or network commands.
 
 ## Mandatory integration rules
 
@@ -38,4 +45,4 @@ This is a presentation foundation only. The overview deliberately displays unava
 - Do not show payment success until the backend confirms canonical verified state.
 - Follow `../docs/FRONTEND_ARCHITECTURE.md`, `../docs/FRONTEND_INTEGRATION.md` and `../docs/OPERATOR_CONSOLE_SECURITY.md`.
 
-The package versions are pinned in `package.json`. A reproducible npm lockfile and executed build/test results are required before production readiness.
+A reproducible npm lockfile and executed lint, type-check and production build results are required before production readiness.
