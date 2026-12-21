@@ -29,7 +29,39 @@ export function OperatorAccountMenu() {
     }).catch(() => {
       // The session gate owns the blocking authentication state.
     });
-    return (
+    return () => controller.abort();
+  }, []);
+
+  async function signOut() {
+    if (!session?.csrf_token || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/operator/logout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          "X-CSRF-Token": session.csrf_token,
+        },
+      });
+      if (response.status !== 204) {
+        setError(response.status === 403
+          ? "Security check failed. Refresh the page and try again."
+          : "Sign out could not be completed. Please retry.");
+        setBusy(false);
+        return;
+      }
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setError("The authentication service could not be reached. Your session may still be active.");
+      setBusy(false);
+    }
+  }
+
+  return (
     <div className="flex items-center gap-3">
       {session && (
         <div className="hidden text-right sm:block">
