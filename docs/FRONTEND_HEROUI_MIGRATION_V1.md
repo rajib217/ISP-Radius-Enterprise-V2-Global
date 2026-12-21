@@ -1,6 +1,6 @@
 # HeroUI v3 Migration Plan
 
-Status: HeroUI v3 foundation installed; screen migration is staged.
+Status: HeroUI v3 foundation installed; login, session gate, account menu and overview are partially migrated. CI validation is still in progress.
 
 ## Why HeroUI v3
 
@@ -14,6 +14,13 @@ The operator console targets React 19 and Tailwind CSS 4, which are the current 
 - `react-aria-components` 1.23.0
 
 The HeroUI stylesheet is imported after Tailwind CSS in `src/app/globals.css`.
+
+## Current migration coverage
+
+- Login: HeroUI Input, Button, Spinner, Alert, Chip, Card and Select/ListBox for workspace selection.
+- Session gate: HeroUI Spinner, Card, Chip, Alert and Button.
+- Account menu: HeroUI Dropdown compound components, Button and Chip; logout still uses the existing CSRF-protected backend contract.
+- Overview: HeroUI Card, Chip, Alert and Button; navigation and remaining layout are native semantic elements with Tailwind composition.
 
 ## Migration rules
 

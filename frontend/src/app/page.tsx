@@ -98,7 +98,7 @@ export default function OverviewPage() {
 
         <nav aria-label="Mobile navigation" className="border-b border-base-300 bg-base-100 px-3 py-2 lg:hidden">
           <ul className="flex flex-nowrap gap-1 overflow-x-auto text-xs">
-            <li><a aria-current="page" className="active font-bold">Overview</a></li>
+            <li><span aria-current="page" className="font-bold text-primary">Overview</span></li>
             {navigation.slice(1).map((item) => (
               <li key={item.label}><span aria-disabled="true" className="whitespace-nowrap opacity-45">{item.label}</span></li>
             ))}
