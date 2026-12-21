@@ -29,26 +29,26 @@ export default function OverviewPage() {
         <div className="sidebar-caption mb-3 px-3 text-[10px] font-bold tracking-[.12em] text-slate-500">WORKSPACE</div>
         <nav className="space-y-1">
           {navigation.map((item) => (
-            <a
-              className="nav-link"
-              href={item.active ? "/" : "#"}
-              aria-current={item.active ? "page" : undefined}
-              aria-disabled={!item.active}
-              key={item.label}
-              onClick={item.active ? undefined : (event) => event.preventDefault()}
-            >
-              <span className="w-5 text-center text-base" aria-hidden="true">{item.icon}</span>
-              <span className="nav-label">{item.label}</span>
-              {!item.active && <span className="ml-auto hidden text-[9px] text-slate-500 sm:inline">SOON</span>}
-            </a>
+            item.active ? (
+              <a className="nav-link" href="/" aria-current="page" key={item.label}>
+                <span className="w-5 text-center text-base" aria-hidden="true">{item.icon}</span>
+                <span className="nav-label">{item.label}</span>
+              </a>
+            ) : (
+              <span className="nav-link cursor-not-allowed opacity-60" aria-disabled="true" key={item.label}>
+                <span className="w-5 text-center text-base" aria-hidden="true">{item.icon}</span>
+                <span className="nav-label">{item.label}</span>
+                <span className="ml-auto hidden text-[9px] text-slate-500 sm:inline">SOON</span>
+              </span>
+            )
           ))}
         </nav>
         <div className="mt-10 border-t border-slate-700/70 pt-5">
           <div className="sidebar-caption px-3 text-[10px] font-bold tracking-[.12em] text-slate-500">ADMINISTRATION</div>
-          <a className="nav-link mt-2" href="#settings" aria-disabled="true" onClick={(event) => event.preventDefault()}>
+          <span className="nav-link mt-2 cursor-not-allowed opacity-60" aria-disabled="true">
             <span className="w-5 text-center" aria-hidden="true">⚙</span>
             <span className="nav-label">Settings</span>
-          </a>
+          </span>
         </div>
         <div className="mt-auto hidden pt-16 text-[11px] leading-5 text-slate-500 md:block">
           <div className="border-t border-slate-700/70 pt-4">Secure operator workspace</div>
