@@ -1,3 +1,5 @@
+import { OperatorSessionGate } from "../components/operator-session-gate";
+
 const navigation = [
   { label: "Overview", icon: "◫", active: true },
   { label: "Subscribers", icon: "◎", section: "CUSTOMER OPERATIONS" },
@@ -29,11 +31,13 @@ function BrandMark() {
     <div className="grid size-10 place-items-center rounded-xl bg-primary text-lg font-black text-primary-content shadow-lg shadow-blue-950/25">
       R<span className="sr-only">RADIUS</span>
     </div>
+    </OperatorSessionGate>
   );
 }
 
 export default function OverviewPage() {
   return (
+    <OperatorSessionGate>
     <div className="app-shell flex" data-theme="radiuslight">
       <aside className="desktop-sidebar sidebar-gradient sticky top-0 flex h-screen w-[258px] shrink-0 flex-col px-4 py-5 text-white">
         <div className="mb-9 flex items-center gap-3 px-2">
