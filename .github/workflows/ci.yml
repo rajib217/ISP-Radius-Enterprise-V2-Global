@@ -87,3 +87,24 @@ jobs:
           name: ubuntu-24.04-amd64-radius-package-inventory
           path: ${{ runner.temp }}/ubuntu-24.04-radius-package-inventory.txt
           if-no-files-found: warn
+
+  frontend-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Lint frontend
+        run: npm run lint
+      - name: Type-check frontend
+        run: npm run typecheck
+      - name: Build frontend
+        run: npm run build
