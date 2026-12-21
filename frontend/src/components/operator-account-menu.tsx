@@ -84,7 +84,7 @@ export function OperatorAccountMenu() {
           </li>
         </ul>
       </div>
-      {error && <span className="sr-only" role="alert">{error}</span>}
+      {error && <span className="max-w-48 text-[10px] leading-4 text-error" role="alert">{error}</span>}
     </div>
   );
 }
