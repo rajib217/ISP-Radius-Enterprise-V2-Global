@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { OperatorSessionGate } from "../components/operator-session-gate";
 import { OperatorAccountMenu } from "../components/operator-account-menu";
 
@@ -54,10 +55,10 @@ export default function OverviewPage() {
             <div key={item.label}>
               {item.section && <div className="mb-2 mt-5 px-3 text-[9px] font-extrabold tracking-[.18em] text-slate-500">{item.section}</div>}
               {item.active ? (
-                <a className="sidebar-link" href="/" aria-current="page">
+                <Link className="sidebar-link" href="/" aria-current="page">
                   <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
                   <span>{item.label}</span>
-                </a>
+                </Link>
               ) : (
                 <span className="sidebar-link cursor-not-allowed opacity-55" aria-disabled="true">
                   <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
