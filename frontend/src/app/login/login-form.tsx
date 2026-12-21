@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input, Spinner } from "@heroui/react";
+import { Alert, Button, Chip, Input, Spinner } from "@heroui/react";
 
 type TenantChoice = { tenant_id: string; role: string };
 type LoginResult = {
@@ -198,7 +198,7 @@ export function LoginForm() {
       <section className="card border border-base-300/80 bg-base-100 shadow-2xl shadow-slate-950/10">
         <div className="card-body p-6 sm:p-8">
           <div className="mb-2">
-            <div className="badge badge-primary badge-outline text-[9px] font-bold tracking-wider">SECURE ACCESS</div>
+            <Chip color="accent" variant="soft" size="sm">SECURE ACCESS</Chip>
             <h1 className="mt-4 text-2xl font-extrabold tracking-tight">
               {mfa ? "Verify it’s you" : "Welcome back"}
             </h1>
@@ -212,9 +212,10 @@ export function LoginForm() {
           </div>
 
           {error && (
-            <div className="alert alert-error mt-2 items-start text-xs" role="alert">
-              <span aria-hidden="true">!</span><span>{error}</span>
-            </div>
+            <Alert className="mt-2" status="danger" role="alert">
+              <Alert.Indicator />
+              <Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content>
+            </Alert>
           )}
 
           {!mfa ? (
@@ -274,7 +275,7 @@ export function LoginForm() {
             </div>
           )}
 
-          <div className="divider my-4 text-[9px] font-bold tracking-wider text-base-content/35">PROTECTED OPERATOR ACCESS</div>
+          <div className="my-4 flex items-center gap-3 text-[9px] font-bold tracking-wider text-default-400"><span className="h-px flex-1 bg-default-200" />PROTECTED OPERATOR ACCESS<span className="h-px flex-1 bg-default-200" /></div>
           <div className="flex items-center justify-center gap-2 text-[10px] text-base-content/45">
             <span aria-hidden="true">▣</span> Secure session · MFA protected · Backend authorized
           </div>

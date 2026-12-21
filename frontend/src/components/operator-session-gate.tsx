@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { Alert, Button, Card, Chip, Spinner } from "@heroui/react";
 
 type GateState = "checking" | "ready" | "unavailable";
 
@@ -44,7 +45,7 @@ export function OperatorSessionGate({ children }: { children: ReactNode }) {
     return (
       <main className="grid min-h-screen place-items-center bg-base-200 p-6" data-theme="radiuslight">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="loading loading-spinner loading-lg text-primary" aria-label="Checking operator session" />
+          <Spinner size="lg" aria-label="Checking operator session" />
           <p className="text-sm font-semibold text-base-content/65">Verifying secure operator session…</p>
         </div>
       </main>
@@ -54,18 +55,25 @@ export function OperatorSessionGate({ children }: { children: ReactNode }) {
   if (state === "unavailable") {
     return (
       <main className="grid min-h-screen place-items-center bg-base-200 p-6" data-theme="radiuslight">
-        <section className="card w-full max-w-md border border-base-300 bg-base-100 shadow-xl">
-          <div className="card-body">
-            <div className="badge badge-warning badge-outline">SERVICE UNAVAILABLE</div>
-            <h1 className="card-title mt-2">Unable to verify your session</h1>
-            <p className="text-sm leading-6 text-base-content/65">
+        <Card className="w-full max-w-md border border-default-200 bg-surface shadow-xl">
+          <Card.Content className="flex flex-col gap-4 p-6">
+            <Chip color="warning" variant="soft">SERVICE UNAVAILABLE</Chip>
+            <h1 className="text-xl font-bold">Unable to verify your session</h1>
+            <p className="text-sm leading-6 text-default-500">
               The operator authentication service did not return a valid response. Your access has not been assumed.
             </p>
-            <button className="btn btn-primary mt-3" onClick={() => window.location.reload()} type="button">
+            <Alert status="warning">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>Access remains blocked</Alert.Title>
+                <Alert.Description>Retry when the authentication service is available.</Alert.Description>
+              </Alert.Content>
+            </Alert>
+            <Button className="mt-1 w-full" onPress={() => window.location.reload()}>
               Retry session check
-            </button>
-          </div>
-        </section>
+            </Button>
+          </Card.Content>
+        </Card>
       </main>
     );
   }
