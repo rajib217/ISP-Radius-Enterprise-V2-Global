@@ -1,4 +1,5 @@
 import { OperatorSessionGate } from "../components/operator-session-gate";
+import { OperatorAccountMenu } from "../components/operator-account-menu";
 
 const navigation = [
   { label: "Overview", icon: "◫", active: true },
@@ -94,9 +95,7 @@ export default function OverviewPage() {
             <button className="btn btn-ghost btn-square btn-sm" type="button" aria-label="Notifications unavailable" disabled>
               <span className="text-lg">♧</span>
             </button>
-            <div className="avatar placeholder">
-              <div className="w-9 rounded-full bg-secondary text-xs font-bold text-secondary-content ring-2 ring-base-200">OP</div>
-            </div>
+            <OperatorAccountMenu />
           </div>
         </header>
 
