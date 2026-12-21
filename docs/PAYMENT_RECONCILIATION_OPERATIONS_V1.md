@@ -19,11 +19,8 @@ Required environment:
 - `DATABASE_URL`: PostgreSQL connection for the worker's restricted database role.
 - `PAYMENT_GATEWAY_KMS_KEY_ID`: KMS key used by the existing payment-credential envelope encryption.
 - `AWS_REGION` (or `AWS_DEFAULT_REGION`): region for the KMS client.
-- `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`: explicitly registers the SSLCommerz adapter.
-- `PAYMENT_RECONCILIATION_STRIPE_ENABLED=true`: explicitly registers the Stripe adapter.
-- `SSLCOMMERZ_LIVE_ENABLED=false` and `STRIPE_LIVE_ENABLED=false`: keep live credential processing disabled.
-- `PAYMENT_RECONCILIATION_BKASH_ENABLED=true`: explicitly registers the bKash adapter.
-- `BKASH_LIVE_ENABLED=false`: keep bKash live processing disabled.
+- `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED`, `PAYMENT_RECONCILIATION_STRIPE_ENABLED`, and `PAYMENT_RECONCILIATION_BKASH_ENABLED`: each defaults to `false`; set only the provider(s) intentionally enabled for this worker.
+- `SSLCOMMERZ_LIVE_ENABLED=false`, `STRIPE_LIVE_ENABLED=false`, and `BKASH_LIVE_ENABLED=false`: keep live credential processing disabled. Sandbox registration and live settlement are separate controls.
 
 Optional worker tuning:
 
@@ -49,6 +46,38 @@ isp-radius-payment-reconciliation-worker
 ```
 
 Stop with SIGTERM or SIGINT. The worker stops polling and closes its PostgreSQL pool. Do not run a second worker with a different provider registry against the same queue unless its provider filter is intentionally disjoint.
+
+## systemd deployment
+
+The repository includes a hardened service unit and a safe environment template:
+
+- `deploy/systemd/isp-radius-payment-reconciliation-worker.service`
+- `deploy/systemd/payment-reconciliation.env.example`
+
+Install the unit and create a root-owned environment file readable by the service group:
+
+```bash
+sudo install -D -o root -g root -m 0644 \
+  deploy/systemd/isp-radius-payment-reconciliation-worker.service \
+  /etc/systemd/system/isp-radius-payment-reconciliation-worker.service
+sudo install -D -o root -g isp-radius -m 0640 \
+  deploy/systemd/payment-reconciliation.env.example \
+  /etc/isp-radius/payment-reconciliation.env
+sudoedit /etc/isp-radius/payment-reconciliation.env
+sudo systemctl daemon-reload
+```
+
+Replace every placeholder. Keep the environment file owned by `root:isp-radius` with mode `0640`. It contains the database connection and KMS key identifier, not merchant API secrets. Merchant credentials remain encrypted in PostgreSQL. Keep all provider flags false until the relevant authorized sandbox account and provider configuration are ready. Live-mode flags must remain false unless the separate production release gate has been approved.
+
+After the intended provider flag(s) are enabled for an approved sandbox/staging worker:
+
+```bash
+sudo systemctl enable --now isp-radius-payment-reconciliation-worker.service
+sudo systemctl status isp-radius-payment-reconciliation-worker.service
+sudo journalctl -u isp-radius-payment-reconciliation-worker.service -f
+```
+
+Do not enable the service with every provider flag false: the worker intentionally exits rather than polling an unconfigured queue. The unit runs as the restricted `isp-radius` account, has no writable application filesystem, restarts on failure, and exposes metrics on loopback by default.
 
 ## Provider isolation
 
