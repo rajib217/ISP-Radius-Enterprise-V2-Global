@@ -30,6 +30,10 @@ npm run build
 
 daisyUI is the primary component vocabulary for cards, badges, alerts, navigation and form controls. Tailwind utilities handle layout and precise responsive composition. Project themes are named `radiuslight` and `radiusdark`; component colors use daisyUI semantic tokens rather than hard-coded palette classes wherever possible.
 
+## Operator authentication
+
+The initial sign-in, MFA verification, protected-route session check and CSRF-protected logout UI are implemented against the backend contract in `../docs/FRONTEND_OPERATOR_AUTH_FLOW_V1.md`. Production deployment still requires the same-origin API proxy, exact Origin allowlist, secure cookies, WebAuthn RP ID and MFA/KMS configuration. First-factor provisioning and administrative factor recovery remain separate workflows.
+
 ## Current scope
 
 The overview is a presentation foundation. Metrics and activity remain explicitly unavailable until authenticated backend endpoints are connected. It does not implement authentication, authorization, tenant selection, payment actions, subscriber operations or network commands.
