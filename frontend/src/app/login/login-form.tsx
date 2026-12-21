@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Button, Input, Spinner } from "@heroui/react";
 
 type TenantChoice = { tenant_id: string; role: string };
 type LoginResult = {
@@ -220,11 +221,11 @@ export function LoginForm() {
             <form className="mt-4 space-y-4" onSubmit={submitPassword}>
               <label className="form-control w-full gap-2">
                 <span className="label-text text-xs font-bold">Work email</span>
-                <input className="input input-bordered w-full bg-base-100" autoComplete="username" type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="operator@isp.example" />
+                <Input className="w-full" autoComplete="username" type="email" isRequired maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="operator@isp.example" />
               </label>
               <label className="form-control w-full gap-2">
                 <span className="label-text text-xs font-bold">Password</span>
-                <input className="input input-bordered w-full bg-base-100" autoComplete="current-password" type="password" required maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
+                <Input className="w-full" autoComplete="current-password" type="password" isRequired maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
               </label>
               {tenants.length > 0 && (
                 <label className="form-control w-full gap-2">
@@ -235,28 +236,28 @@ export function LoginForm() {
                   </select>
                 </label>
               )}
-              <button className="btn btn-primary mt-2 w-full" disabled={busy} type="submit">
-                {busy ? <span className="loading loading-spinner loading-sm" /> : null}
+              <Button className="mt-2 w-full" size="lg" isDisabled={busy} type="submit">
+                {busy ? <Spinner size="sm" /> : null}
                 Sign in securely
-              </button>
+              </Button>
             </form>
           ) : (
             <div className="mt-5 space-y-4">
               {mfa.method === "webauthn" ? (
-                <button className="btn btn-primary w-full" disabled={busy} onClick={() => void submitPasskey()} type="button">
-                  {busy ? <span className="loading loading-spinner loading-sm" /> : <span aria-hidden="true">⌘</span>}
+                <Button className="w-full" size="lg" isDisabled={busy} onPress={() => void submitPasskey()} type="button">
+                  {busy ? <Spinner size="sm" /> : <span aria-hidden="true">⌘</span>}
                   Continue with passkey
-                </button>
+                </Button>
               ) : (
                 <form onSubmit={(event) => { event.preventDefault(); if (mfa.challenge) void submitTotp(mfa.challenge, recoveryMode); }} className="space-y-4">
                   <label className="form-control gap-2">
                     <span className="label-text text-xs font-bold">{recoveryMode ? "Recovery code" : "Authenticator code"}</span>
-                    <input className="input input-bordered w-full bg-base-100 text-center font-mono text-lg tracking-[.25em]" autoComplete="one-time-code" inputMode={recoveryMode ? "text" : "numeric"} required maxLength={recoveryMode ? 64 : 16} value={code} onChange={(event) => setCode(event.target.value)} placeholder={recoveryMode ? "Enter recovery code" : "000000"} />
+                    <Input className="w-full text-center font-mono text-lg tracking-[.25em]" autoComplete="one-time-code" inputMode={recoveryMode ? "text" : "numeric"} isRequired maxLength={recoveryMode ? 64 : 16} value={code} onChange={(event) => setCode(event.target.value)} placeholder={recoveryMode ? "Enter recovery code" : "000000"} />
                   </label>
-                  <button className="btn btn-primary w-full" disabled={busy} type="submit">
-                    {busy ? <span className="loading loading-spinner loading-sm" /> : null}
+                  <Button className="w-full" size="lg" isDisabled={busy} type="submit">
+                    {busy ? <Spinner size="sm" /> : null}
                     Verify and continue
-                  </button>
+                  </Button>
                 </form>
               )}
 
