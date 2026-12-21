@@ -1,8 +1,7 @@
 import pytest
 
 from isp_radius.worker import payment_reconciliation_registry as registry
-from isp_radius.worker import sslcommerz_reconciliation
-from isp_radius.worker import stripe_reconciliation
+from isp_radius.worker import sslcommerz_reconciliation, stripe_reconciliation
 
 
 class Pool:
