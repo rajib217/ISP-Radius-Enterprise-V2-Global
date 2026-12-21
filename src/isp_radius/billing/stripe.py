@@ -429,7 +429,7 @@ class StripeCheckoutClient:
             json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         event_id = "stripe-reconcile:" + hashlib.sha256(
-            f"{session_id}:{payment_intent_id}:{charge_id}".encode("utf-8")
+            f"{session_id}:{payment_intent_id}:{charge_id}".encode()
         ).hexdigest()
         return VerifiedGatewayEvent(
             event_id=event_id,
