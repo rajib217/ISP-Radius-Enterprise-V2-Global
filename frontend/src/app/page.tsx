@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Alert, Button, Card, Chip } from "@heroui/react";
 import { OperatorSessionGate } from "../components/operator-session-gate";
 import { OperatorAccountMenu } from "../components/operator-account-menu";
 
@@ -89,12 +90,8 @@ export default function OverviewPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="badge badge-warning badge-outline hidden gap-1.5 px-3 py-3 text-[10px] font-bold sm:inline-flex">
-              <span className="size-1.5 rounded-full bg-warning" /> SESSION VERIFIED
-            </div>
-            <button className="btn btn-ghost btn-square btn-sm" type="button" aria-label="Notifications unavailable" disabled>
-              <span className="text-lg">♧</span>
-            </button>
+            <Chip className="hidden sm:inline-flex" color="warning" variant="soft" size="sm">SESSION VERIFIED</Chip>
+            <Button variant="tertiary" size="sm" isDisabled aria-label="Notifications unavailable">♧</Button>
             <OperatorAccountMenu />
           </div>
         </header>
@@ -144,14 +141,14 @@ export default function OverviewPage() {
           </section>
 
           <section className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,.85fr)]">
-            <article className="card border border-base-300/80 bg-base-100 shadow-sm">
-              <div className="card-body p-5 sm:p-6">
+            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
+              <Card.Content className="p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-extrabold">Network & service overview</h2>
                     <p className="mt-1 text-xs text-base-content/55">Live topology and service telemetry</p>
                   </div>
-                  <span className="badge badge-ghost text-[9px] font-bold tracking-wider">NO LIVE FEED</span>
+                  <Chip color="default" variant="soft" size="sm">NO LIVE FEED</Chip>
                 </div>
                 <div className="soft-grid mt-3 flex min-h-[250px] flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 px-6 text-center">
                   <div className="mb-4 grid size-14 place-items-center rounded-2xl border border-base-300 bg-base-100 text-2xl text-base-content/35 shadow-sm">⌘</div>
@@ -159,13 +156,13 @@ export default function OverviewPage() {
                   <p className="mt-2 max-w-sm text-xs leading-5 text-base-content/55">
                     BNG, NAS, OLT and session health will be visualized here when the authenticated monitoring API is available.
                   </p>
-                  <span className="mt-4 badge badge-warning badge-outline gap-1.5 text-[9px] font-bold">TELEMETRY NOT CONNECTED</span>
+                  <Chip className="mt-4" color="warning" variant="soft" size="sm">TELEMETRY NOT CONNECTED</Chip>
                 </div>
-              </div>
-            </article>
+              </Card.Content>
+            </Card>
 
-            <article className="card border border-base-300/80 bg-base-100 shadow-sm">
-              <div className="card-body p-5 sm:p-6">
+            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
+              <Card.Content className="p-5 sm:p-6">
                 <div>
                   <h2 className="text-sm font-extrabold">Platform readiness</h2>
                   <p className="mt-1 text-xs text-base-content/55">Integration milestones</p>
@@ -174,48 +171,40 @@ export default function OverviewPage() {
                   {readiness.map((item) => (
                     <li className="flex items-center justify-between gap-3" key={item.label}>
                       <span className="text-xs font-semibold text-base-content/75">{item.label}</span>
-                      <span className={item.kind === "success" ? "badge badge-success badge-outline text-[9px] font-bold" : "badge badge-warning badge-outline text-[9px] font-bold"}>
-                        {item.state}
-                      </span>
+                      <Chip size="sm" color={item.kind === "success" ? "success" : "warning"} variant="soft">{item.state}</Chip>
                     </li>
                   ))}
                 </ul>
-                <div className="alert alert-info mt-4 items-start gap-3 rounded-xl py-3 text-left">
-                  <span className="text-lg" aria-hidden="true">ⓘ</span>
-                  <div>
-                    <div className="text-[11px] font-bold">Data integrity first</div>
-                    <p className="mt-1 text-[10px] leading-4 opacity-80">No subscriber counts, payment totals or network status are simulated.</p>
-                  </div>
-                </div>
-              </div>
-            </article>
+                <Alert className="mt-4" status="info"><Alert.Indicator /><Alert.Content><Alert.Title>Data integrity first</Alert.Title><Alert.Description>No subscriber counts, payment totals or network status are simulated.</Alert.Description></Alert.Content></Alert>
+              </Card.Content>
+            </Card>
           </section>
 
           <section className="mt-5 grid gap-5 lg:grid-cols-2">
-            <article className="card border border-base-300/80 bg-base-100 shadow-sm">
-              <div className="card-body p-5 sm:p-6">
+            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
+              <Card.Content className="p-5 sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-extrabold">Recent activity</h2>
                     <p className="mt-1 text-xs text-base-content/55">Audited operator and system events</p>
                   </div>
-                  <span className="badge badge-ghost text-[9px]">EMPTY</span>
+                  <Chip color="default" variant="soft" size="sm">EMPTY</Chip>
                 </div>
                 <div className="mt-2 rounded-xl border border-dashed border-base-300 px-4 py-8 text-center">
                   <div className="text-2xl text-base-content/25">◷</div>
                   <p className="mt-2 text-xs font-semibold text-base-content/60">No activity feed connected</p>
                   <p className="mt-1 text-[10px] text-base-content/45">Events will load from the secured audit API.</p>
                 </div>
-              </div>
-            </article>
-            <article className="card border border-base-300/80 bg-base-100 shadow-sm">
-              <div className="card-body p-5 sm:p-6">
+              </Card.Content>
+            </Card>
+            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
+              <Card.Content className="p-5 sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-extrabold">Quick access</h2>
                     <p className="mt-1 text-xs text-base-content/55">Core operator workspaces</p>
                   </div>
-                  <span className="badge badge-ghost text-[9px]">COMING NEXT</span>
+                  <Chip color="default" variant="soft" size="sm">COMING NEXT</Chip>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   {[
@@ -230,8 +219,8 @@ export default function OverviewPage() {
                     </div>
                   ))}
                 </div>
-              </div>
-            </article>
+              </Card.Content>
+            </Card>
           </section>
 
           <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 pt-5 text-[10px] text-base-content/45">
