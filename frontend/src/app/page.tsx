@@ -32,7 +32,6 @@ function BrandMark() {
     <div className="grid size-10 place-items-center rounded-xl bg-primary text-lg font-black text-primary-content shadow-lg shadow-blue-950/25">
       R<span className="sr-only">RADIUS</span>
     </div>
-    </OperatorSessionGate>
   );
 }
 

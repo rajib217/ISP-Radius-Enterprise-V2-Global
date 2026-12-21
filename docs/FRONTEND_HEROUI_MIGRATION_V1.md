@@ -1,0 +1,34 @@
+# HeroUI v3 Migration Plan
+
+Status: HeroUI v3 foundation installed; screen migration is staged.
+
+## Why HeroUI v3
+
+The operator console targets React 19 and Tailwind CSS 4, which are the current HeroUI v3 requirements. HeroUI v3 uses React Aria Components for keyboard navigation, focus management and screen-reader semantics. It also uses compound components and CSS-based transitions, with no application-wide provider required.
+
+## Pinned packages
+
+- `@heroui/react` 3.2.9
+- `@heroui/styles` 3.2.9
+- `react-aria` 3.54.0
+- `react-aria-components` 1.23.0
+
+The HeroUI stylesheet is imported after Tailwind CSS in `src/app/globals.css`.
+
+## Migration rules
+
+1. Migrate existing screens in small, reviewable steps. Do not combine a wholesale visual redesign with authentication logic changes.
+2. Prefer HeroUI components for buttons, inputs, selects, alerts, chips, dropdowns, dialogs, tables and feedback states.
+3. Keep Tailwind utilities for layout, spacing, responsive composition and project-specific visual details.
+4. Keep daisyUI temporarily because the current dashboard and authentication screens still contain daisyUI classes. Do not remove its dependency or plugin until all such classes and theme tokens are migrated.
+5. Do not introduce new daisyUI-specific UI while migration is in progress.
+6. Preserve the existing backend authentication contracts, HttpOnly session behavior, CSRF handling, tenant selection and fail-closed session gate.
+7. Validate with ESLint and strict TypeScript during the migration. Run the production build and browser accessibility checks after the component migration is complete.
+
+## Completion gates
+
+- No daisyUI component classes or theme tokens remain.
+- HeroUI light and dark tokens are aligned with the ISP RADIUS design system.
+- Login, MFA, session gate, account menu and overview are checked at mobile and desktop breakpoints.
+- Keyboard-only navigation, focus visibility, screen-reader labels and reduced-motion behavior are checked.
+- npm lockfile is committed and CI lint, type-check, production build and browser tests pass.
