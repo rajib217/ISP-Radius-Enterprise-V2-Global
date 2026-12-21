@@ -73,9 +73,9 @@ export default function OverviewPage() {
         <div className="mt-auto rounded-2xl border border-white/10 bg-white/[.045] p-4">
           <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-200">
             <span className="size-2 rounded-full bg-amber-400" />
-            API connection pending
+            Authenticated operator session
           </div>
-          <p className="text-[10px] leading-5 text-slate-400">Operational data will appear after secure operator authentication is connected.</p>
+          <p className="text-[10px] leading-5 text-slate-400">Live subscriber and network telemetry will appear as their authorized dashboard endpoints are integrated.</p>
           <div className="mt-3 border-t border-white/10 pt-3 text-[9px] text-slate-500">Operator Console · v0.1</div>
         </div>
       </aside>
@@ -90,7 +90,7 @@ export default function OverviewPage() {
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="badge badge-warning badge-outline hidden gap-1.5 px-3 py-3 text-[10px] font-bold sm:inline-flex">
-              <span className="size-1.5 rounded-full bg-warning" /> API NOT CONNECTED
+              <span className="size-1.5 rounded-full bg-warning" /> SESSION VERIFIED
             </div>
             <button className="btn btn-ghost btn-square btn-sm" type="button" aria-label="Notifications unavailable" disabled>
               <span className="text-lg">♧</span>
