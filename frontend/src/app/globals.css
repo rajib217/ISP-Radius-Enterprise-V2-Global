@@ -1,55 +1,116 @@
 @import "tailwindcss";
 
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "radiuslight";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: oklch(99% 0.003 250);
+  --color-base-200: oklch(96.5% 0.006 250);
+  --color-base-300: oklch(92.5% 0.012 250);
+  --color-base-content: oklch(24% 0.025 255);
+  --color-primary: oklch(52% 0.19 258);
+  --color-primary-content: oklch(98% 0.01 255);
+  --color-secondary: oklch(39% 0.075 255);
+  --color-secondary-content: oklch(97% 0.01 255);
+  --color-accent: oklch(69% 0.14 190);
+  --color-accent-content: oklch(20% 0.04 200);
+  --color-neutral: oklch(27% 0.035 255);
+  --color-neutral-content: oklch(96% 0.01 255);
+  --color-info: oklch(65% 0.14 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(62% 0.14 155);
+  --color-success-content: oklch(98% 0.01 155);
+  --color-warning: oklch(78% 0.14 80);
+  --color-warning-content: oklch(24% 0.04 80);
+  --color-error: oklch(61% 0.2 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 0.65rem;
+  --radius-field: 0.65rem;
+  --radius-box: 1rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "radiusdark";
+  default: false;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(22% 0.025 255);
+  --color-base-200: oklch(19% 0.025 255);
+  --color-base-300: oklch(29% 0.03 255);
+  --color-base-content: oklch(92% 0.012 255);
+  --color-primary: oklch(70% 0.15 258);
+  --color-primary-content: oklch(19% 0.04 258);
+  --color-secondary: oklch(72% 0.06 255);
+  --color-secondary-content: oklch(20% 0.03 255);
+  --color-accent: oklch(73% 0.13 190);
+  --color-accent-content: oklch(20% 0.04 200);
+  --color-neutral: oklch(31% 0.035 255);
+  --color-neutral-content: oklch(94% 0.01 255);
+  --color-info: oklch(72% 0.13 240);
+  --color-info-content: oklch(20% 0.04 240);
+  --color-success: oklch(70% 0.13 155);
+  --color-success-content: oklch(20% 0.04 155);
+  --color-warning: oklch(82% 0.13 80);
+  --color-warning-content: oklch(22% 0.04 80);
+  --color-error: oklch(70% 0.17 25);
+  --color-error-content: oklch(20% 0.04 25);
+  --radius-selector: 0.65rem;
+  --radius-field: 0.65rem;
+  --radius-box: 1rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
 :root {
   color-scheme: light;
-  --canvas: #f5f7fa;
-  --surface: #ffffff;
-  --surface-muted: #f8fafc;
-  --ink: #172033;
-  --muted: #64748b;
-  --line: #e5eaf1;
-  --brand: #2457d6;
-  --brand-soft: #edf3ff;
-  --success: #087a55;
-  --warning: #a45b08;
-  --danger: #b42318;
+  font-feature-settings: "ss01" on, "cv11" on;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
 
-* { box-sizing: border-box; }
-html { min-height: 100%; background: var(--canvas); }
-body {
-  min-height: 100vh;
-  margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: Arial, Helvetica, sans-serif;
-  font-feature-settings: "ss01" on;
-}
+html, body { min-height: 100%; }
+body { margin: 0; background: var(--color-base-200); }
 button, a { -webkit-tap-highlight-color: transparent; }
-:focus-visible { outline: 3px solid #80a7ff; outline-offset: 2px; }
-::selection { background: #dbe7ff; color: #10265c; }
+:focus-visible { outline: 3px solid color-mix(in oklab, var(--color-primary), white 28%); outline-offset: 3px; }
+::selection { background: color-mix(in oklab, var(--color-primary), white 82%); }
 
-.shell { display: grid; min-height: 100vh; grid-template-columns: 248px minmax(0, 1fr); }
-.sidebar { background: #111c31; color: #dce5f4; padding: 24px 16px; }
-.brand-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 11px; background: #2d5fe2; color: white; font-weight: 800; }
-.nav-link { display: flex; align-items: center; gap: 11px; border-radius: 9px; padding: 10px 12px; color: #b9c6da; font-size: 13px; font-weight: 600; text-decoration: none; }
-.nav-link[aria-current="page"] { background: #263754; color: white; }
-.nav-link:hover { background: #1d2c45; color: white; }
-.main-area { min-width: 0; }
-.topbar { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); background: var(--surface); padding: 0 32px; }
-.content { width: min(1440px, 100%); margin: 0 auto; padding: 32px; }
-.panel { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(16 24 40 / 3%); }
-.muted { color: var(--muted); }
-.eyebrow { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-@media (max-width: 900px) {
-  .shell { grid-template-columns: 72px minmax(0, 1fr); }
-  .sidebar { padding: 20px 10px; }
-  .brand-name, .nav-label, .sidebar-caption { display: none; }
-  .nav-link { justify-content: center; padding: 12px 8px; }
+.app-shell { min-height: 100vh; }
+.sidebar-gradient {
+  background: linear-gradient(180deg, #111d34 0%, #172640 58%, #132039 100%);
 }
-@media (max-width: 640px) {
-  .shell { grid-template-columns: 1fr; }
-  .sidebar { display: none; }
-  .topbar { min-height: 62px; padding: 0 18px; }
-  .content { padding: 22px 16px; }
+.sidebar-link {
+  display: flex; align-items: center; gap: .8rem; min-height: 2.7rem;
+  border-radius: .7rem; padding: .65rem .8rem; color: #aebbd0;
+  font-size: .82rem; font-weight: 600; transition: background .18s ease, color .18s ease;
 }
+.sidebar-link:hover { background: rgb(255 255 255 / 7%); color: #fff; }
+.sidebar-link[aria-current="page"] {
+  color: white; background: linear-gradient(100deg, rgb(53 104 220 / 32%), rgb(53 104 220 / 12%));
+  box-shadow: inset 3px 0 #6c9bff;
+}
+.sidebar-icon {
+  display: grid; width: 1.5rem; height: 1.5rem; place-items: center;
+  border-radius: .45rem; background: rgb(255 255 255 / 7%); color: #c5d3e9; font-size: .9rem;
+}
+.metric-card { position: relative; overflow: hidden; }
+.metric-card::after {
+  content: ""; position: absolute; right: -1.6rem; top: -2.3rem; width: 7rem; height: 7rem;
+  border-radius: 999px; background: color-mix(in oklab, var(--color-primary), transparent 93%);
+}
+.metric-value { font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+.soft-grid {
+  background-image: linear-gradient(to right, color-mix(in oklab, var(--color-base-content), transparent 96%) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--color-base-content), transparent 96%) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+@media (max-width: 1023px) { .desktop-sidebar { display: none; } }
