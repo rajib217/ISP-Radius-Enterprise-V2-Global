@@ -56,7 +56,8 @@
 - [x] Add server-owned SSLCommerz registry composition, guarded worker CLI, KMS startup validation and private-by-default metrics.
 - [x] Validate duplicate enqueue, tenant binding, simultaneous `SKIP LOCKED` leases, provider-scoped expired-lease recovery and fencing with migration-backed PostgreSQL integration tests (PR #123).
 - [ ] Add provider-query idempotency and risk-review idempotency integration tests, including canonical payment processor handoff.
-- [ ] Add Stripe and bKash authoritative reconciliation adapters only after provider-specific sandbox interoperability and security review.
+- [x] Implement server-owned Stripe and bKash authoritative reconciliation adapters with exact-provider leasing, canonical verified-event handoff and default-off live gates.
+- [ ] Complete official Stripe (eligible merchant only) and bKash sandbox interoperability, evidence review and security/finance/operations approval before enabling either provider.
 - [ ] Complete provider sandbox certification, operational signoff, and explicit production enablement per provider.
 
 ## Phase 3: Operator console foundation
@@ -600,7 +601,8 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add an injectable worker framework that refuses to lease jobs until a server-owned provider adapter is registered.
 - [x] Add repository and worker unit tests for idempotency, tenant/intent binding, lease fencing, retry bounds and disabled-adapter behavior.
 - [x] Pass all three required CI jobs on exact implementation PR head `7576abca70578e1b094146534a7e3e629ff74e3f` in run [50639329944](https://github.com/rajib217/ISP-Radius-Enterprise-V2-Global/actions/runs/50639329944): 727 tests passed, Ruff passed, FreeRADIUS REST integration passed and Ubuntu 24.04 package compatibility passed.
-- [ ] Add live provider query adapters, queue metrics/alerts and official sandbox lost-callback/timeout recovery scenarios. No provider is enabled by this generic worker milestone.
+- [x] Implement the SSLCommerz, Stripe and bKash authoritative query adapters and register them through explicit server-owned provider flags.
+- [ ] Complete provider sandbox lost-callback/timeout recovery scenarios, production metrics/alert thresholds and explicit security/finance/operations approval. Live processing remains disabled.
 - [ ] Add provider query implementations only against pinned official API profiles and authorized sandbox evidence. Nagad remains blocked until its current official merchant guide and sandbox access are provided.
 - [ ] Complete provider-by-provider sandbox recovery scenarios and explicit production approval. All live-mode gates remain closed.
 
@@ -614,8 +616,10 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Route risk level 1 to immutable risk-review evidence; never auto-post or bypass dual control.
 - [x] Route risk level 0 through the existing verified gateway event processor only.
 - [x] Add unit tests for query parsing, malformed/ambiguous provider records, pending state, canonical processor handoff and risk hold.
-- [ ] Complete PostgreSQL integration/concurrency tests for queue leasing, retries, duplicate reconciliation, tenant isolation and risk-review idempotency.
-- [ ] Wire the adapter into a server-owned multi-provider registry with provider-filtered leasing. Do not run an SSLCommerz-only adapter against the shared Stripe/bKash queue.
+- [x] Add PostgreSQL integration/concurrency tests for duplicate enqueue, tenant/intent binding, concurrent `SKIP LOCKED` leasing, provider-scoped expired-lease recovery and lease-generation fencing across SSLCommerz, Stripe and bKash.
+- [x] Cover SSLCommerz risk-review idempotency, canonical payment posting and duplicate provider events in PostgreSQL.
+- [ ] Add provider-certified Stripe and bKash end-to-end sandbox recovery evidence.
+- [x] Wire SSLCommerz, Stripe and bKash adapters into the immutable server-owned registry with provider-filtered leasing and expired-lease recovery.
 - [ ] Run official SSLCommerz sandbox timeout/lost-IPN recovery scenarios and record redacted provider-side evidence.
 - [ ] Keep `SSLCOMMERZ_LIVE_ENABLED=false` until certification and explicit production approval.
 - See `docs/SSLCOMMERZ_RECONCILIATION_V1.md`.

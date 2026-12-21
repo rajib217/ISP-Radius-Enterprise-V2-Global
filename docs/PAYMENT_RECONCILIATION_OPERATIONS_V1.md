@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-The worker has an immutable server-owned provider registry with explicit SSLCommerz and Stripe adapters. bKash checkout is implemented, but its reconciliation adapter is not yet registered. The process refuses to start unless at least one provider is explicitly enabled.
+The worker has an immutable server-owned provider registry with explicit SSLCommerz, Stripe and bKash adapters. Each provider is registered only when its own explicit environment flag is true. The process refuses to start unless at least one provider is explicitly enabled.
 
 This is an implementation milestone, not provider certification. Use only authorized merchant sandbox accounts for staging verification. No production merchant certification, finance/security signoff, or live activation is claimed.
 
@@ -22,7 +22,7 @@ Required environment:
 - `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`: explicitly registers the SSLCommerz adapter.
 - `PAYMENT_RECONCILIATION_STRIPE_ENABLED=true`: explicitly registers the Stripe adapter.
 - `SSLCOMMERZ_LIVE_ENABLED=false` and `STRIPE_LIVE_ENABLED=false`: keep live credential processing disabled.
-- `PAYMENT_RECONCILIATION_BKASH_ENABLED` is reserved until the bKash reconciliation adapter is merged; do not enable it yet.
+- `PAYMENT_RECONCILIATION_BKASH_ENABLED=true`: explicitly registers the bKash adapter.
 - `BKASH_LIVE_ENABLED=false`: keep bKash live processing disabled.
 
 Optional worker tuning:
@@ -40,7 +40,7 @@ The process validates all provider enable flags as exactly `true` or `false`. It
 
 ## Start and stop
 
-Apply migration 0052 before starting the worker. Apply migration 0053 before enabling Stripe reconciliation. Ensure active tenant-scoped merchant credentials are present for each enabled provider and the worker database role has only the database privileges required by the reconciliation repository, credential reads, risk-review insert, and canonical verified-event processor.
+Apply migrations 0052–0055 before enabling reconciliation providers. Migration 0053 is the Stripe checkout schema; migrations 0054 and 0055 are the bKash checkout and encrypted token-cache schemas. Ensure active tenant-scoped merchant credentials are present for each enabled provider and the worker database role has only the database privileges required by the reconciliation repository, credential reads, risk-review insert, and canonical verified-event processor.
 
 Start:
 
@@ -52,9 +52,9 @@ Stop with SIGTERM or SIGINT. The worker stops polling and closes its PostgreSQL 
 
 ## Provider isolation
 
-The registry is constructed in code, not from tenant data or arbitrary import paths. PostgreSQL lease claims and expired-lease recovery are both filtered by the exact registered provider set. An SSLCommerz-only worker cannot lease or recover Stripe or bKash jobs. A Stripe-only worker likewise cannot lease or recover SSLCommerz or bKash jobs. An empty registry performs no recovery or leasing.
+The registry is constructed in code, not from tenant data or arbitrary import paths. PostgreSQL lease claims and expired-lease recovery are both filtered by the exact registered provider set. A provider-only worker cannot lease or recover another provider's jobs. Mixed-provider workers lease and recover only the exact keys present in their immutable server-owned registry. An empty registry performs no recovery or leasing.
 
-A job is confirmed only when its provider adapter performs the authoritative provider query, validates the exact tenant/account/session/intent/transaction/amount/currency facts, then invokes the canonical `process_verified_gateway_event` processor. SSLCommerz uses Transaction Query plus Order Validation; Stripe queries Checkout Session, PaymentIntent and Charge. The queue worker itself never posts payment or journal rows.
+A job is confirmed only when its provider adapter performs the authoritative provider query, validates the exact tenant/account/session/intent/transaction/amount/currency facts, then invokes the canonical `process_verified_gateway_event` processor. SSLCommerz uses Transaction Query plus Order Validation; Stripe queries Checkout Session, PaymentIntent and Charge; bKash queries the stored Tokenized Checkout payment ID using its encrypted shared token cache. The queue worker itself never posts payment or journal rows.
 
 ## Metrics and alerts
 
@@ -77,8 +77,8 @@ Alert on worker/database down, growing oldest pending age, repeated cycle/metric
 Before production:
 1. Complete real SSLCommerz sandbox timeout/lost-IPN recovery scenarios with an authorized merchant account.
 2. Verify exact provider-side transaction query and Order Validation evidence, including pending, missing, duplicate, failed, risk-level-1 and mismatched-amount/currency cases.
-3. PostgreSQL integration tests now cover duplicate enqueue, tenant intent binding, simultaneous `SKIP LOCKED` leases, provider-scoped expired-lease recovery, lease-generation fencing, encrypted SSLCommerz credential decryption, risk-level-1 hold/idempotency, canonical risk-level-0 payment posting, duplicate event handling and worker dispatch isolation (PRs #123–#127). Official provider sandbox scenarios remain a separate required gate.
+3. PostgreSQL integration tests cover duplicate enqueue, tenant intent binding, simultaneous `SKIP LOCKED` leases, provider-scoped expired-lease recovery and lease-generation fencing across SSLCommerz, Stripe and bKash queue jobs. The SSLCommerz adapter also has PostgreSQL-backed credential, risk-hold, canonical payment-posting and duplicate-event coverage. Stripe and bKash adapter execution now has PostgreSQL-backed coverage using controlled provider responses, encrypted credentials and durable checkout sessions. Official provider sandbox interoperability, lost-response recovery and redacted merchant evidence remain required. Official provider sandbox scenarios remain a separate required gate.
 4. Produce redacted evidence and obtain finance, security and operations signoff.
 5. Obtain explicit production approval. Only then may the live processing flag be considered; the repository default remains false.
 
-No Stripe or bKash jobs should be enabled until each has its own reviewed authoritative adapter, provider-filtered tests, sandbox evidence and approval.
+Do not enable a provider until its own authoritative adapter and provider-filtered tests are reviewed, official sandbox evidence is captured, and finance/security/operations approval is recorded.
