@@ -241,5 +241,6 @@ export default function OverviewPage() {
         </div>
       </main>
     </div>
+    </OperatorSessionGate>
   );
 }
