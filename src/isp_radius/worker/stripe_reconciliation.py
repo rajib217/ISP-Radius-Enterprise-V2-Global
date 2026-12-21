@@ -15,10 +15,10 @@ from psycopg_pool import ConnectionPool
 from isp_radius.billing.payment_gateway_lifecycle import GatewayPaymentIntent
 from isp_radius.billing.payments import process_verified_gateway_event
 from isp_radius.billing.stripe import (
+    StripeCheckoutClient,
     StripeCredentials,
     StripeError,
     StripeUnavailable,
-    StripeCheckoutClient,
 )
 from isp_radius.security.payment_gateway_credentials import (
     EncryptedGatewayCredentials,
