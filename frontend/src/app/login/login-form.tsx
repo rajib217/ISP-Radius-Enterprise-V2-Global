@@ -221,11 +221,11 @@ export function LoginForm() {
             <form className="mt-4 space-y-4" onSubmit={submitPassword}>
               <label className="form-control w-full gap-2">
                 <span className="label-text text-xs font-bold">Work email</span>
-                <Input className="w-full" autoComplete="username" type="email" isRequired maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="operator@isp.example" />
+                <Input className="w-full" autoComplete="username" type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="operator@isp.example" />
               </label>
               <label className="form-control w-full gap-2">
                 <span className="label-text text-xs font-bold">Password</span>
-                <Input className="w-full" autoComplete="current-password" type="password" isRequired maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
+                <Input className="w-full" autoComplete="current-password" type="password" required maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
               </label>
               {tenants.length > 0 && (
                 <label className="form-control w-full gap-2">
@@ -252,7 +252,7 @@ export function LoginForm() {
                 <form onSubmit={(event) => { event.preventDefault(); if (mfa.challenge) void submitTotp(mfa.challenge, recoveryMode); }} className="space-y-4">
                   <label className="form-control gap-2">
                     <span className="label-text text-xs font-bold">{recoveryMode ? "Recovery code" : "Authenticator code"}</span>
-                    <Input className="w-full text-center font-mono text-lg tracking-[.25em]" autoComplete="one-time-code" inputMode={recoveryMode ? "text" : "numeric"} isRequired maxLength={recoveryMode ? 64 : 16} value={code} onChange={(event) => setCode(event.target.value)} placeholder={recoveryMode ? "Enter recovery code" : "000000"} />
+                    <Input className="w-full text-center font-mono text-lg tracking-[.25em]" autoComplete="one-time-code" inputMode={recoveryMode ? "text" : "numeric"} required maxLength={recoveryMode ? 64 : 16} value={code} onChange={(event) => setCode(event.target.value)} placeholder={recoveryMode ? "Enter recovery code" : "000000"} />
                   </label>
                   <Button className="w-full" size="lg" isDisabled={busy} type="submit">
                     {busy ? <Spinner size="sm" /> : null}
