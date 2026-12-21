@@ -82,7 +82,7 @@ export default function OverviewPage() {
       </aside>
 
       <main className="min-w-0 flex-1">
-        <header className="navbar sticky top-0 z-20 min-h-[72px] border-b border-base-300/70 bg-base-100/95 px-5 backdrop-blur-xl sm:px-8">
+        <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
           <div className="flex-1">
             <div>
               <div className="text-[11px] font-semibold text-base-content/50">WORKSPACE / OVERVIEW</div>
@@ -97,7 +97,7 @@ export default function OverviewPage() {
         </header>
 
         <nav aria-label="Mobile navigation" className="border-b border-base-300 bg-base-100 px-3 py-2 lg:hidden">
-          <ul className="menu menu-horizontal flex-nowrap gap-1 overflow-x-auto p-0 text-xs">
+          <ul className="flex flex-nowrap gap-1 overflow-x-auto text-xs">
             <li><a aria-current="page" className="active font-bold">Overview</a></li>
             {navigation.slice(1).map((item) => (
               <li key={item.label}><span aria-disabled="true" className="whitespace-nowrap opacity-45">{item.label}</span></li>
@@ -124,8 +124,8 @@ export default function OverviewPage() {
 
           <section aria-label="Operational metrics" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
             {metrics.map((metric) => (
-              <article className="metric-card card border border-base-300/80 bg-base-100 shadow-sm" key={metric.label}>
-                <div className="card-body gap-4 p-5">
+              <Card className="metric-card rounded-2xl border border-default-200 bg-surface shadow-sm" key={metric.label}>
+                <Card.Content className="flex flex-col gap-4 p-5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-base-content/60">{metric.label}</span>
                     <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-base font-bold text-primary">{metric.icon}</span>
@@ -135,8 +135,8 @@ export default function OverviewPage() {
                     <span className="size-1.5 rounded-full bg-base-300" />
                     {metric.detail}
                   </div>
-                </div>
-              </article>
+                </Card.Content>
+              </Card>
             ))}
           </section>
 
