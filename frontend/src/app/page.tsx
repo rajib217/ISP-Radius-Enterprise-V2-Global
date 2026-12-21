@@ -175,7 +175,7 @@ export default function OverviewPage() {
                     </li>
                   ))}
                 </ul>
-                <Alert className="mt-4" status="info"><Alert.Indicator /><Alert.Content><Alert.Title>Data integrity first</Alert.Title><Alert.Description>No subscriber counts, payment totals or network status are simulated.</Alert.Description></Alert.Content></Alert>
+                <Alert className="mt-4" status="accent"><Alert.Indicator /><Alert.Content><Alert.Title>Data integrity first</Alert.Title><Alert.Description>No subscriber counts, payment totals or network status are simulated.</Alert.Description></Alert.Content></Alert>
               </Card.Content>
             </Card>
           </section>
