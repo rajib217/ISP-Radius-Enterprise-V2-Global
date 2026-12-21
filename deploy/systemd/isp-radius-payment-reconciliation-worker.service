@@ -1,0 +1,32 @@
+[Unit]
+Description=ISP RADIUS payment gateway reconciliation worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=isp-radius
+Group=isp-radius
+WorkingDirectory=/opt/isp-radius/current
+EnvironmentFile=/etc/isp-radius/payment-reconciliation.env
+ExecStart=/opt/isp-radius/venv/bin/isp-radius-payment-reconciliation-worker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=true
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
