@@ -8,7 +8,6 @@ Next.js App Router frontend for the ISP RADIUS Enterprise operator console.
 - Strict TypeScript
 - Tailwind CSS 4
 - HeroUI v3.2.9 with React Aria accessibility and Tailwind CSS 4
-- daisyUI 5.8.3 retained temporarily while existing screens migrate
 - Node.js 22 or newer
 
 ## Local development
@@ -29,7 +28,7 @@ npm run build
 
 ## UI system
 
-HeroUI v3 is the target component system for accessible forms, actions, overlays and data interactions. Its styles are loaded after Tailwind CSS 4. Existing screens still use daisyUI classes during the staged migration, so daisyUI remains installed temporarily to avoid visual regressions. Do not introduce new daisyUI-specific UI. Migrate existing components to HeroUI and remove daisyUI only after no daisyUI classes or theme tokens remain.
+HeroUI v3 is the target component system for accessible forms, actions, overlays and data interactions. Its styles are loaded after Tailwind CSS 4. The project defines its own light and dark surface tokens in the Tailwind theme layer. Use HeroUI components for interactive controls and Tailwind utilities for layout and composition.
 
 ## Operator authentication
 

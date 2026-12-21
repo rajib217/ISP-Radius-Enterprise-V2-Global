@@ -1,86 +1,35 @@
 @import "tailwindcss";
 @import "@heroui/styles";
 
-@plugin "daisyui" {
-  themes: false;
-  logs: false;
+@theme inline {
+  --color-base-100: var(--app-surface);
+  --color-base-200: var(--app-canvas);
+  --color-base-300: var(--app-border);
+  --color-base-content: var(--app-foreground);
 }
 
-@plugin "daisyui/theme" {
-  name: "radiuslight";
-  default: true;
-  prefersdark: false;
+:root,
+[data-theme="radiuslight"] {
   color-scheme: light;
-  --color-base-100: oklch(99% 0.003 250);
-  --color-base-200: oklch(96.5% 0.006 250);
-  --color-base-300: oklch(92.5% 0.012 250);
-  --color-base-content: oklch(24% 0.025 255);
-  --color-primary: oklch(52% 0.19 258);
-  --color-primary-content: oklch(98% 0.01 255);
-  --color-secondary: oklch(39% 0.075 255);
-  --color-secondary-content: oklch(97% 0.01 255);
-  --color-accent: oklch(69% 0.14 190);
-  --color-accent-content: oklch(20% 0.04 200);
-  --color-neutral: oklch(27% 0.035 255);
-  --color-neutral-content: oklch(96% 0.01 255);
-  --color-info: oklch(65% 0.14 240);
-  --color-info-content: oklch(98% 0.01 240);
-  --color-success: oklch(62% 0.14 155);
-  --color-success-content: oklch(98% 0.01 155);
-  --color-warning: oklch(78% 0.14 80);
-  --color-warning-content: oklch(24% 0.04 80);
-  --color-error: oklch(61% 0.2 25);
-  --color-error-content: oklch(98% 0.01 25);
-  --radius-selector: 0.65rem;
-  --radius-field: 0.65rem;
-  --radius-box: 1rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
-}
-
-@plugin "daisyui/theme" {
-  name: "radiusdark";
-  default: false;
-  prefersdark: true;
-  color-scheme: dark;
-  --color-base-100: oklch(22% 0.025 255);
-  --color-base-200: oklch(19% 0.025 255);
-  --color-base-300: oklch(29% 0.03 255);
-  --color-base-content: oklch(92% 0.012 255);
-  --color-primary: oklch(70% 0.15 258);
-  --color-primary-content: oklch(19% 0.04 258);
-  --color-secondary: oklch(72% 0.06 255);
-  --color-secondary-content: oklch(20% 0.03 255);
-  --color-accent: oklch(73% 0.13 190);
-  --color-accent-content: oklch(20% 0.04 200);
-  --color-neutral: oklch(31% 0.035 255);
-  --color-neutral-content: oklch(94% 0.01 255);
-  --color-info: oklch(72% 0.13 240);
-  --color-info-content: oklch(20% 0.04 240);
-  --color-success: oklch(70% 0.13 155);
-  --color-success-content: oklch(20% 0.04 155);
-  --color-warning: oklch(82% 0.13 80);
-  --color-warning-content: oklch(22% 0.04 80);
-  --color-error: oklch(70% 0.17 25);
-  --color-error-content: oklch(20% 0.04 25);
-  --radius-selector: 0.65rem;
-  --radius-field: 0.65rem;
-  --radius-box: 1rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
-}
-
-:root {
-  color-scheme: light;
+  --app-surface: oklch(99% 0.003 250);
+  --app-canvas: oklch(96.5% 0.006 250);
+  --app-border: oklch(91.5% 0.012 250);
+  --app-foreground: oklch(24% 0.025 255);
   font-feature-settings: "ss01" on, "cv11" on;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
+[data-theme="radiusdark"] {
+  color-scheme: dark;
+  --app-surface: oklch(22% 0.025 255);
+  --app-canvas: oklch(19% 0.025 255);
+  --app-border: oklch(32% 0.03 255);
+  --app-foreground: oklch(92% 0.012 255);
+}
+
 html, body { min-height: 100%; }
-body { margin: 0; background: var(--color-base-200); }
+body { margin: 0; background: var(--app-canvas); color: var(--app-foreground); }
 button, a { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid color-mix(in oklab, var(--color-primary), white 28%); outline-offset: 3px; }
 ::selection { background: color-mix(in oklab, var(--color-primary), white 82%); }
@@ -110,8 +59,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .metric-value { font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
 .soft-grid {
-  background-image: linear-gradient(to right, color-mix(in oklab, var(--color-base-content), transparent 96%) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--color-base-content), transparent 96%) 1px, transparent 1px);
+  background-image: linear-gradient(to right, color-mix(in oklab, var(--app-foreground), transparent 96%) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--app-foreground), transparent 96%) 1px, transparent 1px);
   background-size: 28px 28px;
 }
 @media (max-width: 1023px) { .desktop-sidebar { display: none; } }
