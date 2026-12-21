@@ -2,9 +2,9 @@
 
 ## Status and scope
 
-The worker has a server-owned provider registry and an explicit SSLCommerz composition path. The registry is immutable and currently supports SSLCommerz only. Stripe and bKash are not registered. The command refuses to start unless SSLCommerz is explicitly enabled.
+The worker has an immutable server-owned provider registry with explicit SSLCommerz and Stripe adapters. bKash checkout is implemented, but its reconciliation adapter is not yet registered. The process refuses to start unless at least one provider is explicitly enabled.
 
-This is an implementation milestone, not provider certification. Use only an authorized SSLCommerz sandbox merchant account for staging verification. No production merchant certification, finance/security signoff, or live activation is claimed.
+This is an implementation milestone, not provider certification. Use only authorized merchant sandbox accounts for staging verification. No production merchant certification, finance/security signoff, or live activation is claimed.
 
 ## Required deployment settings
 
@@ -20,7 +20,10 @@ Required environment:
 - `PAYMENT_GATEWAY_KMS_KEY_ID`: KMS key used by the existing payment-credential envelope encryption.
 - `AWS_REGION` (or `AWS_DEFAULT_REGION`): region for the KMS client.
 - `PAYMENT_RECONCILIATION_SSLCOMMERZ_ENABLED=true`: explicitly registers the SSLCommerz adapter.
-- `SSLCOMMERZ_LIVE_ENABLED=false`: keep live credential processing disabled.
+- `PAYMENT_RECONCILIATION_STRIPE_ENABLED=true`: explicitly registers the Stripe adapter.
+- `SSLCOMMERZ_LIVE_ENABLED=false` and `STRIPE_LIVE_ENABLED=false`: keep live credential processing disabled.
+- `PAYMENT_RECONCILIATION_BKASH_ENABLED` is reserved until the bKash reconciliation adapter is merged; do not enable it yet.
+- `BKASH_LIVE_ENABLED=false`: keep bKash live processing disabled.
 
 Optional worker tuning:
 
@@ -33,11 +36,11 @@ Optional worker tuning:
 - `PAYMENT_RECONCILIATION_METRICS_HOST` (default 127.0.0.1)
 - `PAYMENT_RECONCILIATION_METRICS_PORT` (default 9120)
 
-The process validates the SSLCommerz enable flag as exactly `true` or `false`. It initializes the KMS provider at startup, so a missing KMS extra, key ID, region, or KMS permission fails before any job is leased.
+The process validates all provider enable flags as exactly `true` or `false`. It initializes the KMS provider at startup, so a missing KMS extra, key ID, region, or KMS permission fails before any job is leased.
 
 ## Start and stop
 
-Apply migration 0052 before starting the worker. Ensure the active tenant-scoped SSLCommerz merchant credentials are present and the worker database role has only the database privileges required by the reconciliation repository, credential reads, risk-review insert, and canonical verified-event processor.
+Apply migration 0052 before starting the worker. Apply migration 0053 before enabling Stripe reconciliation. Ensure active tenant-scoped merchant credentials are present for each enabled provider and the worker database role has only the database privileges required by the reconciliation repository, credential reads, risk-review insert, and canonical verified-event processor.
 
 Start:
 
@@ -49,9 +52,9 @@ Stop with SIGTERM or SIGINT. The worker stops polling and closes its PostgreSQL 
 
 ## Provider isolation
 
-The registry is constructed in code, not from tenant data or arbitrary import paths. PostgreSQL lease claims and expired-lease recovery are both filtered by the exact registered provider set. An SSLCommerz-only worker therefore cannot lease or recover Stripe or bKash jobs. An empty registry performs no recovery or leasing.
+The registry is constructed in code, not from tenant data or arbitrary import paths. PostgreSQL lease claims and expired-lease recovery are both filtered by the exact registered provider set. An SSLCommerz-only worker cannot lease or recover Stripe or bKash jobs. A Stripe-only worker likewise cannot lease or recover SSLCommerz or bKash jobs. An empty registry performs no recovery or leasing.
 
-A job is confirmed only when the provider adapter performs the authoritative Transaction Query and Order Validation calls, validates the exact transaction and intent, then invokes the canonical `process_verified_gateway_event` processor. The queue worker itself never posts payment or journal rows.
+A job is confirmed only when its provider adapter performs the authoritative provider query, validates the exact tenant/account/session/intent/transaction/amount/currency facts, then invokes the canonical `process_verified_gateway_event` processor. SSLCommerz uses Transaction Query plus Order Validation; Stripe queries Checkout Session, PaymentIntent and Charge. The queue worker itself never posts payment or journal rows.
 
 ## Metrics and alerts
 

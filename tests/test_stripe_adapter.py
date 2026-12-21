@@ -284,3 +284,96 @@ def test_unrelated_stripe_events_do_not_create_verified_payment_events():
     )
     assert result is None
     assert opener.requests == []
+
+
+def test_reconcile_checkout_session_queries_session_payment_intent_and_charge():
+    charge_created = 1_800_000_100
+    session = {
+        "id": "cs_test_1234567890",
+        "status": "complete",
+        "payment_status": "paid",
+        "client_reference_id": "order-789",
+        "metadata": {"intent_id": "intent-123", "tenant_id": "tenant-456"},
+        "amount_total": 12550,
+        "currency": "bdt",
+        "livemode": False,
+        "payment_intent": "pi_1234567890",
+    }
+    payment_intent = {
+        "id": "pi_1234567890",
+        "status": "succeeded",
+        "amount_received": 12550,
+        "currency": "bdt",
+        "livemode": False,
+        "metadata": {"intent_id": "intent-123", "tenant_id": "tenant-456"},
+        "latest_charge": "ch_1234567890",
+    }
+    charge = {
+        "id": "ch_1234567890",
+        "payment_intent": "pi_1234567890",
+        "paid": True,
+        "status": "succeeded",
+        "amount": 12550,
+        "currency": "bdt",
+        "livemode": False,
+        "created": charge_created,
+    }
+    opener = _Opener([session, payment_intent, charge])
+    client = _client(opener)
+
+    event = client.reconcile_checkout_session(
+        session_id="cs_test_1234567890",
+        intent=_intent(),
+    )
+
+    assert event is not None
+    assert event.status == "confirmed"
+    assert event.order_reference == "order-789"
+    assert event.external_transaction_id == "pi_1234567890"
+    assert event.occurred_at == datetime.fromtimestamp(charge_created, tz=UTC)
+    assert event.event_id.startswith("stripe-reconcile:")
+    assert len(event.payload_digest) == 64
+    assert [request.full_url for request, _timeout in opener.requests] == [
+        "https://api.stripe.com/v1/checkout/sessions/cs_test_1234567890?expand%5B%5D=payment_intent",
+        "https://api.stripe.com/v1/payment_intents/pi_1234567890",
+        "https://api.stripe.com/v1/charges/ch_1234567890",
+    ]
+
+
+def test_reconcile_checkout_session_rejects_charge_mismatch():
+    session = {
+        "id": "cs_test_1234567890",
+        "status": "complete",
+        "payment_status": "paid",
+        "client_reference_id": "order-789",
+        "metadata": {"intent_id": "intent-123", "tenant_id": "tenant-456"},
+        "amount_total": 12550,
+        "currency": "bdt",
+        "livemode": False,
+        "payment_intent": "pi_1234567890",
+    }
+    payment_intent = {
+        "id": "pi_1234567890",
+        "status": "succeeded",
+        "amount_received": 12550,
+        "currency": "bdt",
+        "livemode": False,
+        "metadata": {"intent_id": "intent-123", "tenant_id": "tenant-456"},
+        "latest_charge": "ch_1234567890",
+    }
+    charge = {
+        "id": "ch_1234567890",
+        "payment_intent": "pi_1234567890",
+        "paid": True,
+        "status": "succeeded",
+        "amount": 12549,
+        "currency": "bdt",
+        "livemode": False,
+        "created": 1_800_000_100,
+    }
+    client = _client(_Opener([session, payment_intent, charge]))
+    with pytest.raises(StripeError, match="Charge"):
+        client.reconcile_checkout_session(
+            session_id="cs_test_1234567890",
+            intent=_intent(),
+        )
