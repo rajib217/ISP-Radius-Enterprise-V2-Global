@@ -36,7 +36,7 @@ Last updated: 2026-12-21
 
 - Payment gateway foundation: tenant-scoped encrypted merchant credentials (PR #99), provider-neutral adapter conformance (PR #97), multi-provider rollout design (PR #101), and lifecycle contract (PR #102) are merged. PR #102 adds immutable intent facts, bounded callback inputs, safe checkout URLs and exact order/amount/currency reconciliation checks. No concrete provider is production-enabled or certified.
 - SSLCommerz v4 checkout, validated IPN, durable checkout/risk-review lifecycle and controlled risk-release workflows are merged across PRs #103, #108, #109, #110, #113 and #114. Transaction Query API recovery is merged in PR #120; provider-isolated queue/worker foundations are merged in PRs #118–#121. PR #122 adds the guarded SSLCommerz worker CLI, KMS startup validation and private metrics. `SSLCOMMERZ_LIVE_ENABLED` remains false; official sandbox recovery certification and production approval remain outstanding.
-- Payment reconciliation foundation is merged in PRs #118–#127: durable tenant-scoped queue, fenced leases, append-only attempts, provider-filtered leasing and expired-lease recovery, immutable server-owned registry, exact-provider dispatch, guarded SSLCommerz worker CLI and private-by-default metrics. Migration-backed PostgreSQL tests cover duplicate enqueue, tenant binding, simultaneous SKIP LOCKED claims, provider-scoped expired-lease recovery, fencing, encrypted SSLCommerz credential decryption, risk-level-1 holds, risk-review idempotency, canonical payment posting, duplicate event handling and worker dispatch isolation. Stripe and bKash have separate checkout integrations but do not yet have reconciliation adapters registered in the worker. Official SSLCommerz and bKash sandbox certification remains open; all live-mode gates stay disabled. See docs/PAYMENT_RECONCILIATION_WORKER_V1.md and docs/PAYMENT_RECONCILIATION_OPERATIONS_V1.md.
+- Payment reconciliation foundation is merged in PRs #118–#127: durable tenant-scoped queue, fenced leases, append-only attempts, provider-filtered leasing and expired-lease recovery, immutable server-owned registry, exact-provider dispatch, guarded SSLCommerz worker CLI and private-by-default metrics. Migration-backed PostgreSQL tests cover duplicate enqueue, tenant binding, simultaneous SKIP LOCKED claims, provider-scoped expired-lease recovery, fencing, encrypted SSLCommerz credential decryption, risk-level-1 holds, risk-review idempotency, canonical payment posting, duplicate event handling and worker dispatch isolation. Stripe and bKash now have separate server-owned reconciliation adapters in draft PRs #132 and #133. Both are default-off for live processing and require official merchant sandbox evidence before activation. Official SSLCommerz and bKash sandbox certification remains open; all live-mode gates stay disabled. See docs/PAYMENT_RECONCILIATION_WORKER_V1.md and docs/PAYMENT_RECONCILIATION_OPERATIONS_V1.md.
 
 
 ## Current security and integration invariants
@@ -579,21 +579,23 @@ Last updated: 2026-12-21
 - Branch `feature/payment-gateway-reconciliation-operations-v1` records the shared recovery contract in `docs/PAYMENT_GATEWAY_RECONCILIATION_OPERATIONS_V1.md`.
 - The design covers lost callbacks, pending/unknown provider outcomes, checkout uncertainty, durable reconciliation jobs, fenced leases, bounded retries, dead-letter handling, tenant-scoped operator actions and sanitized observability.
 - Provider settlement queries must use server-owned intent/account/environment facts and exact amount/currency/order matching. Only the existing canonical verified-event processor may post payment and ledger effects.
-- The reconciliation design has been implemented and merged in PRs #118–#127. PostgreSQL concurrency, provider filtering, fencing and canonical payment handoff tests are in place. Provider-specific official sandbox evidence remains outstanding.
+- The durable reconciliation queue and worker foundation are merged in PRs #118–#127. SSLCommerz's authoritative query adapter is merged in PR #120. Stripe and bKash authoritative query adapters are implemented in draft PRs #132 and #133. All three providers use exact-provider leasing and the canonical verified-event processor. Official merchant sandbox evidence and production approvals remain outstanding.
 - Stripe and bKash checkout integrations are merged in PRs #129 and #130 with migrations 0053–0055. Their live-mode gates remain closed pending authorized merchant certification and signoff. Nagad remains blocked on its current official merchant guide and sandbox access.
 
 
 ## Payment reconciliation implementation (merged PRs #118–#127)
 
 - Migration 0052 adds the tenant-scoped durable reconciliation queue, exact intent/account binding, append-only attempts, UUID lease tokens and monotonic fencing generations.
-- Provider leasing and expired-lease recovery are both filtered to an immutable server-owned registry. An SSLCommerz worker cannot consume or reset Stripe/bKash jobs.
+- Provider leasing and expired-lease recovery are filtered to the immutable server-owned registry for SSLCommerz, Stripe and bKash. PostgreSQL integration tests now prove a provider-only worker cannot consume or reset another provider's jobs, including bKash.
 - The authenticated operator reconciliation endpoint queues work only; it never confirms payment. The worker records queue outcomes only and cannot write payment or journal rows.
 - The SSLCommerz Transaction Query adapter performs provider query and Order Validation, decrypts the exact active tenant/account credential version through KMS, holds risk-level-1 evidence, and sends risk-level-0 events through the canonical verified-payment processor.
 - The worker CLI requires explicit SSLCommerz enablement and startup-valid KMS configuration. Prometheus health/queue metrics bind to loopback by default.
-- PostgreSQL integration coverage verifies concurrent SKIP LOCKED leases, provider-scoped recovery, fencing, duplicate enqueue, tenant binding, encrypted credential decryption, risk-review idempotency, canonical payment posting, duplicate events and worker dispatch isolation.
-- Official SSLCommerz sandbox lost-callback certification and explicit production approval remain outstanding. SSLCOMMERZ_LIVE_ENABLED remains false.
+- PostgreSQL integration coverage verifies concurrent SKIP LOCKED leases, provider-scoped recovery and fencing for all three provider queue types, duplicate enqueue, tenant binding, SSLCommerz encrypted credential decryption, risk-review idempotency, canonical payment posting, duplicate events and worker dispatch isolation. Stripe and bKash adapters are also exercised against PostgreSQL with encrypted credentials, durable checkout sessions, canonical payment posting and duplicate reconciliation using controlled provider responses. These fixtures do not replace official merchant sandbox certification.
+- Official SSLCommerz sandbox lost-callback certification and explicit production approval remain outstanding. `SSLCOMMERZ_LIVE_ENABLED=false`.
 
 ## Stripe Checkout integration (merged PR #129)
+
+- The server-owned Checkout Session/PaymentIntent/Charge reconciliation adapter is implemented in draft PR #132. `STRIPE_LIVE_ENABLED=false` remains mandatory until eligible-merchant sandbox certification and explicit approval.
 
 - Stripe Checkout session persistence is tenant-scoped and bound to the exact payment intent, merchant account, credential version and verified subscriber-contact version.
 - Signed raw-body webhook intake validates signature timestamp, account, provider object, tenant, intent, order, amount and currency before canonical payment processing.
@@ -601,6 +603,8 @@ Last updated: 2026-12-21
 - Migration 0053 follows reconciliation migration 0052. Stripe live processing remains disabled. Direct onboarding is not available to Bangladesh-registered businesses; only an eligible authorized merchant may certify test mode.
 
 ## bKash Tokenized Checkout integration (merged PR #130)
+
+- The server-owned Query Payment reconciliation adapter is implemented in draft PR #133. `BKASH_LIVE_ENABLED=false` remains mandatory until authorized merchant sandbox certification and explicit approval.
 
 - Migration 0054 stores tenant-scoped Tokenized Checkout sessions bound to pending BDT intents, active merchant credentials and verified contact versions.
 - Migration 0055 stores access/refresh tokens only as KMS envelope-encrypted data, with PostgreSQL advisory-lock coordination and fenced refresh leases.

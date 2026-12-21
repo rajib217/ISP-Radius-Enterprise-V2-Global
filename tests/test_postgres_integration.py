@@ -6689,6 +6689,8 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
     from psycopg_pool import ConnectionPool
 
     from isp_radius.aaa.authentication import hash_subscriber_password
+    from isp_radius.billing.bkash import BkashToken
+    from isp_radius.billing.gateways import VerifiedGatewayEvent
     from isp_radius.billing.payments import record_gateway_risk_review
     from isp_radius.billing.sslcommerz import (
         SSLCommerzTransactionQuery,
@@ -6701,11 +6703,13 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
         recover_expired_payment_reconciliation_leases,
     )
     from isp_radius.security.payment_gateway_credentials import encrypt_gateway_credentials
+    from isp_radius.worker.bkash_reconciliation import create_bkash_reconciler
     from isp_radius.worker.payment_reconciliation_dispatcher import (
         PaymentReconciliationWorker,
         ReconciliationWorkerConfig,
     )
     from isp_radius.worker.sslcommerz_reconciliation import create_sslcommerz_reconciler
+    from isp_radius.worker.stripe_reconciliation import create_stripe_reconciler
 
     suffix = uuid4().hex
     tenant_id = str(uuid4())
@@ -6714,8 +6718,10 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
     subscriber_id = str(uuid4())
     ssl_account_key = "sslmerchant_" + suffix[:12]
     stripe_account_key = "stripemerch_" + suffix[:12]
+    bkash_account_key = "bkashmerch_" + suffix[:12]
     ssl_intent_ids = [str(uuid4()), str(uuid4()), str(uuid4())]
     stripe_intent_id = str(uuid4())
+    bkash_intent_id = str(uuid4())
     connection = psycopg.connect(DATABASE_URL)
     first_worker = psycopg.connect(DATABASE_URL)
     second_worker = psycopg.connect(DATABASE_URL)
@@ -6762,6 +6768,27 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 """,
                 (subscriber_id, tenant_id, f"recon-{suffix[:12]}", plan_id),
             )
+            connection.execute(
+                """
+                INSERT INTO subscriber_contact_profiles (
+                    tenant_id, subscriber_id, contact_version, ciphertext, nonce,
+                    wrapped_data_key, kms_key_version, created_by, updated_by
+                ) VALUES (%s, %s, 1, %s, %s, %s, 'integration-contact-kms-v1', %s, %s)
+                """,
+                (
+                    tenant_id, subscriber_id, b"p" * 32, b"n" * 12,
+                    b"wrapped-contact-key", operator_id, operator_id,
+                ),
+            )
+            connection.execute("SET LOCAL isp_radius.contact_verification = 'verified'")
+            connection.execute(
+                """
+                UPDATE subscriber_contact_profiles
+                   SET email_verified_at = now(), phone_verified_at = now()
+                 WHERE tenant_id = %s AND subscriber_id = %s
+                """,
+                (tenant_id, subscriber_id),
+            )
 
             class _PaymentCredentialKeyProvider:
                 def generate_data_key(self):
@@ -6785,25 +6812,39 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                     (tenant_id, provider, account_key, operator_id, operator_id),
                 )
                 if provider == "sslcommerz":
-                    encrypted = encrypt_gateway_credentials(
-                        {
-                            "store_id": "integration-store",
-                            "store_passwd": "integration-store-password",
-                            "environment": "sandbox",
-                        },
-                        tenant_id=tenant_id,
-                        provider=provider,
-                        account_key=account_key,
-                        credential_version=1,
-                        key_provider=credential_key_provider,
-                    )
-                    ciphertext = encrypted.ciphertext
-                    nonce = encrypted.nonce
-                    wrapped_key = encrypted.wrapped_data_key
-                    kms_key_version = encrypted.key_version
+                    credential_values = {
+                        "store_id": "integration-store",
+                        "store_passwd": "integration-store-password",
+                        "environment": "sandbox",
+                    }
+                elif provider == "stripe":
+                    credential_values = {
+                        "secret_key": "sk_test_" + "s" * 24,
+                        "webhook_signing_secret": "whsec_" + "w" * 24,
+                        "environment": "sandbox",
+                    }
+                elif provider == "bkash":
+                    credential_values = {
+                        "app_key": "integration-bkash-app-key",
+                        "app_secret": "integration-bkash-app-secret",
+                        "username": "integration-bkash-user",
+                        "password": "integration-bkash-password",
+                        "environment": "sandbox",
+                    }
                 else:
-                    ciphertext, nonce = b"c" * 32, b"n" * 12
-                    wrapped_key, kms_key_version = b"wrapped-key", "integration-kms-v1"
+                    raise AssertionError("unexpected gateway provider")
+                encrypted = encrypt_gateway_credentials(
+                    credential_values,
+                    tenant_id=tenant_id,
+                    provider=provider,
+                    account_key=account_key,
+                    credential_version=1,
+                    key_provider=credential_key_provider,
+                )
+                ciphertext = encrypted.ciphertext
+                nonce = encrypted.nonce
+                wrapped_key = encrypted.wrapped_data_key
+                kms_key_version = encrypted.key_version
                 connection.execute(
                     """
                     INSERT INTO payment_gateway_credential_versions (
@@ -6827,6 +6868,7 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
 
             create_gateway_account("sslcommerz", ssl_account_key)
             create_gateway_account("stripe", stripe_account_key)
+            create_gateway_account("bkash", bkash_account_key)
 
             settlement_account_id = str(uuid4())
             customer_credit_account_id = str(uuid4())
@@ -6883,6 +6925,50 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
             create_intent(
                 stripe_intent_id, "stripe", stripe_account_key, f"STRIPE-{suffix}",
             )
+            create_intent(
+                bkash_intent_id, "bkash", bkash_account_key, f"BKASH-{suffix[:20]}",
+            )
+            stripe_session_id = str(uuid4())
+            stripe_provider_session_id = "cs_test_" + suffix[:24]
+            connection.execute(
+                """
+                INSERT INTO stripe_checkout_sessions (
+                    id, tenant_id, payment_intent_id, gateway_account_key,
+                    credential_version, subscriber_contact_version,
+                    customer_data_digest, status, provider_session_id,
+                    checkout_url, created_by, completed_at
+                ) VALUES (
+                    %s, %s, %s, %s, 1, 1, %s, 'created', %s, %s, %s, now()
+                )
+                """,
+                (
+                    stripe_session_id, tenant_id, stripe_intent_id, stripe_account_key,
+                    "c" * 64, stripe_provider_session_id,
+                    f"https://checkout.stripe.com/c/pay/{stripe_provider_session_id}",
+                    operator_id,
+                ),
+            )
+            bkash_session_id = str(uuid4())
+            bkash_provider_payment_id = "PAYMENT-" + suffix[:20]
+            connection.execute(
+                """
+                INSERT INTO bkash_checkout_sessions (
+                    id, tenant_id, payment_intent_id, provider,
+                    gateway_account_key, credential_version,
+                    subscriber_contact_version, customer_data_digest,
+                    status, provider_payment_id, checkout_url,
+                    created_by, terminal_at
+                ) VALUES (
+                    %s, %s, %s, 'bkash', %s, 1, 1, %s, 'created', %s, %s, %s, now()
+                )
+                """,
+                (
+                    bkash_session_id, tenant_id, bkash_intent_id, bkash_account_key,
+                    "d" * 64, bkash_provider_payment_id,
+                    f"https://merchantdemo.sandbox.bka.sh/checkout?paymentID={bkash_provider_payment_id}",
+                    operator_id,
+                ),
+            )
 
             ssl_job_a = enqueue_payment_reconciliation(
                 connection, tenant_id=tenant_id, intent_id=ssl_intent_ids[0],
@@ -6900,7 +6986,16 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 connection, tenant_id=tenant_id, intent_id=stripe_intent_id,
                 request_key=f"operator:{suffix}:stripe", reason="operator_requested",
             )
+            bkash_job = enqueue_payment_reconciliation(
+                connection, tenant_id=tenant_id, intent_id=bkash_intent_id,
+                request_key=f"operator:{suffix}:bkash", reason="operator_requested",
+            )
+            duplicate_bkash_job = enqueue_payment_reconciliation(
+                connection, tenant_id=tenant_id, intent_id=bkash_intent_id,
+                request_key=f"operator:{suffix}:bkash", reason="operator_requested",
+            )
             assert ssl_job_a["id"] == duplicate_ssl_job_a["id"]
+            assert bkash_job["id"] == duplicate_bkash_job["id"]
 
             with pytest.raises(LookupError, match="not found"):
                 enqueue_payment_reconciliation(
@@ -6936,6 +7031,14 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                 (tenant_id, stripe_job["id"]),
             ).fetchone()
             assert stripe_status[0] == "queued"
+            bkash_status = connection.execute(
+                """
+                SELECT status FROM payment_gateway_reconciliation_jobs
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, bkash_job["id"]),
+            ).fetchone()
+            assert bkash_status[0] == "queued"
             connection.execute(
                 """
                 UPDATE payment_gateway_reconciliation_jobs
@@ -7007,6 +7110,48 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
         with connection.transaction():
             assert finish_payment_reconciliation_job(
                 connection, job=stripe_batch[0], outcome="confirmed",
+            ) is False
+
+        with first_worker.transaction():
+            bkash_batch = lease_payment_reconciliation_jobs(
+                first_worker, worker_id=str(uuid4()), providers=("bkash",),
+                limit=1, lease_seconds=60,
+            )
+        assert len(bkash_batch) == 1
+        assert bkash_batch[0]["id"] == bkash_job["id"]
+        with connection.transaction():
+            connection.execute(
+                """
+                UPDATE payment_gateway_reconciliation_jobs
+                   SET lease_expires_at = now() - interval '1 second'
+                 WHERE tenant_id = %s AND id = %s
+                """,
+                (tenant_id, bkash_job["id"]),
+            )
+            assert recover_expired_payment_reconciliation_leases(
+                connection, providers=("stripe",),
+            ) == 0
+            assert recover_expired_payment_reconciliation_leases(
+                connection, providers=("bkash",),
+            ) == 1
+            connection.execute(
+                """
+                UPDATE payment_gateway_reconciliation_jobs
+                   SET available_at = now()
+                 WHERE tenant_id = %s AND id = %s AND status = 'retry_wait'
+                """,
+                (tenant_id, bkash_job["id"]),
+            )
+        with first_worker.transaction():
+            reclaimed_bkash = lease_payment_reconciliation_jobs(
+                first_worker, worker_id=str(uuid4()), providers=("bkash",),
+                limit=1, lease_seconds=60,
+            )
+        assert len(reclaimed_bkash) == 1
+        assert reclaimed_bkash[0]["lease_generation"] == bkash_batch[0]["lease_generation"] + 1
+        with connection.transaction():
+            assert finish_payment_reconciliation_job(
+                connection, job=bkash_batch[0], outcome="confirmed",
             ) is False
 
         occurred_at = datetime.now(UTC)
@@ -7109,6 +7254,122 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                     credential_key_provider_factory=lambda: credential_key_provider,
                     client_factory=lambda credentials: client,
                 )
+
+            stripe_event = VerifiedGatewayEvent(
+                event_id=f"stripe-reconciliation-{suffix}",
+                order_reference=f"STRIPE-{suffix}",
+                external_transaction_id=f"pi_{suffix[:24]}",
+                status="confirmed",
+                amount=Decimal("500.00"),
+                currency="BDT",
+                occurred_at=datetime.now(UTC),
+                payload_digest="e" * 64,
+            )
+
+            class _StripeReconciliationClient:
+                def reconcile_checkout_session(self, *, session_id, intent):
+                    assert session_id == stripe_provider_session_id
+                    assert intent.intent_id == stripe_intent_id
+                    return stripe_event
+
+            stripe_reconciler = create_stripe_reconciler(
+                pool=pool,
+                credential_key_provider_factory=lambda: credential_key_provider,
+                client_factory=lambda credentials: _StripeReconciliationClient(),
+            )
+            stripe_reconciliation_job = {
+                "provider": "stripe",
+                "tenant_id": tenant_id,
+                "intent_id": stripe_intent_id,
+                "account_key": stripe_account_key,
+            }
+            stripe_reconciliation_result = stripe_reconciler(stripe_reconciliation_job)
+            stripe_duplicate_result = stripe_reconciler(stripe_reconciliation_job)
+            assert stripe_reconciliation_result["outcome"] == "confirmed"
+            assert stripe_duplicate_result["outcome"] == "confirmed"
+
+            bkash_event = VerifiedGatewayEvent(
+                event_id=f"bkash-reconciliation-{suffix}",
+                order_reference=f"BKASH-{suffix[:20]}",
+                external_transaction_id=f"TRX-{suffix[:24]}",
+                status="confirmed",
+                amount=Decimal("500.00"),
+                currency="BDT",
+                occurred_at=datetime.now(UTC),
+                payload_digest="f" * 64,
+            )
+
+            class _BkashReconciliationClient:
+                def grant_token(self):
+                    now = datetime.now(UTC)
+                    return BkashToken(
+                        id_token="integration-bkash-access-token-12345",
+                        refresh_token="integration-bkash-refresh-token-12345",
+                        expires_at=now + timedelta(hours=1),
+                        refresh_expires_at=now + timedelta(days=28),
+                    )
+
+                def query_payment(self, *, token, payment_id):
+                    assert token.id_token == "integration-bkash-access-token-12345"
+                    assert payment_id == bkash_provider_payment_id
+                    return {"transactionStatus": "Completed"}
+
+                def reconcile_completed_payment(
+                    self, *, payment_id, provider_status, intent,
+                ):
+                    assert payment_id == bkash_provider_payment_id
+                    assert provider_status["transactionStatus"] == "Completed"
+                    assert intent.intent_id == bkash_intent_id
+                    return bkash_event
+
+            bkash_client = _BkashReconciliationClient()
+            bkash_reconciler = create_bkash_reconciler(
+                pool=pool,
+                credential_key_provider_factory=lambda: credential_key_provider,
+                client_factory=lambda credentials: bkash_client,
+            )
+            bkash_reconciliation_job = {
+                "provider": "bkash",
+                "tenant_id": tenant_id,
+                "intent_id": bkash_intent_id,
+                "account_key": bkash_account_key,
+            }
+            bkash_reconciliation_result = bkash_reconciler(bkash_reconciliation_job)
+            bkash_duplicate_result = bkash_reconciler(bkash_reconciliation_job)
+            assert bkash_reconciliation_result["outcome"] == "confirmed"
+            assert bkash_duplicate_result["outcome"] == "confirmed"
+
+            with pool.connection() as pooled_connection:
+                for provider, intent_id in (
+                    ("stripe", stripe_intent_id),
+                    ("bkash", bkash_intent_id),
+                ):
+                    posted_count = pooled_connection.execute(
+                        """
+                        SELECT count(*)
+                          FROM payments
+                         WHERE tenant_id = %s AND provider = %s AND payment_intent_id = %s
+                        """,
+                        (tenant_id, provider, intent_id),
+                    ).fetchone()[0]
+                    assert posted_count == 1
+                    intent_state = pooled_connection.execute(
+                        """
+                        SELECT status, payment_id FROM payment_intents
+                         WHERE tenant_id = %s AND id = %s
+                        """,
+                        (tenant_id, intent_id),
+                    ).fetchone()
+                    assert intent_state[0] == "confirmed"
+                    assert intent_state[1] is not None
+                completed_bkash_session = pooled_connection.execute(
+                    """
+                    SELECT status FROM bkash_checkout_sessions
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (tenant_id, bkash_session_id),
+                ).fetchone()
+                assert completed_bkash_session == ("completed",)
 
             adapter_validation_id = f"adapter-validation-{suffix}"
             adapter_transaction_id = f"adapter-bank-transaction-{suffix}"
@@ -7252,6 +7513,15 @@ def test_payment_reconciliation_postgres_provider_isolation_and_lease_fencing():
                     (tenant_id, stripe_job["id"]),
                 ).fetchone()
                 assert untouched_stripe_state == ("leased", reclaimed_stripe[0]["lease_generation"])
+                untouched_bkash_state = pooled_connection.execute(
+                    """
+                    SELECT status, lease_generation
+                      FROM payment_gateway_reconciliation_jobs
+                     WHERE tenant_id = %s AND id = %s
+                    """,
+                    (tenant_id, bkash_job["id"]),
+                ).fetchone()
+                assert untouched_bkash_state == ("leased", reclaimed_bkash[0]["lease_generation"])
         finally:
             pool.close()
     finally:
