@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Alert, Button, Card, Chip } from "@heroui/react";
 import { OperatorSessionGate } from "../components/operator-session-gate";
 import { OperatorAccountMenu } from "../components/operator-account-menu";
+import { ThemeToggle } from "../components/operator-theme-toggle";
+import { EmptyState, MetricCard, PageHeading, SectionPanel } from "../components/operator-design-system";
 
 const navigation = [
   { label: "Overview", icon: "◫", active: true },
@@ -40,133 +42,75 @@ function BrandMark() {
 export default function OverviewPage() {
   return (
     <OperatorSessionGate>
-    <div className="app-shell flex" data-theme="radiuslight">
-      <aside className="desktop-sidebar sidebar-gradient sticky top-0 flex h-screen w-[258px] shrink-0 flex-col px-4 py-5 text-white">
-        <div className="mb-9 flex items-center gap-3 px-2">
-          <BrandMark />
-          <div>
-            <div className="text-[14px] font-extrabold tracking-tight text-white">RADIUS Enterprise</div>
-            <div className="mt-1 text-[9px] font-bold tracking-[.2em] text-slate-400">GLOBAL OPERATIONS</div>
-          </div>
-        </div>
-
-        <div className="mb-3 px-3 text-[9px] font-extrabold tracking-[.2em] text-slate-500">WORKSPACE</div>
-        <nav aria-label="Primary navigation" className="flex flex-col gap-1">
-          {navigation.map((item) => (
-            <div key={item.label}>
-              {item.section && <div className="mb-2 mt-5 px-3 text-[9px] font-extrabold tracking-[.18em] text-slate-500">{item.section}</div>}
-              {item.active ? (
-                <Link className="sidebar-link" href="/" aria-current="page">
-                  <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
-                  <span>{item.label}</span>
-                </Link>
-              ) : (
-                <span className="sidebar-link cursor-not-allowed opacity-55" aria-disabled="true">
-                  <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
-                  <span className="min-w-0 flex-1">{item.label}</span>
-                  <span className="text-[8px] font-bold tracking-wider text-slate-500">SOON</span>
-                </span>
-              )}
-            </div>
-          ))}
-        </nav>
-
-        <div className="mt-auto rounded-2xl border border-white/10 bg-white/[.045] p-4">
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-200">
-            <span className="size-2 rounded-full bg-amber-400" />
-            Authenticated operator session
-          </div>
-          <p className="text-[10px] leading-5 text-slate-400">Live subscriber and network telemetry will appear as their authorized dashboard endpoints are integrated.</p>
-          <div className="mt-3 border-t border-white/10 pt-3 text-[9px] text-slate-500">Operator Console · v0.1</div>
-        </div>
-      </aside>
-
-      <main className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
-          <div className="flex-1">
+      <div className="app-shell flex">
+        <aside className="desktop-sidebar sidebar-gradient sticky top-0 flex h-screen w-[258px] shrink-0 flex-col px-4 py-5 text-white">
+          <div className="mb-9 flex items-center gap-3 px-2">
+            <BrandMark />
             <div>
+              <div className="text-[14px] font-extrabold tracking-tight text-white">RADIUS Enterprise</div>
+              <div className="mt-1 text-[9px] font-bold tracking-[.2em] text-slate-400">GLOBAL OPERATIONS</div>
+            </div>
+          </div>
+          <div className="mb-3 px-3 text-[9px] font-extrabold tracking-[.2em] text-slate-500">WORKSPACE</div>
+          <nav aria-label="Primary navigation" className="flex flex-col gap-1">
+            {navigation.map((item) => (
+              <div key={item.label}>
+                {item.section && <div className="mb-2 mt-5 px-3 text-[9px] font-extrabold tracking-[.18em] text-slate-500">{item.section}</div>}
+                {item.active ? (
+                  <Link className="sidebar-link" href="/" aria-current="page">
+                    <span className="sidebar-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
+                  </Link>
+                ) : (
+                  <span className="sidebar-link cursor-not-allowed opacity-55" aria-disabled="true">
+                    <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
+                    <span className="min-w-0 flex-1">{item.label}</span>
+                    <span className="text-[8px] font-bold tracking-wider text-slate-500">SOON</span>
+                  </span>
+                )}
+              </div>
+            ))}
+          </nav>
+          <div className="mt-auto rounded-2xl border border-white/10 bg-white/[.045] p-4">
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-200">
+              <span className="size-2 rounded-full bg-amber-400" />Authenticated operator session
+            </div>
+            <p className="text-[10px] leading-5 text-slate-400">Live subscriber and network telemetry will appear as their authorized dashboard endpoints are integrated.</p>
+            <div className="mt-3 border-t border-white/10 pt-3 text-[9px] text-slate-500">Operator Console · v0.1</div>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1">
+          <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
+            <div className="flex-1">
               <div className="text-[11px] font-semibold text-base-content/50">WORKSPACE / OVERVIEW</div>
               <div className="mt-1 text-sm font-bold tracking-tight">Operator Console</div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Chip className="hidden sm:inline-flex" color="warning" variant="soft" size="sm">SESSION VERIFIED</Chip>
-            <Button variant="tertiary" size="sm" isDisabled aria-label="Notifications unavailable">♧</Button>
-            <OperatorAccountMenu />
-          </div>
-        </header>
-
-        <nav aria-label="Mobile navigation" className="border-b border-base-300 bg-base-100 px-3 py-2 lg:hidden">
-          <ul className="flex flex-nowrap gap-1 overflow-x-auto text-xs">
-            <li><span aria-current="page" className="font-bold text-primary">Overview</span></li>
-            {navigation.slice(1).map((item) => (
-              <li key={item.label}><span aria-disabled="true" className="whitespace-nowrap opacity-45">{item.label}</span></li>
-            ))}
-          </ul>
-        </nav>
-
-        <div className="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
-          <section className="mb-8 flex flex-wrap items-end justify-between gap-5">
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold tracking-[.2em] text-primary">
-                <span className="h-px w-6 bg-primary" /> NETWORK OPERATIONS
-              </div>
-              <h1 className="text-3xl font-extrabold tracking-[-.04em] text-base-content sm:text-[2.15rem]">Good day, Operator</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-base-content/60">
-                Your command center for subscriber access, network health and business operations.
-              </p>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Chip className="hidden sm:inline-flex" color="warning" variant="soft" size="sm">SESSION VERIFIED</Chip>
+              <ThemeToggle />
+              <Button variant="tertiary" size="sm" isDisabled aria-label="Notifications unavailable">♧</Button>
+              <OperatorAccountMenu />
             </div>
-            <div className="flex items-center gap-2 rounded-xl border border-base-300 bg-base-100 px-3.5 py-2.5 text-xs text-base-content/60 shadow-sm">
-              <span className="text-base">◷</span>
-              <span className="font-semibold">Awaiting authenticated session</span>
-            </div>
-          </section>
+          </header>
 
-          <section aria-label="Operational metrics" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-            {metrics.map((metric) => (
-              <Card className="metric-card rounded-2xl border border-default-200 bg-surface shadow-sm" key={metric.label}>
-                <Card.Content className="flex flex-col gap-4 p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-base-content/60">{metric.label}</span>
-                    <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-base font-bold text-primary">{metric.icon}</span>
-                  </div>
-                  <div className="metric-value text-[2rem] font-extrabold text-base-content/35">—</div>
-                  <div className="flex items-center gap-2 text-[10px] text-base-content/50">
-                    <span className="size-1.5 rounded-full bg-base-300" />
-                    {metric.detail}
-                  </div>
-                </Card.Content>
-              </Card>
-            ))}
-          </section>
+          <nav aria-label="Mobile navigation" className="border-b border-base-300 bg-base-100 px-3 py-2 lg:hidden">
+            <ul className="flex flex-nowrap gap-1 overflow-x-auto text-xs">
+              <li><span aria-current="page" className="font-bold text-primary">Overview</span></li>
+              {navigation.slice(1).map((item) => <li key={item.label}><span aria-disabled="true" className="whitespace-nowrap opacity-45">{item.label}</span></li>)}
+            </ul>
+          </nav>
 
-          <section className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,.85fr)]">
-            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
-              <Card.Content className="p-5 sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-extrabold">Network & service overview</h2>
-                    <p className="mt-1 text-xs text-base-content/55">Live topology and service telemetry</p>
-                  </div>
-                  <Chip color="default" variant="soft" size="sm">NO LIVE FEED</Chip>
-                </div>
-                <div className="soft-grid mt-3 flex min-h-[250px] flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 px-6 text-center">
-                  <div className="mb-4 grid size-14 place-items-center rounded-2xl border border-base-300 bg-base-100 text-2xl text-base-content/35 shadow-sm">⌘</div>
-                  <h3 className="text-sm font-bold">Connect your network operations</h3>
-                  <p className="mt-2 max-w-sm text-xs leading-5 text-base-content/55">
-                    BNG, NAS, OLT and session health will be visualized here when the authenticated monitoring API is available.
-                  </p>
-                  <Chip className="mt-4" color="warning" variant="soft" size="sm">TELEMETRY NOT CONNECTED</Chip>
-                </div>
-              </Card.Content>
-            </Card>
+          <div className="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
+            <PageHeading eyebrow="NETWORK OPERATIONS" title="Good day, Operator" description="Your command center for subscriber access, network health and business operations." aside="Awaiting authenticated session" />
+            <section aria-label="Operational metrics" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+              {metrics.map((metric) => <MetricCard key={metric.label} {...metric} />)}
+            </section>
 
-            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
-              <Card.Content className="p-5 sm:p-6">
-                <div>
-                  <h2 className="text-sm font-extrabold">Platform readiness</h2>
-                  <p className="mt-1 text-xs text-base-content/55">Integration milestones</p>
-                </div>
+            <section className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,.85fr)]">
+              <SectionPanel title="Network & service overview" description="Live topology and service telemetry" status={<Chip color="default" variant="soft" size="sm">NO LIVE FEED</Chip>}>
+                <EmptyState icon="⌘" title="Connect your network operations" description="BNG, NAS, OLT and session health will be visualized here when the authenticated monitoring API is available." footer={<Chip color="warning" variant="soft" size="sm">TELEMETRY NOT CONNECTED</Chip>} />
+              </SectionPanel>
+              <SectionPanel title="Platform readiness" description="Integration milestones">
                 <ul className="mt-3 space-y-4">
                   {readiness.map((item) => (
                     <li className="flex items-center justify-between gap-3" key={item.label}>
@@ -176,60 +120,32 @@ export default function OverviewPage() {
                   ))}
                 </ul>
                 <Alert className="mt-4" status="accent"><Alert.Indicator /><Alert.Content><Alert.Title>Data integrity first</Alert.Title><Alert.Description>No subscriber counts, payment totals or network status are simulated.</Alert.Description></Alert.Content></Alert>
-              </Card.Content>
-            </Card>
-          </section>
+              </SectionPanel>
+            </section>
 
-          <section className="mt-5 grid gap-5 lg:grid-cols-2">
-            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
-              <Card.Content className="p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-extrabold">Recent activity</h2>
-                    <p className="mt-1 text-xs text-base-content/55">Audited operator and system events</p>
-                  </div>
-                  <Chip color="default" variant="soft" size="sm">EMPTY</Chip>
-                </div>
-                <div className="mt-2 rounded-xl border border-dashed border-base-300 px-4 py-8 text-center">
-                  <div className="text-2xl text-base-content/25">◷</div>
-                  <p className="mt-2 text-xs font-semibold text-base-content/60">No activity feed connected</p>
-                  <p className="mt-1 text-[10px] text-base-content/45">Events will load from the secured audit API.</p>
-                </div>
-              </Card.Content>
-            </Card>
-            <Card className="rounded-2xl border border-default-200 bg-surface shadow-sm">
-              <Card.Content className="p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-extrabold">Quick access</h2>
-                    <p className="mt-1 text-xs text-base-content/55">Core operator workspaces</p>
-                  </div>
-                  <Chip color="default" variant="soft" size="sm">COMING NEXT</Chip>
-                </div>
+            <section className="mt-5 grid gap-5 lg:grid-cols-2">
+              <SectionPanel title="Recent activity" description="Audited operator and system events" status={<Chip color="default" variant="soft" size="sm">EMPTY</Chip>}>
+                <EmptyState icon="◷" title="No activity feed connected" description="Events will load from the secured audit API." compact />
+              </SectionPanel>
+              <SectionPanel title="Quick access" description="Core operator workspaces" status={<Chip color="default" variant="soft" size="sm">COMING NEXT</Chip>}>
                 <div className="mt-3 grid grid-cols-2 gap-3">
-                  {[
-                    ["◎", "Subscribers"],
-                    ["⌁", "AAA sessions"],
-                    ["⌘", "Network"],
-                    ["৳", "Billing"],
-                  ].map(([icon, label]) => (
+                  {[[ "◎", "Subscribers" ], [ "⌁", "AAA sessions" ], [ "⌘", "Network" ], [ "৳", "Billing" ]].map(([icon, label]) => (
                     <div className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/50 p-3 opacity-65" key={label}>
                       <span className="grid size-9 place-items-center rounded-lg bg-base-100 text-sm font-bold text-primary">{icon}</span>
                       <span className="text-[11px] font-bold">{label}</span>
                     </div>
                   ))}
                 </div>
-              </Card.Content>
-            </Card>
-          </section>
+              </SectionPanel>
+            </section>
 
-          <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 pt-5 text-[10px] text-base-content/45">
-            <span>ISP RADIUS Enterprise · Secure operator workspace</span>
-            <span>Backend-authoritative · No live data connected</span>
-          </footer>
-        </div>
-      </main>
-    </div>
+            <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 pt-5 text-[10px] text-base-content/45">
+              <span>ISP RADIUS Enterprise · Secure operator workspace</span>
+              <span>Backend-authoritative · No live data connected</span>
+            </footer>
+          </div>
+        </main>
+      </div>
     </OperatorSessionGate>
   );
 }

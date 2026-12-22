@@ -39,3 +39,11 @@ The HeroUI stylesheet is imported after Tailwind CSS in `src/app/globals.css`.
 - Login, MFA, session gate, account menu and overview are checked at mobile and desktop breakpoints.
 - Keyboard-only navigation, focus visibility, screen-reader labels and reduced-motion behavior are checked.
 - npm lockfile is committed and CI lint, type-check, production build and browser tests pass.
+
+
+## Reusable operator design system
+
+- Added shared page heading, metric card, section panel and empty-state primitives in `src/components/operator-design-system.tsx`.
+- Added an accessible light/dark theme toggle that switches project-owned surface and foreground tokens.
+- Refactored the overview to consume shared primitives rather than duplicating panel and empty-state markup.
+- Theme preference currently applies for the active page session; persistent user preference and organization policy are separate follow-up work.
