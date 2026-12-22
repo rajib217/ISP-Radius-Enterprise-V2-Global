@@ -161,13 +161,13 @@ export function OperatorDataTable<T>({
               <thead className="bg-base-200/70 text-[11px] font-bold uppercase tracking-wider text-base-content/60">
                 <tr>
                   {columns.filter((column) => !column.hideOnMobile).map((column) => {
-                    const active = sort?.columnId === column.id;
+                    const activeSort = sort?.columnId === column.id ? sort : null;
                     return (
-                      <th key={column.id} scope="col" aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : column.sortValue ? "none" : undefined} className={`whitespace-nowrap px-4 py-3 ${alignmentClass(column.align)}`}>
+                      <th key={column.id} scope="col" aria-sort={activeSort ? (activeSort.direction === "asc" ? "ascending" : "descending") : column.sortValue ? "none" : undefined} className={`whitespace-nowrap px-4 py-3 ${alignmentClass(column.align)}`}>
                         {column.sortValue ? (
                           <button type="button" onClick={() => toggleSort(column)} className="inline-flex items-center gap-1.5 rounded font-bold hover:text-foreground focus-visible:outline-primary">
-                            {column.header}<span aria-hidden="true">{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
-                            <span className="sr-only">{active ? `, sorted ${sort.direction}ending` : ", sort"}</span>
+                            {column.header}<span aria-hidden="true">{activeSort ? (activeSort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+                            <span className="sr-only">{activeSort ? `, sorted ${activeSort.direction}ending` : ", sort"}</span>
                           </button>
                         ) : column.header}
                       </th>
