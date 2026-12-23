@@ -111,6 +111,9 @@ from isp_radius.persistence.session_monitoring_repository import (
 )
 from isp_radius.persistence.session_repository import record_accounting_event_with_usage
 from isp_radius.persistence.subscriber_detail_repository import get_subscriber_detail
+from isp_radius.persistence.subscriber_billing_history_repository import (
+    list_subscriber_billing_history,
+)
 from isp_radius.persistence.subscriber_directory_repository import list_subscriber_directory
 from isp_radius.security.operator_auth import (
     OperatorPrincipal,
@@ -451,6 +454,9 @@ _operator_sessions_read_dependency = Depends(
 )
 _operator_subscribers_read_dependency = Depends(
     require_operator_permission("subscribers:read")
+)
+_operator_billing_read_dependency = Depends(
+    require_operator_permission("billing:read")
 )
 _operator_mfa_self_dependency = Depends(require_operator_permission("mfa:self"))
 _operator_mfa_admin_dependency = Depends(require_operator_permission("mfa:admin"))
@@ -2441,6 +2447,27 @@ def operator_subscriber_detail(
     if detail is None:
         raise HTTPException(status_code=404, detail="Subscriber not found")
     return detail
+
+
+@app.get("/operator/subscribers/{subscriber_id}/billing-history")
+def operator_subscriber_billing_history(
+    subscriber_id: str,
+    principal: OperatorPrincipal = _operator_billing_read_dependency,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return read-only billing events for a subscriber in the session tenant."""
+    try:
+        history = list_subscriber_billing_history(
+            connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
+            limit=limit, offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if history is None:
+        raise HTTPException(status_code=404, detail="Subscriber not found")
+    return history
 
 
 @app.get("/operator/monitoring/sessions")
