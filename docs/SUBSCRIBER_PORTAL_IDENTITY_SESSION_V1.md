@@ -1,6 +1,6 @@
 # Subscriber Portal Identity and Session Foundation V1
 
-Status: identity/session foundation (0056), encrypted OTP delivery (0057), public challenge/verify API and dedicated delivery worker are implemented. Session middleware, logout/session inspection, customer billing-document APIs and the separate customer frontend are not yet enabled.
+Status: identity/session foundation (0056), encrypted OTP delivery (0057), public challenge/verify API and dedicated delivery worker are implemented. A reusable authenticated-route dependency, customer billing-document APIs and the separate customer frontend are not yet enabled.
 
 ## Security boundary
 
@@ -53,7 +53,7 @@ These components provide OTP challenge and verification endpoints plus encrypted
 
 ## Release gate
 
-Migration 0056 is schema only. No customer-facing access is available until repository, API, delivery, audit, isolation and browser security tests pass. Do not enable it in production based on the migration alone.
+Migration 0056 is schema only. No customer billing-data access is available until repository, API, delivery, audit, isolation and browser security tests pass. Do not enable billing-document access in production based on the migrations alone.
 
 
 ## Migration 0057: encrypted login delivery queue
@@ -67,7 +67,7 @@ Delivery queue operations in `subscriber_portal_repository.py` now:
 - Reclaim expired processing leases and move exhausted deliveries to a dead-letter state.
 - Require delivery state `delivered` before challenge consumption can create a subscriber browser session.
 
-The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. This is persistence only: no worker sends these portal codes yet, and no public login endpoint is exposed. The dedicated `isp-radius-subscriber-portal-login-worker` reuses the established SMTP/SMS transport, encrypted contact-profile lookup and KMS decryption. Its systemd unit is `deploy/systemd/isp-radius-subscriber-portal-login-worker.service`; it reads the same protected `/etc/isp-radius/worker.env` transport/KMS settings as contact verification. It logs challenge identifiers and bounded error codes only, never OTPs, destinations or provider payloads. Delivery remains at-least-once, so a provider may receive a duplicate of the same short-lived code after a crash.
+The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. The public challenge/verify API and dedicated delivery worker are implemented separately. The dedicated `isp-radius-subscriber-portal-login-worker` reuses the established SMTP/SMS transport, encrypted contact-profile lookup and KMS decryption. Its systemd unit is `deploy/systemd/isp-radius-subscriber-portal-login-worker.service`; it reads the same protected `/etc/isp-radius/worker.env` transport/KMS settings as contact verification. It logs challenge identifiers and bounded error codes only, never OTPs, destinations or provider payloads. Delivery remains at-least-once, so a provider may receive a duplicate of the same short-lived code after a crash.
 
 
 ### Worker operations
