@@ -85,4 +85,36 @@ CREATE TRIGGER subscriber_portal_login_challenge_guard
 BEFORE UPDATE ON subscriber_portal_login_challenges
 FOR EACH ROW EXECUTE FUNCTION guard_subscriber_portal_login_challenge();
 
+
+-- Contact-version changes must also fence any in-flight portal delivery lease.
+CREATE OR REPLACE FUNCTION invalidate_subscriber_portal_access_on_contact_change()
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+BEGIN
+    IF NEW.contact_version IS DISTINCT FROM OLD.contact_version THEN
+        UPDATE subscriber_portal_login_challenges
+           SET status = 'cancelled',
+               delivery_status = CASE
+                   WHEN delivery_status IN ('pending', 'processing') THEN 'dead_letter'
+                   ELSE delivery_status
+               END,
+               last_error_code = CASE
+                   WHEN delivery_status IN ('pending', 'processing') THEN 'contact_changed'
+                   ELSE last_error_code
+               END,
+               lease_token = NULL,
+               lease_expires_at = NULL
+         WHERE tenant_id = NEW.tenant_id
+           AND subscriber_id = NEW.subscriber_id
+           AND status = 'pending';
+
+        UPDATE subscriber_portal_sessions
+           SET revoked_at = now()
+         WHERE tenant_id = NEW.tenant_id
+           AND subscriber_id = NEW.subscriber_id
+           AND revoked_at IS NULL;
+    END IF;
+    RETURN NEW;
+END;
+$;
+
 COMMIT;
