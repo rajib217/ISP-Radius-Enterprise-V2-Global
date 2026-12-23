@@ -221,7 +221,7 @@ class ContactVerificationSender:
                 if not 200 <= response.status < 300:
                     raise RuntimeError("sms_provider_rejected_delivery")
         except HTTPError as exc:
-            if 400 <= exc.code < 600 and exc.code != 429:
+            if 400 <= exc.code < 500 and exc.code != 429:
                 raise PermanentDeliveryError("sms_provider_rejected_delivery") from None
             raise RuntimeError("sms_provider_temporarily_unavailable") from None
         except (URLError, TimeoutError, OSError):
