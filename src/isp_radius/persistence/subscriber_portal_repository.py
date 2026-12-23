@@ -289,7 +289,11 @@ def resolve_subscriber_portal_session(
           JOIN subscriber_contact_profiles AS p
             ON p.tenant_id = s.tenant_id AND p.subscriber_id = s.subscriber_id
            AND p.contact_version = i.contact_version
-         WHERE s.token_hash = %s AND s.revoked_at IS NULL
+         WHERE s.token_hash = %s
+           AND CASE i.auth_channel
+               WHEN 'email' THEN p.email_verified_at IS NOT NULL
+               WHEN 'phone' THEN p.phone_verified_at IS NOT NULL
+           END AND s.revoked_at IS NULL
            AND s.expires_at > now() AND s.last_seen_at > %s
            AND i.status = 'active'
          LIMIT 1
