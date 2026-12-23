@@ -1,6 +1,6 @@
 # Subscriber Portal Identity and Session Foundation V1
 
-Status: identity/session foundation added in migration 0056; encrypted OTP delivery persistence added in migration 0057. Authentication APIs, delivery worker and customer-facing UI are not yet enabled.
+Status: identity/session foundation (0056), encrypted OTP delivery (0057), public challenge/verify API and dedicated delivery worker are implemented. Session middleware, logout/session inspection, customer billing-document APIs and the separate customer frontend are not yet enabled.
 
 ## Security boundary
 
@@ -21,7 +21,7 @@ The migration adds:
 - `subscriber_portal_audit_events`: append-only security audit records with no challenge values or document content.
 - Contact-profile version changes cancel pending portal challenges and revoke active portal sessions.
 
-The migration deliberately does not create identities automatically, send OTP messages, issue sessions, or expose portal endpoints. Those behaviors require the application security layer and tests.
+The migration deliberately does not create identities automatically or enable customer billing-document access. Challenge delivery and session issuance are implemented by separate application components and remain subject to their own deployment configuration and tests.
 
 ## Application foundation added
 
@@ -30,7 +30,7 @@ The migration deliberately does not create identities automatically, send OTP me
 - Session resolution rechecks the identity, current contact-profile version and verified channel. Contact changes revoke sessions/challenges through the database trigger. Rebinding an identity requires the new contact version to be verified first.
 - Focused cryptographic tests are in `tests/test_subscriber_portal_auth.py`.
 
-These are security and persistence primitives only. No HTTP login endpoint, challenge delivery path, or customer document route is enabled yet. In particular, do not enable OTP login until the delivery worker and generic anti-enumeration API behavior are implemented.
+These components provide OTP challenge and verification endpoints plus encrypted delivery. The public API is mounted at `POST /subscriber-portal/login/challenge` and `POST /subscriber-portal/login/verify`. Challenge responses are generic for eligible and ineligible usernames; the API applies a separate IP rate-limit bucket and the repository enforces a per-identity issuance limit. Verification sets independent Secure/HttpOnly session and CSRF cookies. No session inspection/logout endpoint or customer document route is enabled yet.
 
 ## Required application behavior
 
@@ -67,9 +67,26 @@ Delivery queue operations in `subscriber_portal_repository.py` now:
 - Reclaim expired processing leases and move exhausted deliveries to a dead-letter state.
 - Require delivery state `delivered` before challenge consumption can create a subscriber browser session.
 
-The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. This is persistence only: no worker sends these portal codes yet, and no public login endpoint is exposed. The dedicated `isp-radius-subscriber-portal-login-worker` now reuses the established SMTP/SMS transport, encrypted contact-profile lookup and KMS decryption. Its systemd unit is `deploy/systemd/isp-radius-subscriber-portal-login-worker.service`; it reads the same protected `/etc/isp-radius/worker.env` transport/KMS settings as contact verification. It logs challenge identifiers and bounded error codes only, never OTPs, destinations or provider payloads. Delivery remains at-least-once, so a provider may receive a duplicate of the same short-lived code after a crash.
+The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. This is persistence only: no worker sends these portal codes yet, and no public login endpoint is exposed. The dedicated `isp-radius-subscriber-portal-login-worker` reuses the established SMTP/SMS transport, encrypted contact-profile lookup and KMS decryption. Its systemd unit is `deploy/systemd/isp-radius-subscriber-portal-login-worker.service`; it reads the same protected `/etc/isp-radius/worker.env` transport/KMS settings as contact verification. It logs challenge identifiers and bounded error codes only, never OTPs, destinations or provider payloads. Delivery remains at-least-once, so a provider may receive a duplicate of the same short-lived code after a crash.
 
 
 ### Worker operations
 
 Install the package entry point and systemd unit, then enable the worker only after the shared contact-verification SMTP/SMS transport, KMS permissions and database grants are configured. The worker polls only portal login challenges and does not consume operator notifications or contact-verification challenges. It uses fenced delivery leases and marks expired, superseded or exhausted challenges as non-deliverable.
+
+
+## Subscriber portal login configuration
+
+Configure these values before enabling the login API:
+
+- `SUBSCRIBER_PORTAL_LOGIN_PEPPER`: independent random secret with at least 32 bytes. Keep it separate from operator MFA, contact verification and payment secrets.
+- `SUBSCRIBER_PORTAL_ALLOWED_ORIGINS`: comma-separated exact HTTPS origins allowed to initiate portal login requests.
+- `SUBSCRIBER_PORTAL_COOKIE_SECURE=true`: keep enabled in staging and production. It may be disabled only in local development/test.
+- `SUBSCRIBER_CONTACT_KMS_KEY_ID`, AWS region and least-privilege KMS permissions: the portal uses the existing subscriber-contact envelope encryption context and worker decryption provider.
+- SMTP and/or SMS transport settings in `/etc/isp-radius/worker.env`, shared with the subscriber contact-verification worker.
+
+The API uses a separate IP rate-limit namespace from operator traffic: 10 challenge/verify requests per five-minute window per source IP. The repository additionally limits each identity to five challenge issues per hour. Deploy behind a trusted reverse proxy that preserves the actual client address at the application connection boundary; forwarded headers are not trusted implicitly.
+
+## Current login API release boundary
+
+The challenge and verify endpoints are implemented, but the subscriber portal is not yet a complete customer product. Do not expose invoice, receipt, payment or profile data until session resolution middleware, CSRF/Origin enforcement on every authenticated write, logout/revocation, tenant-bound document repositories and document authorization tests are complete.
