@@ -203,3 +203,72 @@ def test_logout_requires_double_submit_csrf_and_revokes_the_portal_session(monke
     assert revoked
     assert "subscriber_portal_session" in response.headers["set-cookie"]
     assert "Max-Age=0" in response.headers["set-cookie"]
+
+
+
+def test_reusable_portal_session_dependency_rejects_missing_cookie(monkeypatch):
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+
+    from isp_radius.api.subscriber_portal_dependencies import (
+        create_subscriber_portal_session_dependency,
+    )
+
+    connection = FakeConnection()
+
+    def database_dependency():
+        yield connection
+
+    session_dependency = create_subscriber_portal_session_dependency(database_dependency)
+    app = FastAPI()
+
+    @app.get("/protected")
+    def protected(session=Depends(session_dependency)):
+        return {"subscriber_id": session["subscriber_id"]}
+
+    response = TestClient(app).get("/protected")
+    assert response.status_code == 401
+
+
+def test_reusable_portal_session_dependency_resolves_server_side_cookie(monkeypatch):
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+
+    from isp_radius.api.subscriber_portal_dependencies import (
+        create_subscriber_portal_session_dependency,
+    )
+
+    connection = FakeConnection()
+    expected = {
+        "session_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+        "csrf_token_hash": "c" * 64,
+    }
+    observed = {}
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_dependencies.hash_subscriber_portal_token",
+        lambda token: observed.update({"token": token}) or "d" * 64,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_dependencies.resolve_subscriber_portal_session",
+        lambda _connection, **kwargs: observed.update(kwargs) or expected,
+    )
+
+    def database_dependency():
+        yield connection
+
+    session_dependency = create_subscriber_portal_session_dependency(database_dependency)
+    app = FastAPI()
+
+    @app.get("/protected")
+    def protected(session=Depends(session_dependency)):
+        return {"subscriber_id": session["subscriber_id"]}
+
+    response = TestClient(app).get(
+        "/protected", cookies={"subscriber_portal_session": "opaque-session"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"subscriber_id": expected["subscriber_id"]}
+    assert observed == {"token": "opaque-session", "token_hash": "d" * 64}
