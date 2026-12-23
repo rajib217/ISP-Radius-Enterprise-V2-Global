@@ -371,6 +371,7 @@ def consume_subscriber_portal_login_challenge(
            AND i.subscriber_id = c.subscriber_id
           JOIN subscriber_contact_profiles AS p
             ON p.tenant_id = c.tenant_id AND p.subscriber_id = c.subscriber_id
+           AND p.contact_version = c.contact_version
           JOIN subscribers AS sub
             ON sub.tenant_id = c.tenant_id AND sub.id = c.subscriber_id
          WHERE c.id = %s
