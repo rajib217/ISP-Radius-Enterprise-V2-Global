@@ -46,6 +46,7 @@ from isp_radius.api.stripe import create_stripe_router
 from isp_radius.api.subscriber_contact_verification import (
     create_subscriber_contact_verification_router,
 )
+from isp_radius.api.subscriber_portal_auth import create_subscriber_portal_auth_router
 from isp_radius.api.subscriber_contacts import create_subscriber_contact_router
 from isp_radius.billing.gateways import payment_gateway_adapter_factories
 from isp_radius.persistence.operator_repository import (
@@ -208,6 +209,19 @@ def _operator_rate_limit_policy(path: str, method: str) -> tuple[str, int, int]:
     return "operator-read", 120, 60
 
 
+
+def _subscriber_portal_rate_limit_policy(path: str, method: str) -> tuple[str, int, int]:
+    """Keep public subscriber login limits independent from operator traffic."""
+    if path in {
+        "/subscriber-portal/login/challenge",
+        "/subscriber-portal/login/verify",
+    }:
+        return "subscriber-portal-login", 10, 300
+    if method in {"POST", "PUT", "PATCH", "DELETE"}:
+        return "subscriber-portal-write", 30, 60
+    return "subscriber-portal-read", 120, 60
+
+
 def _consume_api_rate_limit_from_pool(
     pool: ConnectionPool, *, key_hash: str, limit: int, window_seconds: int
 ) -> tuple[bool, int, int]:
@@ -224,13 +238,19 @@ async def security_headers(request: Request, call_next):
     """Apply security headers and shared operator API rate limits."""
     rate_limit_headers: dict[str, str] = {}
     if (
-        request.url.path.startswith("/operator/")
+        (
+            request.url.path.startswith("/operator/")
+            or request.url.path.startswith("/subscriber-portal/")
+        )
         and request.method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
         and os.environ.get("APP_ENV", "production").strip().lower() != "test"
     ):
-        bucket, limit, window_seconds = _operator_rate_limit_policy(
-            request.url.path, request.method,
+        is_portal = request.url.path.startswith("/subscriber-portal/")
+        bucket, limit, window_seconds = (
+            _subscriber_portal_rate_limit_policy(request.url.path, request.method)
+            if is_portal else _operator_rate_limit_policy(request.url.path, request.method)
         )
+        namespace = "subscriber-portal-api" if is_portal else "operator-api"
         pool: ConnectionPool | None = getattr(request.app.state, "db_pool", None)
         if pool is None:
             response = JSONResponse(
@@ -239,7 +259,7 @@ async def security_headers(request: Request, call_next):
         else:
             remote_ip = request.client.host if request.client else "unknown"
             key_hash = hashlib.sha256(
-                f"operator-api:{bucket}:{remote_ip}".encode()
+                f"{namespace}:{bucket}:{remote_ip}".encode()
             ).hexdigest()
             try:
                 allowed, remaining, retry_after = await run_in_threadpool(
@@ -283,7 +303,10 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
         )
-    if request.url.path.startswith("/operator/"):
+    if (
+        request.url.path.startswith("/operator/")
+        or request.url.path.startswith("/subscriber-portal/")
+    ):
         response.headers.setdefault("Cache-Control", "no-store")
     for header, value in rate_limit_headers.items():
         response.headers[header] = value
@@ -354,6 +377,22 @@ def _operator_origin_guard(request: Request) -> None:
     origin = request.headers.get("origin", "").rstrip("/")
     if not allowed:
         raise HTTPException(status_code=503, detail="Operator origin policy is not configured")
+    if not origin or origin not in allowed:
+        raise HTTPException(status_code=403, detail="Request origin is not allowed")
+
+
+
+def _subscriber_portal_origin_guard(request: Request) -> None:
+    allowed = {
+        item.strip().rstrip("/")
+        for item in os.environ.get("SUBSCRIBER_PORTAL_ALLOWED_ORIGINS", "").split(",")
+        if item.strip()
+    }
+    origin = request.headers.get("origin", "").rstrip("/")
+    if not allowed:
+        raise HTTPException(
+            status_code=503, detail="Subscriber portal origin policy is not configured",
+        )
     if not origin or origin not in allowed:
         raise HTTPException(status_code=403, detail="Request origin is not allowed")
 
@@ -2748,6 +2787,16 @@ app.include_router(
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,
         origin_guard=_operator_origin_guard,
+    )
+)
+
+
+
+# Subscriber portal authentication is isolated from operator cookies and sessions.
+app.include_router(
+    create_subscriber_portal_auth_router(
+        database_dependency=_database_connection,
+        origin_guard=_subscriber_portal_origin_guard,
     )
 )
 
