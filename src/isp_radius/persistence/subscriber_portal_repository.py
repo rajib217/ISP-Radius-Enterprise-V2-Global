@@ -166,6 +166,8 @@ def create_subscriber_portal_login_challenge(
     code_digest: str, encrypted_code: EncryptedContactVerificationCode,
     expires_at: datetime,
 ) -> None:
+    if identity.get("channel") not in {"email", "phone"}:
+        raise ValueError("unsupported subscriber portal channel")
     challenge, tenant = str(UUID(challenge_id)), str(UUID(str(identity["tenant_id"])))
     subscriber, identity_id = (
         str(UUID(str(identity["subscriber_id"]))), str(UUID(str(identity["id"])))
