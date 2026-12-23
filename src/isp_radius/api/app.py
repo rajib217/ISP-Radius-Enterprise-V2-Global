@@ -111,6 +111,7 @@ from isp_radius.persistence.session_monitoring_repository import (
 )
 from isp_radius.persistence.session_repository import record_accounting_event_with_usage
 from isp_radius.persistence.subscriber_directory_repository import list_subscriber_directory
+from isp_radius.persistence.subscriber_detail_repository import get_subscriber_detail
 from isp_radius.security.operator_auth import (
     OperatorPrincipal,
     burn_operator_password_verification,
@@ -2418,6 +2419,28 @@ def operator_subscriber_directory(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+@app.get("/operator/subscribers/{subscriber_id}")
+def operator_subscriber_detail(
+    subscriber_id: str,
+    principal: OperatorPrincipal = _operator_subscribers_read_dependency,
+    event_limit: int = Query(default=20, ge=1, le=50),
+    event_offset: int = Query(default=0, ge=0, le=100_000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return tenant-scoped subscriber and plan details with safe audit history."""
+    try:
+        detail = get_subscriber_detail(
+            connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
+            event_limit=event_limit, event_offset=event_offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Subscriber not found")
+    return detail
 
 
 @app.get("/operator/monitoring/sessions")
