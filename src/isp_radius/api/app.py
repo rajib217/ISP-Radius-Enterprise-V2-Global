@@ -110,10 +110,10 @@ from isp_radius.persistence.session_monitoring_repository import (
     list_subscriber_sessions,
 )
 from isp_radius.persistence.session_repository import record_accounting_event_with_usage
-from isp_radius.persistence.subscriber_detail_repository import get_subscriber_detail
 from isp_radius.persistence.subscriber_billing_history_repository import (
     list_subscriber_billing_history,
 )
+from isp_radius.persistence.subscriber_detail_repository import get_subscriber_detail
 from isp_radius.persistence.subscriber_directory_repository import list_subscriber_directory
 from isp_radius.security.operator_auth import (
     OperatorPrincipal,
