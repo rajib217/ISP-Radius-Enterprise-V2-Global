@@ -66,7 +66,7 @@ def test_subscriber_detail_scopes_subscriber_and_audit_to_tenant():
         "contact_version": 2,
     }
     assert connection.fake_cursor.calls[0][1] == (tenant_id, subscriber_id)
-    assert connection.fake_cursor.calls[1][1] == (tenant_id, subscriber_id, 20, 0)
+    assert connection.fake_cursor.calls[1][1] == (tenant_id, subscriber_id, 21, 0)
     assert "e.tenant_id = %s" in connection.fake_cursor.calls[1][0]
     assert "e.target_type = 'subscriber'" in connection.fake_cursor.calls[1][0]
 
