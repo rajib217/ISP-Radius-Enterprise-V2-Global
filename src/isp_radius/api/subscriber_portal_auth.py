@@ -20,8 +20,8 @@ from isp_radius.security.subscriber_contacts import encrypt_contact_verification
 from isp_radius.security.subscriber_portal_auth import (
     generate_subscriber_portal_code,
     hash_subscriber_portal_code,
-    issue_subscriber_portal_tokens,
     hash_subscriber_portal_token,
+    issue_subscriber_portal_tokens,
     subscriber_portal_csrf_matches,
 )
 
