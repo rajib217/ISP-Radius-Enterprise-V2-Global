@@ -11,6 +11,7 @@ from isp_radius.security.subscriber_portal_auth import (
     subscriber_portal_idle_cutoff,
     verify_subscriber_portal_code,
 )
+from isp_radius.security.subscriber_contacts import EncryptedContactVerificationCode
 
 
 def enroll_subscriber_portal_identity(
@@ -125,7 +126,8 @@ def find_active_subscriber_portal_identity(
 
 def create_subscriber_portal_login_challenge(
     connection: psycopg.Connection, *, challenge_id: str, identity: dict[str, object],
-    code_digest: str, expires_at: datetime,
+    code_digest: str, encrypted_code: EncryptedContactVerificationCode,
+    expires_at: datetime,
 ) -> None:
     challenge, tenant = str(UUID(challenge_id)), str(UUID(str(identity["tenant_id"])))
     subscriber, identity_id = (
@@ -134,7 +136,17 @@ def create_subscriber_portal_login_challenge(
     connection.execute(
         """
         UPDATE subscriber_portal_login_challenges
-           SET status = 'cancelled'
+           SET status = 'cancelled',
+               delivery_status = CASE
+                   WHEN delivery_status IN ('pending', 'processing') THEN 'dead_letter'
+                   ELSE delivery_status
+               END,
+               last_error_code = CASE
+                   WHEN delivery_status IN ('pending', 'processing') THEN 'superseded'
+                   ELSE last_error_code
+               END,
+               lease_token = NULL,
+               lease_expires_at = NULL
          WHERE identity_id = %s AND status = 'pending'
         """,
         (identity_id,),
@@ -152,14 +164,132 @@ def create_subscriber_portal_login_challenge(
         """
         INSERT INTO subscriber_portal_login_challenges (
             id, tenant_id, subscriber_id, identity_id, channel,
-            contact_version, code_digest, expires_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            contact_version, code_digest, ciphertext, nonce, wrapped_data_key,
+            kms_key_version, expires_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             challenge, tenant, subscriber, identity_id, identity["channel"],
-            identity["contact_version"], code_digest, expires_at,
+            identity["contact_version"], code_digest, encrypted_code.ciphertext,
+            encrypted_code.nonce, encrypted_code.wrapped_data_key,
+            encrypted_code.key_version, expires_at,
         ),
     )
+
+
+def lease_subscriber_portal_login_deliveries(
+    connection: psycopg.Connection, *, channels: tuple[str, ...],
+    limit: int = 10, lease_seconds: int = 60, max_attempts: int = 8,
+) -> list[dict[str, object]]:
+    if not channels:
+        return []
+    if (
+        any(channel not in {"email", "phone"} for channel in channels)
+        or not 1 <= limit <= 100
+        or not 5 <= lease_seconds <= 300
+        or not 1 <= max_attempts <= 8
+    ):
+        raise ValueError("invalid subscriber portal delivery lease policy")
+    connection.execute(
+        """
+        UPDATE subscriber_portal_login_challenges
+           SET delivery_status = 'dead_letter',
+               lease_token = NULL, lease_expires_at = NULL,
+               last_error_code = 'delivery_attempts_exhausted'
+         WHERE status = 'pending' AND delivery_attempts >= %s
+           AND (delivery_status = 'pending'
+                OR (delivery_status = 'processing' AND lease_expires_at <= now()))
+        """,
+        (max_attempts,),
+    )
+    rows = connection.execute(
+        """
+        WITH candidates AS (
+            SELECT id
+              FROM subscriber_portal_login_challenges
+             WHERE status = 'pending' AND expires_at > now()
+               AND channel = ANY(%s) AND delivery_attempts < %s
+               AND ((delivery_status = 'pending' AND next_attempt_at <= now())
+                    OR (delivery_status = 'processing' AND lease_expires_at <= now()))
+             ORDER BY next_attempt_at, created_at, id
+             LIMIT %s
+             FOR UPDATE SKIP LOCKED
+        )
+        UPDATE subscriber_portal_login_challenges AS challenge
+           SET delivery_status = 'processing',
+               delivery_attempts = challenge.delivery_attempts + 1,
+               lease_token = gen_random_uuid(),
+               lease_expires_at = now() + make_interval(secs => %s)
+          FROM candidates
+         WHERE challenge.id = candidates.id
+        RETURNING challenge.id, challenge.tenant_id, challenge.subscriber_id,
+                  challenge.identity_id, challenge.channel, challenge.contact_version,
+                  challenge.ciphertext, challenge.nonce, challenge.wrapped_data_key,
+                  challenge.kms_key_version, challenge.delivery_attempts,
+                  challenge.lease_token
+        """,
+        (list(channels), max_attempts, limit, lease_seconds),
+    ).fetchall()
+    return [
+        {
+            "id": str(row[0]), "tenant_id": str(row[1]),
+            "subscriber_id": str(row[2]), "identity_id": str(row[3]),
+            "channel": str(row[4]), "contact_version": int(row[5]),
+            "encrypted_code": EncryptedContactVerificationCode(
+                ciphertext=bytes(row[6]), nonce=bytes(row[7]),
+                wrapped_data_key=bytes(row[8]), key_version=str(row[9]),
+            ),
+            "delivery_attempts": int(row[10]), "lease_token": str(row[11]),
+        }
+        for row in rows
+    ]
+
+
+def finish_subscriber_portal_login_delivery(
+    connection: psycopg.Connection, *, challenge_id: str, lease_token: str,
+    outcome: str, retry_after_seconds: int | None = None,
+    error_code: str | None = None,
+) -> bool:
+    challenge, lease = str(UUID(challenge_id)), str(UUID(lease_token))
+    if outcome not in {"delivered", "retry", "dead_letter"}:
+        raise ValueError("invalid subscriber portal delivery outcome")
+    if outcome == "retry" and (
+        retry_after_seconds is None or not 1 <= retry_after_seconds <= 3600
+    ):
+        raise ValueError("subscriber portal retry delay is invalid")
+    if error_code is not None and (
+        not error_code.isascii() or not 1 <= len(error_code) <= 80
+    ):
+        raise ValueError("subscriber portal delivery error code is invalid")
+    if outcome == "delivered":
+        query = """
+            UPDATE subscriber_portal_login_challenges
+               SET delivery_status = 'delivered', delivered_at = now(),
+                   lease_token = NULL, lease_expires_at = NULL, last_error_code = NULL
+             WHERE id = %s AND status = 'pending'
+               AND delivery_status = 'processing' AND lease_token = %s
+        """
+        params = (challenge, lease)
+    elif outcome == "retry":
+        query = """
+            UPDATE subscriber_portal_login_challenges
+               SET delivery_status = 'pending',
+                   next_attempt_at = now() + make_interval(secs => %s),
+                   lease_token = NULL, lease_expires_at = NULL, last_error_code = %s
+             WHERE id = %s AND status = 'pending'
+               AND delivery_status = 'processing' AND lease_token = %s
+        """
+        params = (retry_after_seconds, error_code, challenge, lease)
+    else:
+        query = """
+            UPDATE subscriber_portal_login_challenges
+               SET delivery_status = 'dead_letter',
+                   lease_token = NULL, lease_expires_at = NULL, last_error_code = %s
+             WHERE id = %s AND status = 'pending'
+               AND delivery_status = 'processing' AND lease_token = %s
+        """
+        params = (error_code, challenge, lease)
+    return connection.execute(query, params).rowcount == 1
 
 
 def consume_subscriber_portal_login_challenge(
@@ -172,7 +302,7 @@ def consume_subscriber_portal_login_challenge(
         SELECT c.tenant_id, c.subscriber_id, c.identity_id, c.channel,
                c.contact_version, c.code_digest, c.status, c.attempts,
                c.expires_at, i.status, i.auth_channel, i.contact_version,
-               p.email_verified_at, p.phone_verified_at
+               p.email_verified_at, p.phone_verified_at, c.delivery_status
           FROM subscriber_portal_login_challenges AS c
           JOIN subscriber_portal_identities AS i
             ON i.id = c.identity_id AND i.tenant_id = c.tenant_id
@@ -188,7 +318,7 @@ def consume_subscriber_portal_login_challenge(
         raise LookupError("subscriber portal challenge not found")
     (tenant, subscriber, identity_id, channel, contact_version, digest,
      status, attempts, expires_at, identity_status, identity_channel,
-     identity_version, email_verified_at, phone_verified_at) = row
+     identity_version, email_verified_at, phone_verified_at, delivery_status) = row
     if status != "pending":
         return {"status": str(status)}
     if expires_at <= datetime.now(expires_at.tzinfo):
@@ -197,6 +327,8 @@ def consume_subscriber_portal_login_challenge(
             (challenge,),
         )
         return {"status": "expired"}
+    if delivery_status != "delivered":
+        return {"status": "delivery_pending"}
     verified_at = email_verified_at if channel == "email" else phone_verified_at
     if (
         identity_status != "active" or identity_channel != channel
