@@ -28,3 +28,8 @@ Status: integrated as a read-only operator workspace over the existing immutable
 - The document explicitly describes itself as an immutable receipt-record reproduction, not a tax invoice or jurisdiction-specific fiscal receipt.
 
 See [Receipt API V1](RECEIPT_API_V1.md) for the backend receipt contract and PDF behavior.
+
+## Browser printing
+
+- The workspace offers a browser print action for quick paper copies. The shared print stylesheet targets A4, removes operator navigation and export controls, and applies print-friendly spacing and contrast.
+- The server-rendered PDF remains the canonical downloadable receipt reproduction. Browser printing does not issue or alter a receipt, payment, refund or journal record.
