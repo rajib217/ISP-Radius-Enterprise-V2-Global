@@ -71,7 +71,7 @@ function InvoiceWorkspace() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
         <div className="flex-1">
-          <Link href="/subscribers" className="text-xs font-semibold text-primary hover:underline">← Subscriber directory</Link>
+          <Link href={invoice ? "/subscribers/" + invoice.subscriber_id : "/subscribers"} className="text-xs font-semibold text-primary hover:underline">← Subscriber workspace</Link>
           <div className="mt-1 text-sm font-bold">Invoice workspace</div>
         </div>
         <div className="flex items-center gap-2 sm:gap-3"><Chip size="sm" variant="soft">READ ONLY</Chip><ThemeToggle /><OperatorAccountMenu /></div>
@@ -91,7 +91,7 @@ function InvoiceWorkspace() {
               <Chip size="sm" color={statusColor} variant="soft">{invoice.status.toUpperCase()}</Chip>
               <span className="text-xs text-base-content/55">Invoice ID: <span className="font-mono">{invoice.id}</span></span>
             </div>
-            <Button color="primary" isDisabled={invoice.status === "draft" || pdfLoading} isPending={pdfLoading} onPress={exportPdf}>
+            <Button color="primary" isDisabled={invoice.status === "draft" || pdfLoading} onPress={exportPdf}>
               {pdfLoading ? "Preparing PDF…" : "Download printable PDF"}
             </Button>
           </div>
