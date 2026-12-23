@@ -6,12 +6,12 @@ from uuid import UUID, uuid4
 
 import psycopg
 
+from isp_radius.security.subscriber_contacts import EncryptedContactVerificationCode
 from isp_radius.security.subscriber_portal_auth import (
     SubscriberPortalTokens,
     subscriber_portal_idle_cutoff,
     verify_subscriber_portal_code,
 )
-from isp_radius.security.subscriber_contacts import EncryptedContactVerificationCode
 
 
 def enroll_subscriber_portal_identity(
