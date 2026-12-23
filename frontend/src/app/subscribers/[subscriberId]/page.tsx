@@ -31,7 +31,7 @@ function SubscriberDetailWorkspace() {
     setLoading(true);
     setError(null);
     try {
-      const [subscriberResult, contactResult] = await Promise.allSettled([
+      const [subscriberResult, contactResult, billingResult] = await Promise.allSettled([
         getSubscriberDetail(subscriberId, { eventLimit: 20, eventOffset: auditOffset }, signal),
         getSubscriberContactProfile(subscriberId, signal),
         getSubscriberBillingHistory(subscriberId, { limit: 50, offset: billingOffset }, signal),
