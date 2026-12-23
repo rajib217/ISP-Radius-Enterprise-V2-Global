@@ -23,6 +23,15 @@ The migration adds:
 
 The migration deliberately does not create identities automatically, send OTP messages, issue sessions, or expose portal endpoints. Those behaviors require the application security layer and tests.
 
+## Application foundation added
+
+- `src/isp_radius/security/subscriber_portal_auth.py` creates independent high-entropy session/CSRF tokens, stores only SHA-256 digests, creates five-minute challenge expiry windows, and HMAC-peppers eight-digit OTP digests bound to tenant, subscriber, identity, challenge and contact version.
+- `src/isp_radius/persistence/subscriber_portal_repository.py` implements explicit enrollment against a verified current contact version, identity lookup, challenge creation and one-time consumption with a five-attempt lockout, session creation/resolution and revocation.
+- Session resolution rechecks the identity, current contact-profile version and verified channel. Contact changes revoke sessions/challenges through the database trigger. Rebinding an identity requires the new contact version to be verified first.
+- Focused cryptographic tests are in `tests/test_subscriber_portal_auth.py`.
+
+These are security and persistence primitives only. No HTTP login endpoint, challenge delivery path, or customer document route is enabled yet. In particular, do not enable OTP login until the delivery worker and generic anti-enumeration API behavior are implemented.
+
 ## Required application behavior
 
 1. Enrollment must be an explicit operator-approved workflow and must require a verified email or phone on the current contact-profile version.
