@@ -124,6 +124,43 @@ def find_active_subscriber_portal_identity(
     }
 
 
+def find_active_subscriber_portal_identity_by_username(
+    connection: psycopg.Connection, *, tenant_slug: str, username: str,
+) -> dict[str, object] | None:
+    if (
+        not isinstance(tenant_slug, str) or not 1 <= len(tenant_slug) <= 63
+        or not isinstance(username, str) or not 1 <= len(username) <= 128
+    ):
+        raise ValueError("subscriber portal login identifier is invalid")
+    row = connection.execute(
+        """
+        SELECT i.id, i.tenant_id, i.subscriber_id, i.auth_channel, i.contact_version
+          FROM tenants AS t
+          JOIN subscribers AS sub ON sub.tenant_id = t.id
+          JOIN subscriber_portal_identities AS i
+            ON i.tenant_id = sub.tenant_id AND i.subscriber_id = sub.id
+          JOIN subscriber_contact_profiles AS p
+            ON p.tenant_id = i.tenant_id AND p.subscriber_id = i.subscriber_id
+           AND p.contact_version = i.contact_version
+         WHERE t.slug = %s AND sub.username = %s AND sub.status = 'active'
+           AND i.status = 'active'
+           AND CASE i.auth_channel
+               WHEN 'email' THEN p.email_verified_at IS NOT NULL
+               WHEN 'phone' THEN p.phone_verified_at IS NOT NULL
+           END
+         LIMIT 1
+        """,
+        (tenant_slug.strip().lower(), username.strip()),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": str(row[0]), "tenant_id": str(row[1]),
+        "subscriber_id": str(row[2]), "channel": str(row[3]),
+        "contact_version": int(row[4]),
+    }
+
+
 def create_subscriber_portal_login_challenge(
     connection: psycopg.Connection, *, challenge_id: str, identity: dict[str, object],
     code_digest: str, encrypted_code: EncryptedContactVerificationCode,
@@ -302,13 +339,16 @@ def consume_subscriber_portal_login_challenge(
         SELECT c.tenant_id, c.subscriber_id, c.identity_id, c.channel,
                c.contact_version, c.code_digest, c.status, c.attempts,
                c.expires_at, i.status, i.auth_channel, i.contact_version,
-               p.email_verified_at, p.phone_verified_at, c.delivery_status
+               p.email_verified_at, p.phone_verified_at, c.delivery_status,
+               sub.status
           FROM subscriber_portal_login_challenges AS c
           JOIN subscriber_portal_identities AS i
             ON i.id = c.identity_id AND i.tenant_id = c.tenant_id
            AND i.subscriber_id = c.subscriber_id
           JOIN subscriber_contact_profiles AS p
             ON p.tenant_id = c.tenant_id AND p.subscriber_id = c.subscriber_id
+          JOIN subscribers AS sub
+            ON sub.tenant_id = c.tenant_id AND sub.id = c.subscriber_id
          WHERE c.id = %s
          FOR UPDATE OF c, i, p
         """,
@@ -318,7 +358,8 @@ def consume_subscriber_portal_login_challenge(
         raise LookupError("subscriber portal challenge not found")
     (tenant, subscriber, identity_id, channel, contact_version, digest,
      status, attempts, expires_at, identity_status, identity_channel,
-     identity_version, email_verified_at, phone_verified_at, delivery_status) = row
+     identity_version, email_verified_at, phone_verified_at, delivery_status,
+     subscriber_status) = row
     if status != "pending":
         return {"status": str(status)}
     if expires_at <= datetime.now(expires_at.tzinfo):
@@ -331,7 +372,7 @@ def consume_subscriber_portal_login_challenge(
         return {"status": "delivery_pending"}
     verified_at = email_verified_at if channel == "email" else phone_verified_at
     if (
-        identity_status != "active" or identity_channel != channel
+        subscriber_status != "active" or identity_status != "active" or identity_channel != channel
         or int(identity_version) != int(contact_version)
         or int(contact_version) != int(row[4]) or verified_at is None
     ):
@@ -427,7 +468,7 @@ def resolve_subscriber_portal_session(
                WHEN 'phone' THEN p.phone_verified_at IS NOT NULL
            END AND s.revoked_at IS NULL
            AND s.expires_at > now() AND s.last_seen_at > %s
-           AND i.status = 'active'
+           AND i.status = 'active' AND sub.status = 'active'
          LIMIT 1
          FOR UPDATE OF s
         """,
