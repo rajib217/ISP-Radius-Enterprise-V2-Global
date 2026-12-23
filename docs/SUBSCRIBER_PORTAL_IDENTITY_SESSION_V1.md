@@ -1,6 +1,6 @@
 # Subscriber Portal Identity and Session Foundation V1
 
-Status: database foundation added in migration 0056. Authentication APIs and customer-facing UI are not yet enabled.
+Status: identity/session foundation added in migration 0056; encrypted OTP delivery persistence added in migration 0057. Authentication APIs, delivery worker and customer-facing UI are not yet enabled.
 
 ## Security boundary
 
@@ -54,3 +54,17 @@ These are security and persistence primitives only. No HTTP login endpoint, chal
 ## Release gate
 
 Migration 0056 is schema only. No customer-facing access is available until repository, API, delivery, audit, isolation and browser security tests pass. Do not enable it in production based on the migration alone.
+
+
+## Migration 0057: encrypted login delivery queue
+
+The login challenge table now carries a KMS-envelope-encrypted OTP payload and a separate durable delivery state. The encrypted payload uses the existing subscriber-contact verification encryption primitive, bound to the exact tenant, subscriber, challenge, channel and contact version. The plaintext OTP is not persisted.
+
+Delivery queue operations in `subscriber_portal_repository.py` now:
+- Lease eligible email/phone challenges with `FOR UPDATE SKIP LOCKED`.
+- Fence delivery acknowledgements with per-lease UUID tokens.
+- Bound batches, lease duration, retry delay and delivery attempts.
+- Reclaim expired processing leases and move exhausted deliveries to a dead-letter state.
+- Require delivery state `delivered` before challenge consumption can create a subscriber browser session.
+
+The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. This is persistence only: no worker sends these portal codes yet, and no public login endpoint is exposed. The next step is a dedicated portal delivery worker that reuses the established SMTP/SMS transport and KMS contact-profile lookup without logging OTPs or contact details.
