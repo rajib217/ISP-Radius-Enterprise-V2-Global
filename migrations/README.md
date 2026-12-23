@@ -328,3 +328,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - PostgreSQL advisory locks serialize token grant/refresh across API workers without holding a database transaction during provider calls. UUID-fenced leases protect token cache updates and can be reclaimed after worker loss.
 - Credential rotation creates a separate cache identity; only the active credential version may refresh or use tokens.
 - The token cache is operational state, not payment evidence. Token fields must never appear in logs, audit metadata, API responses or browser code. Official merchant sandbox certification remains a separate gate.
+
+
+## 0057: Subscriber portal login delivery
+
+- Adds a separate durable delivery queue to subscriber portal login challenges. OTP delivery material is encrypted with the existing subscriber-contact KMS envelope-encryption primitive; plaintext codes are never stored.
+- Delivery claims use `FOR UPDATE SKIP LOCKED`, UUID-fenced leases, bounded attempts and retry timestamps. Delivery acknowledgements must match the current lease token.
+- Challenge evidence, including the digest and encrypted payload, is immutable. Delivery terminal states cannot be reopened and delivery-attempt counters cannot move backwards.
+- Login challenge consumption is gated on successful delivery. A challenge that has not been delivered cannot create a browser session.
+- This migration provides encrypted queue persistence only. The delivery worker and anti-enumeration HTTP endpoint remain separate release gates.
