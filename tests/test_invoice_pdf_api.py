@@ -121,7 +121,7 @@ def test_invoice_detail_endpoint_returns_stored_snapshot(invoice_api):
         "quantity": Decimal("1.0000"),
         "unit_price": Decimal("1250.0000"),
         "discount_amount": Decimal("50.0000"),
-        "tax_rate": Decimal("0"),
+        "tax_rate": Decimal(0),
         "tax_amount": Decimal("0.0000"),
         "line_total": Decimal("1200.0000"),
         "currency": "BDT",
