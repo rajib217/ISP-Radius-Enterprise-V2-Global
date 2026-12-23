@@ -30,7 +30,7 @@ The migration deliberately does not create identities automatically or enable cu
 - Session resolution rechecks the identity, current contact-profile version and verified channel. Contact changes revoke sessions/challenges through the database trigger. Rebinding an identity requires the new contact version to be verified first.
 - Focused cryptographic tests are in `tests/test_subscriber_portal_auth.py`.
 
-These components provide OTP challenge and verification endpoints plus encrypted delivery. The public API is mounted at `POST /subscriber-portal/login/challenge` and `POST /subscriber-portal/login/verify`. Challenge responses are generic for eligible and ineligible usernames; the API applies a separate IP rate-limit bucket and the repository enforces a per-identity issuance limit. Verification sets independent Secure/HttpOnly session and CSRF cookies. No session inspection/logout endpoint or customer document route is enabled yet.
+These components provide OTP challenge and verification endpoints plus encrypted delivery. The public API is mounted at `POST /subscriber-portal/login/challenge`, `POST /subscriber-portal/login/verify`, `GET /subscriber-portal/session` and `POST /subscriber-portal/logout`. Challenge responses are generic for eligible and ineligible usernames; the API applies a separate IP rate-limit bucket and the repository enforces a per-identity issuance limit. Verification sets independent Secure/HttpOnly session and CSRF cookies. Session inspection resolves the opaque cookie against its stored digest and rechecks tenant, subscriber, identity, contact version, subscriber status, idle timeout and expiry. Logout requires Origin validation and double-submit CSRF validation, revokes the session and clears both cookies. Customer document routes and a reusable authenticated-route dependency are not enabled yet.
 
 ## Required application behavior
 
@@ -89,4 +89,4 @@ The API uses a separate IP rate-limit namespace from operator traffic: 10 challe
 
 ## Current login API release boundary
 
-The challenge and verify endpoints are implemented, but the subscriber portal is not yet a complete customer product. Do not expose invoice, receipt, payment or profile data until session resolution middleware, CSRF/Origin enforcement on every authenticated write, logout/revocation, tenant-bound document repositories and document authorization tests are complete.
+The login, session inspection and logout endpoints are implemented, but the subscriber portal is not yet a complete customer product. Do not expose invoice, receipt, payment or profile data until a reusable subscriber-session dependency, CSRF/Origin enforcement on every authenticated write, tenant-bound document repositories and document authorization tests are complete.
