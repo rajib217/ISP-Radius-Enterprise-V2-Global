@@ -24,6 +24,7 @@ def invoice_api(monkeypatch):
     )
     invoice = {
         "id": invoice_id,
+        "subscriber_id": str(uuid4()),
         "invoice_number": "INV-2026-000001",
         "status": "issued",
         "currency": "BDT",
@@ -131,7 +132,7 @@ def test_invoice_detail_endpoint_returns_stored_snapshot(invoice_api):
     assert response.status_code == 200
     payload = response.json()
     assert payload["id"] == invoice["id"]
-    assert payload["subscriber_id"] == invoice.get("subscriber_id")
+    assert payload["subscriber_id"] == invoice["subscriber_id"]
     assert payload["lines"][0]["description"] == "Monthly broadband service"
     assert payload["total"] == "1200.0000"
     assert calls == [(principal.tenant_id, invoice["id"])]
