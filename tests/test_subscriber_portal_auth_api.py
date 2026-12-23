@@ -223,7 +223,7 @@ def test_reusable_portal_session_dependency_rejects_missing_cookie(monkeypatch):
     app = FastAPI()
 
     @app.get("/protected")
-    def protected(session=Depends(session_dependency)):
+    def protected(session=Depends(session_dependency)):  # noqa: B008 - exercising FastAPI dependency wiring
         return {"subscriber_id": session["subscriber_id"]}
 
     response = TestClient(app).get("/protected")
