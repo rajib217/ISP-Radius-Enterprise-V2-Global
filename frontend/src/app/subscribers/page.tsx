@@ -15,7 +15,7 @@ import {
 
 const PAGE_SIZE = 50;
 const columns: OperatorColumn<SubscriberDirectoryItem>[] = [
-  { id: "identity", header: "Subscriber", cell: (row) => <div><div className="font-semibold text-foreground">{row.full_name}</div><div className="mt-0.5 font-mono text-[11px] text-base-content/55">{row.username}</div></div>, sortValue: (row) => row.username },
+  { id: "identity", header: "Subscriber", cell: (row) => <div><Link href={"/subscribers/" + encodeURIComponent(row.id)} className="font-semibold text-foreground hover:text-primary hover:underline">{row.full_name}</Link><div className="mt-0.5 font-mono text-[11px] text-base-content/55">{row.username}</div></div>, sortValue: (row) => row.username },
   { id: "status", header: "Service status", cell: (row) => <Chip size="sm" variant="soft" color={row.status === "active" ? "success" : row.status === "suspended" ? "warning" : "default"}>{row.status.toUpperCase()}</Chip>, sortValue: (row) => row.status },
   { id: "plan", header: "Service plan", cell: (row) => <div><div className="font-semibold">{row.plan_name}</div><div className="mt-0.5 text-[11px] text-base-content/55">{row.plan_code}</div></div>, sortValue: (row) => row.plan_name },
   { id: "speed", header: "Download / Upload", cell: (row) => <span className="text-xs tabular-nums">{formatSpeed(row.download_bps)} / {formatSpeed(row.upload_bps)}</span>, sortValue: (row) => row.download_bps },
