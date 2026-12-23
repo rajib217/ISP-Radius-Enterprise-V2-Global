@@ -54,7 +54,9 @@ def get_subscriber_detail(
         row = cursor.fetchone()
         if row is None:
             return None
-        cursor.execute(_AUDIT, (tenant, subscriber, event_limit, event_offset))
+        cursor.execute(_AUDIT, (tenant, subscriber, event_limit + 1, event_offset))
+        event_rows = cursor.fetchall()
+        audit_has_more = len(event_rows) > event_limit
         events = [
             {
                 "id": str(event[0]),
@@ -66,7 +68,7 @@ def get_subscriber_detail(
                 "status": event[6],
                 "contact_version": int(event[7]) if event[7] is not None else None,
             }
-            for event in cursor.fetchall()
+            for event in event_rows[:event_limit]
         ]
         return {
             "subscriber": {
@@ -82,7 +84,7 @@ def get_subscriber_detail(
             "audit_events": events,
             "audit_limit": event_limit,
             "audit_offset": event_offset,
-            "audit_has_more": len(events) == event_limit,
+            "audit_has_more": audit_has_more,
         }
     finally:
         cursor.close()
