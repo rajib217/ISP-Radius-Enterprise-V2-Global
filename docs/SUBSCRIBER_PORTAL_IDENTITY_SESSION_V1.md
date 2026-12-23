@@ -1,6 +1,6 @@
 # Subscriber Portal Identity and Session Foundation V1
 
-Status: identity/session foundation (0056), encrypted OTP delivery (0057), public challenge/verify API and dedicated delivery worker are implemented. A reusable authenticated-route dependency, customer billing-document APIs and the separate customer frontend are not yet enabled.
+Status: identity/session foundation (0056), encrypted OTP delivery (0057), public challenge/verify API and dedicated delivery worker are implemented. The reusable authenticated-route dependency and tenant/subscriber-bound invoice and receipt read APIs are implemented. The separate customer frontend and production rollout validation remain outstanding.
 
 ## Security boundary
 
@@ -89,4 +89,4 @@ The API uses a separate IP rate-limit namespace from operator traffic: 10 challe
 
 ## Current login API release boundary
 
-The login, session inspection and logout endpoints are implemented, but the subscriber portal is not yet a complete customer product. Do not expose invoice, receipt, payment or profile data until a reusable subscriber-session dependency, CSRF/Origin enforcement on every authenticated write, tenant-bound document repositories and document authorization tests are complete.
+The login, session inspection and logout endpoints are implemented, but the subscriber portal is not yet a complete customer product. Invoice and receipt read routes are now mounted behind the reusable subscriber-session dependency. They are read-only, tenant/subscriber-bound and audit document access. Do not expose these routes in production until PostgreSQL integration, cross-tenant/cross-subscriber isolation, PDF authorization, browser cookie, HTTPS, rate-limit and security tests pass. Future authenticated write routes must enforce CSRF and Origin validation.
