@@ -18,3 +18,7 @@ See [Subscriber Directory API V1](SUBSCRIBER_DIRECTORY_API_V1.md).
 ## Subscriber detail workspace
 
 Selecting a subscriber name opens `/subscribers/{subscriberId}`. The read-only detail view shows the subscriber identity, assigned service plan, masked contact profile when the operator has `subscribers:contacts:read`, and newest-first subscriber-targeted audit events. The detail API enforces tenant scope and `subscribers:read`; contact data is loaded separately under its existing permission. No subscriber mutation, credential, or disconnect controls are exposed.
+
+## Subscriber billing history workspace
+
+The subscriber detail route also loads a separate billing timeline under `billing:read`. It displays recorded invoices, confirmed payments, refunds, allocations and allocation reversals with their timestamps, references, statuses, amounts, channels and receipt numbers when available. Billing history is read-only and paginated independently from the subscriber audit log. Operators without billing-read permission see a permission message while retaining access to other subscriber sections allowed by their role.
