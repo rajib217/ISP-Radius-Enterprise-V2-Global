@@ -688,3 +688,34 @@ def get_subscriber_portal_receipt(
         "journal_entry_id", "created_at",
     )
     return dict(zip(keys, row, strict=True))
+
+
+
+def record_subscriber_portal_document_access(
+    connection: psycopg.Connection, *, session: dict[str, object],
+    action: str, remote_ip: str | None, user_agent: str | None,
+    correlation_id: str | None = None,
+) -> None:
+    if action not in {
+        "subscriber_portal.invoice.list",
+        "subscriber_portal.invoice.read",
+        "subscriber_portal.invoice.pdf",
+        "subscriber_portal.receipt.list",
+        "subscriber_portal.receipt.read",
+        "subscriber_portal.receipt.pdf",
+    }:
+        raise ValueError("unsupported subscriber portal audit action")
+    connection.execute(
+        """
+        INSERT INTO subscriber_portal_audit_events (
+            id, tenant_id, subscriber_id, identity_id, action,
+            remote_ip, user_agent, correlation_id
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            str(uuid4()), session["tenant_id"], session["subscriber_id"],
+            session["identity_id"], action, remote_ip,
+            user_agent[:512] if user_agent else None,
+            correlation_id[:128] if correlation_id else None,
+        ),
+    )
