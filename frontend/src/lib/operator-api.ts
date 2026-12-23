@@ -1,0 +1,127 @@
+export type OperatorSessionState = "online" | "stale" | "offline";
+
+export type SubscriberSession = {
+  id: string;
+  nas_identifier: string;
+  session_id: string;
+  username: string;
+  status: "active" | "stopped";
+  started_at: string | null;
+  last_event_at: string;
+  stopped_at: string | null;
+  input_octets: number | null;
+  output_octets: number | null;
+  session_seconds: number | null;
+  terminate_cause: string | null;
+  state: OperatorSessionState;
+  duration_seconds: number;
+};
+
+export type SessionPage = {
+  items: SubscriberSession[];
+  limit: number;
+  offset: number;
+};
+
+export type SessionSummary = {
+  total_sessions: number;
+  online: number;
+  stale: number;
+  offline: number;
+  input_octets: number;
+  output_octets: number;
+};
+
+export class OperatorApiError extends Error {
+  readonly status: number;
+  readonly retryAfter: string | null;
+
+  constructor(status: number, message: string, retryAfter: string | null = null) {
+    super(message);
+    this.name = "OperatorApiError";
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
+async function operatorGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new OperatorApiError(0, "The operator API could not be reached.");
+  }
+
+  if (!response.ok) {
+    const safeMessage =
+      response.status === 401 ? "Your operator session has expired."
+      : response.status === 403 ? "Your account does not have permission to view sessions."
+      : response.status === 429 ? "Too many requests. Wait before refreshing."
+      : response.status === 503 ? "The operator service is temporarily unavailable."
+      : "The operator API could not load this information.";
+    throw new OperatorApiError(response.status, safeMessage, response.headers.get("Retry-After"));
+  }
+  return response.json() as Promise<T>;
+}
+
+export function getSessionPage(
+  filters: {
+    state?: OperatorSessionState | "all";
+    search?: string;
+    nasIdentifier?: string;
+    limit: number;
+    offset: number;
+  },
+  signal?: AbortSignal,
+): Promise<SessionPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit),
+    offset: String(filters.offset),
+  });
+  if (filters.state && filters.state !== "all") params.set("state", filters.state);
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  if (filters.nasIdentifier?.trim()) params.set("nas_identifier", filters.nasIdentifier.trim());
+  return operatorGet<SessionPage>(`/operator/monitoring/sessions?${params.toString()}`, signal);
+}
+
+export function getSessionSummary(signal?: AbortSignal): Promise<SessionSummary> {
+  return operatorGet<SessionSummary>("/operator/monitoring/sessions/summary", signal);
+}
+
+export function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 1024) return `${value} B`;
+  const units = ["KB", "MB", "GB", "TB", "PB"];
+  let amount = value;
+  let unit = -1;
+  do {
+    amount /= 1024;
+    unit += 1;
+  } while (amount >= 1024 && unit < units.length - 1);
+  return `${amount.toFixed(amount >= 10 ? 1 : 2)} ${units[unit]}`;
+}
+
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return days > 0 ? `${days}d ${hours}h` : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+export function formatTimestamp(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
