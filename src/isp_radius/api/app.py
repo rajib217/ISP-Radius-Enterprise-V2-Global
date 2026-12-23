@@ -46,6 +46,7 @@ from isp_radius.api.stripe import create_stripe_router
 from isp_radius.api.subscriber_contact_verification import (
     create_subscriber_contact_verification_router,
 )
+from isp_radius.api.subscriber_contacts import create_subscriber_contact_router
 from isp_radius.api.subscriber_portal_auth import create_subscriber_portal_auth_router
 from isp_radius.api.subscriber_portal_dependencies import (
     create_subscriber_portal_session_dependency,
@@ -53,7 +54,6 @@ from isp_radius.api.subscriber_portal_dependencies import (
 from isp_radius.api.subscriber_portal_documents import (
     create_subscriber_portal_document_router,
 )
-from isp_radius.api.subscriber_contacts import create_subscriber_contact_router
 from isp_radius.billing.gateways import payment_gateway_adapter_factories
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
