@@ -69,3 +69,15 @@ Draft invoices must never be visible to subscribers. Voided invoices remain visi
 - No production exposure until all session, challenge, authorization, audit and isolation tests pass in CI and staging.
 - Email/SMS delivery remains disabled until a verified provider, sender identity, consent policy, retry policy and dead-letter operations are configured.
 - This feature does not make claims about statutory tax/fiscal compliance.
+
+
+## Subscriber portal document detail UI
+
+The subscriber-facing portal now includes invoice and receipt detail routes:
+
+- `/portal/invoices/[invoiceId]` loads the authenticated subscriber-scoped invoice detail, including line items, service period, subtotal, discounts, tax, total, and void status/reason.
+- `/portal/receipts/[receiptId]` loads the authenticated subscriber-scoped receipt detail, including payment channel/provider, payer snapshot, source reference, transaction ID, and payment/issue dates.
+- Both detail views link to the corresponding private PDF endpoint. Detail navigation is linked from the paginated document lists.
+- Invoice and receipt lists use backend `total`, `limit`, and `offset` values for pagination. The dashboard uses backend totals rather than only the first page's item count.
+
+The frontend uses the existing document detail APIs. Tenant and subscriber scope continue to come from the authenticated server-side portal session. Browser-level verification of the complete OTP/session/PDF flow remains a release gate.
