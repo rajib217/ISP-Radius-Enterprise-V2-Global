@@ -62,7 +62,7 @@ async function operatorGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (!response.ok) {
     const safeMessage =
       response.status === 401 ? "Your operator session has expired."
-      : response.status === 403 ? "Your account does not have permission to view sessions."
+      : response.status === 403 ? "Your account does not have permission to view this information."
       : response.status === 429 ? "Too many requests. Wait before refreshing."
       : response.status === 503 ? "The operator service is temporarily unavailable."
       : "The operator API could not load this information.";
@@ -121,6 +121,77 @@ export type SubscriberDirectoryPage = {
   offset: number;
   has_more: boolean;
 };
+
+export type SubscriberAuditEvent = {
+  id: string;
+  action: string;
+  actor_kind: "operator" | "system";
+  actor_email: string | null;
+  created_at: string;
+  channel: string | null;
+  status: string | null;
+  contact_version: number | null;
+};
+
+export type SubscriberDetail = {
+  subscriber: {
+    id: string;
+    username: string;
+    full_name: string;
+    status: SubscriberStatus;
+    created_at: string;
+  };
+  service_plan: {
+    id: string;
+    code: string;
+    name: string;
+    price: string;
+    currency: string;
+    billing_period_days: number;
+    download_bps: number;
+    upload_bps: number;
+    enabled: boolean;
+  };
+  audit_events: SubscriberAuditEvent[];
+  audit_limit: number;
+  audit_offset: number;
+  audit_has_more: boolean;
+};
+
+export type SubscriberContactProfile = {
+  subscriber_id: string;
+  contact_version: number;
+  email: string;
+  phone: string;
+  email_verified: boolean;
+  phone_verified: boolean;
+  email_verified_at: string | null;
+  phone_verified_at: string | null;
+  updated_at: string;
+};
+
+export function getSubscriberDetail(
+  subscriberId: string,
+  filters: { eventLimit?: number; eventOffset?: number } = {},
+  signal?: AbortSignal,
+): Promise<SubscriberDetail> {
+  const params = new URLSearchParams({
+    event_limit: String(filters.eventLimit ?? 20),
+    event_offset: String(filters.eventOffset ?? 0),
+  });
+  return operatorGet<SubscriberDetail>(
+    `/operator/subscribers/${encodeURIComponent(subscriberId)}?${params.toString()}`, signal,
+  );
+}
+
+export function getSubscriberContactProfile(
+  subscriberId: string,
+  signal?: AbortSignal,
+): Promise<SubscriberContactProfile> {
+  return operatorGet<SubscriberContactProfile>(
+    `/operator/subscribers/${encodeURIComponent(subscriberId)}/contact-profile`, signal,
+  );
+}
 
 export function getSubscriberDirectory(
   filters: { status?: SubscriberStatus | "all"; search?: string; limit: number; offset: number },
