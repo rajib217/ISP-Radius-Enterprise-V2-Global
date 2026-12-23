@@ -6,7 +6,7 @@ import { Alert, Button, Card, Chip } from "@heroui/react";
 import { OperatorSessionGate } from "../../components/operator-session-gate";
 import { OperatorAccountMenu } from "../../components/operator-account-menu";
 import { ThemeToggle } from "../../components/operator-theme-toggle";
-import { MetricCard, PageHeading, SectionPanel } from "../../components/operator-design-system";
+import { PageHeading, SectionPanel } from "../../components/operator-design-system";
 import { OperatorDataTable, type OperatorColumn } from "../../components/operator-data-table";
 import {
   formatBytes,
@@ -151,12 +151,6 @@ function SessionsWorkspace() {
         <div className="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
           <PageHeading eyebrow="AAA & NETWORK ACCESS" title="Subscriber sessions" description="Tenant-scoped RADIUS accounting sessions with online, stale and offline classification." aside={lastUpdated ? `Updated ${formatTimestamp(lastUpdated)}` : "Awaiting session data"} />
           {summaryError && <Alert className="mb-5" status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>Session API unavailable</Alert.Title><Alert.Description>{summaryError}</Alert.Description></Alert.Content></Alert>}
-          <section aria-label="Session summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Total sessions" detail="Current tenant session records" icon="⌁" />
-            <MetricCard label="Online" detail="Recent accounting updates" icon="●" />
-            <MetricCard label="Stale" detail="Accounting updates overdue" icon="◷" />
-            <MetricCard label="Offline" detail="Stopped session records" icon="○" />
-          </section>
           <section className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Live session counts">
             {[
               { label: "Total sessions", value: summary.total_sessions },

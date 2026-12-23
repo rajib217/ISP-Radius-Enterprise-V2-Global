@@ -8,7 +8,7 @@ import { EmptyState, MetricCard, PageHeading, SectionPanel } from "../components
 const navigation = [
   { label: "Overview", icon: "◫", active: true },
   { label: "Subscribers", icon: "◎", section: "CUSTOMER OPERATIONS" },
-  { label: "AAA & Sessions", icon: "⌁" },
+  { label: "AAA & Sessions", icon: "⌁", href: "/sessions" },
   { label: "Network", icon: "⌘", section: "NETWORK" },
   { label: "Devices & OLTs", icon: "▦" },
   { label: "Billing & Finance", icon: "▤", section: "BUSINESS" },
@@ -60,6 +60,10 @@ export default function OverviewPage() {
                   <Link className="sidebar-link" href="/" aria-current="page">
                     <span className="sidebar-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
                   </Link>
+                ) : item.href ? (
+                  <Link className="sidebar-link" href={item.href}>
+                    <span className="sidebar-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
+                  </Link>
                 ) : (
                   <span className="sidebar-link cursor-not-allowed opacity-55" aria-disabled="true">
                     <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
@@ -96,7 +100,7 @@ export default function OverviewPage() {
           <nav aria-label="Mobile navigation" className="border-b border-base-300 bg-base-100 px-3 py-2 lg:hidden">
             <ul className="flex flex-nowrap gap-1 overflow-x-auto text-xs">
               <li><span aria-current="page" className="font-bold text-primary">Overview</span></li>
-              {navigation.slice(1).map((item) => <li key={item.label}><span aria-disabled="true" className="whitespace-nowrap opacity-45">{item.label}</span></li>)}
+              {navigation.slice(1).map((item) => <li key={item.label}>{item.href ? <Link href={item.href} className="whitespace-nowrap font-semibold text-primary">{item.label}</Link> : <span aria-disabled="true" className="whitespace-nowrap opacity-45">{item.label}</span>}</li>)}
             </ul>
           </nav>
 
@@ -129,10 +133,11 @@ export default function OverviewPage() {
               </SectionPanel>
               <SectionPanel title="Quick access" description="Core operator workspaces" status={<Chip color="default" variant="soft" size="sm">COMING NEXT</Chip>}>
                 <div className="mt-3 grid grid-cols-2 gap-3">
-                  {[[ "◎", "Subscribers" ], [ "⌁", "AAA sessions" ], [ "⌘", "Network" ], [ "৳", "Billing" ]].map(([icon, label]) => (
-                    <div className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/50 p-3 opacity-65" key={label}>
-                      <span className="grid size-9 place-items-center rounded-lg bg-base-100 text-sm font-bold text-primary">{icon}</span>
-                      <span className="text-[11px] font-bold">{label}</span>
+                  {[[ "◎", "Subscribers", null ], [ "⌁", "AAA sessions", "/sessions" ], [ "⌘", "Network", null ], [ "৳", "Billing", null ]].map(([icon, label, href]) => (
+                    href ? <Link href={href} className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/50 p-3 transition hover:border-primary/40 hover:bg-primary/5" key={label}>
+                      <span className="grid size-9 place-items-center rounded-lg bg-base-100 text-sm font-bold text-primary">{icon}</span><span className="text-[11px] font-bold">{label}</span>
+                    </Link> : <div className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/50 p-3 opacity-65" key={label}>
+                      <span className="grid size-9 place-items-center rounded-lg bg-base-100 text-sm font-bold text-primary">{icon}</span><span className="text-[11px] font-bold">{label}</span>
                     </div>
                   ))}
                 </div>
