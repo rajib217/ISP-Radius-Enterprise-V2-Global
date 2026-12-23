@@ -143,6 +143,7 @@ def create_subscriber_portal_auth_router(
             secure=secure, httponly=False, samesite="strict",
         )
         response.headers["Cache-Control"] = "no-store"
+        response.status_code = 204
         return response
 
     @router.post("/subscriber-portal/login/challenge", status_code=202)
