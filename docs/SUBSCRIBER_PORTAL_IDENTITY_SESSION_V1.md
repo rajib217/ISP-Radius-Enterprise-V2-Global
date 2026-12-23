@@ -67,4 +67,9 @@ Delivery queue operations in `subscriber_portal_repository.py` now:
 - Reclaim expired processing leases and move exhausted deliveries to a dead-letter state.
 - Require delivery state `delivered` before challenge consumption can create a subscriber browser session.
 
-The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. This is persistence only: no worker sends these portal codes yet, and no public login endpoint is exposed. The next step is a dedicated portal delivery worker that reuses the established SMTP/SMS transport and KMS contact-profile lookup without logging OTPs or contact details.
+The database guard makes challenge evidence immutable and prevents terminal delivery states from being reopened. This is persistence only: no worker sends these portal codes yet, and no public login endpoint is exposed. The dedicated `isp-radius-subscriber-portal-login-worker` now reuses the established SMTP/SMS transport, encrypted contact-profile lookup and KMS decryption. Its systemd unit is `deploy/systemd/isp-radius-subscriber-portal-login-worker.service`; it reads the same protected `/etc/isp-radius/worker.env` transport/KMS settings as contact verification. It logs challenge identifiers and bounded error codes only, never OTPs, destinations or provider payloads. Delivery remains at-least-once, so a provider may receive a duplicate of the same short-lived code after a crash.
+
+
+### Worker operations
+
+Install the package entry point and systemd unit, then enable the worker only after the shared contact-verification SMTP/SMS transport, KMS permissions and database grants are configured. The worker polls only portal login challenges and does not consume operator notifications or contact-verification challenges. It uses fenced delivery leases and marks expired, superseded or exhausted challenges as non-deliverable.
