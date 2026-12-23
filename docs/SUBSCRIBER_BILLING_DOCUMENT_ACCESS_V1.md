@@ -1,6 +1,6 @@
 # Subscriber Billing Document Access V1
 
-Status: subscriber-owned invoice and receipt read APIs are implemented behind the dedicated subscriber web-session dependency. The separate customer frontend is not yet implemented; production exposure remains gated on full integration and security validation.
+Status: subscriber OTP identity/session APIs and tenant/subscriber-scoped invoice and receipt read APIs are implemented behind a dedicated subscriber web-session dependency. The separate customer frontend is not yet implemented. Production exposure remains gated on full integration, browser, and security validation.
 
 ## Objective
 
@@ -16,9 +16,9 @@ Allow a subscriber to securely view and download their own issued invoices and p
 
 ## Required subscriber identity boundary
 
-Before customer document access is implemented, introduce a dedicated subscriber web identity/session model:
+Subscriber identity and session primitives are now implemented. Preserve the following boundary in all frontend and future API work:
 
-1. A subscriber web identity is explicitly enrolled and linked to exactly one subscriber and tenant. Do not implicitly enable portal access merely because a RADIUS subscriber exists.
+1. A subscriber web identity is explicitly enrolled and linked to exactly one subscriber and tenant. Do not implicitly enable portal access merely because a RADIUS subscriber exists. The OTP challenge, verification, session lookup, and logout APIs are implemented.
 2. Enrollment and recovery require a verified contact channel and an auditable proof-of-control challenge. A verified contact profile is a prerequisite, not a session.
 3. Use a separate passwordless OTP or passkey authentication flow. Do not accept PAP/CHAP credentials, cleartext RADIUS passwords, or password hashes as portal authentication material.
 4. Store only a hash of one-time challenges. Challenges must be short-lived, single-use, purpose-bound, attempt-limited, and invalidated after successful use.
