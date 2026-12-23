@@ -13,7 +13,7 @@ def create_subscriber_portal_session_dependency(database_dependency):
     """Resolve the portal cookie to a current, tenant-bound subscriber session."""
     def require_subscriber_portal_session(
         request: Request,
-        connection=Depends(database_dependency),
+        connection=Depends(database_dependency),  # noqa: B008 - factory injects the app DB dependency
     ) -> dict[str, object]:
         raw_token = request.cookies.get("subscriber_portal_session")
         if not raw_token:
