@@ -1,6 +1,6 @@
 # Subscriber Billing Document Access V1
 
-Status: security and API design contract. Customer-facing document delivery is intentionally not enabled until a dedicated subscriber web-session boundary exists.
+Status: subscriber-owned invoice and receipt read APIs are implemented behind the dedicated subscriber web-session dependency. The separate customer frontend is not yet implemented; production exposure remains gated on full integration and security validation.
 
 ## Objective
 
@@ -28,9 +28,9 @@ Before customer document access is implemented, introduce a dedicated subscriber
 
 ## Document API contract
 
-Proposed endpoints, unavailable until the subscriber session layer is implemented:
+Implemented read-only endpoints:
 
-- `GET /subscriber-portal/session`: return minimal authenticated subscriber profile and CSRF token.
+- `GET /subscriber-portal/session`: verify the current subscriber web session.
 - `POST /subscriber-portal/login/challenge`: request a challenge for an enrolled identity, with indistinguishable responses to avoid account enumeration.
 - `POST /subscriber-portal/login/verify`: consume the challenge and create a subscriber web session.
 - `POST /subscriber-portal/logout`: revoke the current subscriber session.
@@ -55,18 +55,17 @@ Draft invoices must never be visible to subscribers. Voided invoices remain visi
 
 ## Delivery sequence
 
-1. Implement subscriber portal identity, challenge, session, CSRF, origin, rate-limit and revocation primitives with database migrations and security tests.
-2. Implement tenant/subscriber-bound document repositories and APIs. Add cross-tenant and cross-subscriber isolation tests, including PDF routes.
+1. Identity, challenge, encrypted delivery, session, CSRF, origin, rate-limit and revocation primitives are implemented with migrations and focused tests.
+2. Tenant/subscriber-bound document repositories and APIs are implemented. Their SQL scopes every document query by both authenticated tenant and subscriber IDs, hides drafts and cross-subscriber records, and records document access audit events. API and PostgreSQL integration coverage remains a release gate.
 3. Add a separate subscriber-facing frontend shell and sign-in flow. Never reuse the operator layout or operator API client.
 4. Add document list/detail/PDF screens with mobile-first and accessible layouts.
-5. Add verified-channel notification delivery that contains only a sign-in prompt, after notification provider configuration and consent/policy rules are in place.
-6. Validate with PostgreSQL integration, browser tests over HTTPS, session fixation/CSRF tests, rate-limit tests, and penetration review before enabling in production.
+5. Validate with PostgreSQL integration, browser tests over HTTPS, session fixation/CSRF tests, rate-limit tests, and penetration review before enabling in production.
 
 ## Release gates
 
 - No unauthenticated or long-lived bearer document links.
 - No reuse of RADIUS credentials or operator cookies.
 - No client-supplied tenant/subscriber authorization.
-- No public route until all session, challenge, authorization, audit and isolation tests pass.
+- No production exposure until all session, challenge, authorization, audit and isolation tests pass in CI and staging.
 - Email/SMS delivery remains disabled until a verified provider, sender identity, consent policy, retry policy and dead-letter operations are configured.
 - This feature does not make claims about statutory tax/fiscal compliance.
