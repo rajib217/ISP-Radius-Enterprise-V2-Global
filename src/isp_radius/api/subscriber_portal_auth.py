@@ -132,12 +132,14 @@ def create_subscriber_portal_auth_router(
                         encrypted_code=encrypted_code,
                         expires_at=datetime.now(UTC) + timedelta(minutes=5),
                     )
+        except LookupError:
+            pass
         except ValueError as exc:
             if "rate limit" not in str(exc).lower():
                 raise HTTPException(
                     status_code=503, detail="Subscriber portal sign-in is temporarily unavailable",
                 ) from None
-        except (psycopg.Error, OSError, RuntimeError):
+        except Exception:
             raise HTTPException(
                 status_code=503, detail="Subscriber portal sign-in is temporarily unavailable",
             ) from None
@@ -170,6 +172,7 @@ def create_subscriber_portal_auth_router(
         if not challenge or not isinstance(code, str) or len(code) > 32:
             raise HTTPException(status_code=401, detail=_GENERIC_VERIFY_MESSAGE)
 
+        secure = _cookie_secure()
         tokens = issue_subscriber_portal_tokens()
         remote_ip = request.client.host if request.client else None
         user_agent = request.headers.get("user-agent")
@@ -193,7 +196,6 @@ def create_subscriber_portal_auth_router(
         if result.get("status") != "authenticated":
             raise HTTPException(status_code=401, detail=_GENERIC_VERIFY_MESSAGE)
 
-        secure = _cookie_secure()
         response.set_cookie(
             "subscriber_portal_session", tokens.session_token,
             max_age=12 * 60 * 60, httponly=True, secure=secure,
