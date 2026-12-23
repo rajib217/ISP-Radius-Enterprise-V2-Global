@@ -69,14 +69,14 @@ function InvoiceWorkspace() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
+      <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8 print:hidden">
         <div className="flex-1">
           <Link href={invoice ? "/subscribers/" + invoice.subscriber_id : "/subscribers"} className="text-xs font-semibold text-primary hover:underline">← Subscriber workspace</Link>
           <div className="mt-1 text-sm font-bold">Invoice workspace</div>
         </div>
         <div className="flex items-center gap-2 sm:gap-3"><Chip size="sm" variant="soft">READ ONLY</Chip><ThemeToggle /><OperatorAccountMenu /></div>
       </header>
-      <main className="mx-auto w-full max-w-[1180px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
+      <main className="document-workspace mx-auto w-full max-w-[1180px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
         {loading && !invoice && <div className="rounded-2xl border border-default-200 p-8 text-sm text-base-content/60">Loading invoice snapshot…</div>}
         {error && <Alert className="mb-5" status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>Invoice unavailable</Alert.Title><Alert.Description>{error}</Alert.Description></Alert.Content></Alert>}
         {invoice && <>
@@ -86,14 +86,14 @@ function InvoiceWorkspace() {
             description="Read-only view of the stored invoice record and its ordered line snapshots."
             aside={invoice.issue_date ? "Issued " + invoice.issue_date : "Not yet issued"}
           />
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex items-center gap-2">
               <Chip size="sm" color={statusColor} variant="soft">{invoice.status.toUpperCase()}</Chip>
               <span className="text-xs text-base-content/55">Invoice ID: <span className="font-mono">{invoice.id}</span></span>
             </div>
-            <Button variant="primary" isDisabled={invoice.status === "draft" || pdfLoading} onPress={exportPdf}>
+            <div className="flex flex-wrap gap-2"><button type="button" className="rounded-xl border border-default-300 px-4 py-2 text-sm font-semibold hover:bg-default-100" onClick={() => window.print()}>Print this page</button><Button variant="primary" isDisabled={invoice.status === "draft" || pdfLoading} onPress={exportPdf}>
               {pdfLoading ? "Preparing PDF…" : "Download printable PDF"}
-            </Button>
+            </Button></div>
           </div>
           {pdfError && <Alert className="mb-5" status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>PDF export failed</Alert.Title><Alert.Description>{pdfError}</Alert.Description></Alert.Content></Alert>}
           {invoice.status === "draft" && <Alert className="mb-5" status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>Draft invoice</Alert.Title><Alert.Description>A printable issued invoice is available only after the invoice has been formally issued.</Alert.Description></Alert.Content></Alert>}
@@ -144,7 +144,7 @@ function InvoiceWorkspace() {
             <div className="text-sm"><span className="text-base-content/55">Voided at: </span><span className="font-semibold">{invoice.voided_at ?? "Not provided"}</span></div>
             <div className="mt-2 text-sm"><span className="text-base-content/55">Reason: </span>{invoice.void_reason ?? "Not provided"}</div>
           </SectionPanel></div>}
-          <p className="mt-5 text-xs text-base-content/50">Read-only financial document. Payment status, allocations, credit/debit notes and refunds remain in the subscriber billing history. This view does not create or modify financial records.</p>
+          <p className="mt-5 text-xs text-base-content/50 print:mt-8">Read-only financial document. Payment status, allocations, credit/debit notes and refunds remain in the subscriber billing history. This view does not create or modify financial records.</p>
         </>}
       </main>
     </div>
