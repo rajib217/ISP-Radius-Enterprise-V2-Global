@@ -170,6 +170,28 @@ def create_subscriber_portal_login_challenge(
     subscriber, identity_id = (
         str(UUID(str(identity["subscriber_id"]))), str(UUID(str(identity["id"])))
     )
+    verified_column = "email_verified_at" if identity["channel"] == "email" else "phone_verified_at"
+    current = connection.execute(
+        f"""
+        SELECT i.status, i.auth_channel, i.contact_version,
+               p.contact_version, p.{verified_column}, sub.status
+          FROM subscriber_portal_identities AS i
+          JOIN subscriber_contact_profiles AS p
+            ON p.tenant_id = i.tenant_id AND p.subscriber_id = i.subscriber_id
+          JOIN subscribers AS sub
+            ON sub.tenant_id = i.tenant_id AND sub.id = i.subscriber_id
+         WHERE i.id = %s AND i.tenant_id = %s AND i.subscriber_id = %s
+         FOR UPDATE OF i, p, sub
+        """,
+        (identity_id, tenant, subscriber),
+    ).fetchone()
+    if (
+        current is None or current[0] != "active" or current[1] != identity["channel"]
+        or int(current[2]) != int(identity["contact_version"])
+        or int(current[3]) != int(identity["contact_version"])
+        or current[4] is None or current[5] != "active"
+    ):
+        raise LookupError("subscriber portal identity is no longer eligible")
     connection.execute(
         """
         UPDATE subscriber_portal_login_challenges
