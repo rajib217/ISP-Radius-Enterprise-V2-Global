@@ -91,3 +91,53 @@ export function listPortalReceipts(limit = 10, offset = 0) {
     "/subscriber-portal/receipts?limit=" + limit + "&offset=" + offset,
   );
 }
+
+
+export type PortalInvoiceLine = {
+  id: string;
+  line_number?: number;
+  description?: string;
+  plan_name?: string | null;
+  quantity?: string | number;
+  unit_price?: string | number;
+  discount_amount?: string | number;
+  tax_amount?: string | number;
+  line_total?: string | number;
+  currency?: string;
+};
+
+export type PortalInvoiceDetail = PortalInvoice & {
+  customer_name?: string | null;
+  customer_username?: string | null;
+  service_period_start?: string | null;
+  service_period_end?: string | null;
+  subtotal?: string | number;
+  discount_total?: string | number;
+  tax_total?: string | number;
+  void_reason?: string | null;
+  lines: PortalInvoiceLine[];
+};
+
+export type PortalReceiptDetail = PortalReceipt & {
+  source_type?: string;
+  channel?: string | null;
+  provider?: string | null;
+  source_reference?: string | null;
+  external_transaction_id?: string | null;
+  source_reason?: string | null;
+  subscriber_name_snapshot?: string | null;
+  payer_name_snapshot?: string | null;
+  source_occurred_at?: string | null;
+};
+
+export function getPortalInvoice(invoiceId: string) {
+  return portalRequest<PortalInvoiceDetail>(
+    "/subscriber-portal/invoices/" + encodeURIComponent(invoiceId),
+  );
+}
+
+export function getPortalReceipt(receiptId: string) {
+  return portalRequest<PortalReceiptDetail>(
+    "/subscriber-portal/receipts/" + encodeURIComponent(receiptId),
+  );
+}
