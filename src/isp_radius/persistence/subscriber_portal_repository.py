@@ -350,7 +350,7 @@ def consume_subscriber_portal_login_challenge(
           JOIN subscribers AS sub
             ON sub.tenant_id = c.tenant_id AND sub.id = c.subscriber_id
          WHERE c.id = %s
-         FOR UPDATE OF c, i, p
+         FOR UPDATE OF c, i, p, sub
         """,
         (challenge,),
     ).fetchone()
@@ -372,9 +372,9 @@ def consume_subscriber_portal_login_challenge(
         return {"status": "delivery_pending"}
     verified_at = email_verified_at if channel == "email" else phone_verified_at
     if (
-        subscriber_status != "active" or identity_status != "active" or identity_channel != channel
-        or int(identity_version) != int(contact_version)
-        or int(contact_version) != int(row[4]) or verified_at is None
+        subscriber_status != "active" or identity_status != "active"
+        or identity_channel != channel or int(identity_version) != int(contact_version)
+        or verified_at is None
     ):
         connection.execute(
             "UPDATE subscriber_portal_login_challenges SET status = 'cancelled' WHERE id = %s",
@@ -470,7 +470,7 @@ def resolve_subscriber_portal_session(
            AND s.expires_at > now() AND s.last_seen_at > %s
            AND i.status = 'active' AND sub.status = 'active'
          LIMIT 1
-         FOR UPDATE OF s
+         FOR UPDATE OF s, i, sub, p
         """,
         (token_hash, subscriber_portal_idle_cutoff()),
     ).fetchone()
