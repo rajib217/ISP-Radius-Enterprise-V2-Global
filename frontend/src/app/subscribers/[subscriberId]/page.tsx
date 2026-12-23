@@ -156,7 +156,7 @@ function SubscriberDetailWorkspace() {
                     </tr></thead>
                     <tbody>{billing.items.map((event) => <tr key={event.event_type + event.id} className="border-b border-default-100 last:border-0">
                       <td className="whitespace-nowrap px-3 py-3 text-xs text-base-content/65">{formatTimestamp(event.occurred_at)}</td>
-                      <td className="px-3 py-3"><div className="font-semibold capitalize">{event.event_type.replaceAll("_", " ")}</div><div className="mt-1 font-mono text-xs text-base-content/55">{event.reference ?? "—"}</div></td>
+                      <td className="px-3 py-3"><div className="font-semibold capitalize">{event.event_type.replaceAll("_", " ")}</div><div className="mt-1 font-mono text-xs text-base-content/55">{event.reference ?? "—"}</div>{event.event_type === "invoice" && <Link href={"/invoices/" + event.id} className="mt-2 inline-flex text-xs font-semibold text-primary hover:underline">View invoice and PDF →</Link>}</td>
                       <td className="px-3 py-3"><Chip size="sm" variant="soft" color={event.status === "confirmed" || event.status === "allocated" ? "success" : event.status === "refunded" || event.status === "reversed" || event.status === "void" ? "warning" : "default"}>{event.status}</Chip></td>
                       <td className="px-3 py-3 text-xs text-base-content/65">{event.channel?.replaceAll("_", " ") ?? "—"}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(event.amount, event.currency)}</td>
