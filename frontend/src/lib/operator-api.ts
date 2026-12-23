@@ -193,6 +193,43 @@ export function getSubscriberContactProfile(
   );
 }
 
+export type SubscriberBillingEvent = {
+  event_type: "invoice" | "payment" | "refund" | "allocation" | "allocation_reversal";
+  occurred_at: string;
+  id: string;
+  reference: string;
+  status: string;
+  amount: string;
+  currency: string;
+  channel: string | null;
+  detail: string | null;
+  related_reference: string | null;
+  receipt_number: string | null;
+};
+
+export type SubscriberBillingHistory = {
+  items: SubscriberBillingEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+};
+
+export function getSubscriberBillingHistory(
+  subscriberId: string,
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<SubscriberBillingHistory> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 50),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<SubscriberBillingHistory>(
+    `/operator/subscribers/${encodeURIComponent(subscriberId)}/billing-history?${params.toString()}`,
+    signal,
+  );
+}
+
 export function getSubscriberDirectory(
   filters: { status?: SubscriberStatus | "all"; search?: string; limit: number; offset: number },
   signal?: AbortSignal,
