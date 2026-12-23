@@ -1,0 +1,194 @@
+"""Read-only subscriber-owned invoice and receipt APIs."""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
+
+from isp_radius.billing.invoice_pdf import render_invoice_pdf
+from isp_radius.billing.receipt_pdf import render_receipt_pdf
+from isp_radius.persistence.subscriber_portal_repository import (
+    get_subscriber_portal_invoice,
+    get_subscriber_portal_receipt,
+    list_subscriber_portal_invoices,
+    list_subscriber_portal_receipts,
+    record_subscriber_portal_document_access,
+)
+
+
+def _encode(value):
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, (date,)) or hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: _encode(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_encode(item) for item in value]
+    return value
+
+
+def _json(value) -> JSONResponse:
+    return JSONResponse(
+        content=_encode(value),
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def _pdf(content: bytes, *, filename: str) -> Response:
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
+def create_subscriber_portal_document_router(
+    *, database_dependency, session_dependency,
+) -> APIRouter:
+    router = APIRouter()
+    database_injection = Depends(database_dependency)
+    session_injection = Depends(session_dependency)
+
+    def audit(request: Request, connection: psycopg.Connection, session, action: str):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action=action,
+            remote_ip=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            correlation_id=request.headers.get("X-Request-ID"),
+        )
+
+    @router.get("/subscriber-portal/invoices")
+    def read_invoices(
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        session: dict[str, object] = session_injection,
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            with connection.transaction():
+                result = list_subscriber_portal_invoices(
+                    connection, tenant_id=str(session["tenant_id"]),
+                    subscriber_id=str(session["subscriber_id"]),
+                    limit=limit, offset=offset,
+                )
+                audit(request, connection, session, "subscriber_portal.invoice.list")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        return _json(result)
+
+    @router.get("/subscriber-portal/invoices/{invoice_id}")
+    def read_invoice(
+        invoice_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        session: dict[str, object] = session_injection,
+    ):
+        try:
+            with connection.transaction():
+                invoice = get_subscriber_portal_invoice(
+                    connection, tenant_id=str(session["tenant_id"]),
+                    subscriber_id=str(session["subscriber_id"]), invoice_id=invoice_id,
+                )
+                audit(request, connection, session, "subscriber_portal.invoice.read")
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Invoice not found") from None
+        return _json(invoice)
+
+    @router.get("/subscriber-portal/invoices/{invoice_id}/pdf")
+    def download_invoice_pdf(
+        invoice_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        session: dict[str, object] = session_injection,
+    ):
+        try:
+            with connection.transaction():
+                invoice = get_subscriber_portal_invoice(
+                    connection, tenant_id=str(session["tenant_id"]),
+                    subscriber_id=str(session["subscriber_id"]), invoice_id=invoice_id,
+                )
+                audit(request, connection, session, "subscriber_portal.invoice.pdf")
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Invoice not found") from None
+        if invoice["status"] not in {"issued", "void"}:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+        return _pdf(
+            render_invoice_pdf(invoice),
+            filename=f"invoice-{invoice['invoice_number']}.pdf",
+        )
+
+    @router.get("/subscriber-portal/receipts")
+    def read_receipts(
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        session: dict[str, object] = session_injection,
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            with connection.transaction():
+                result = list_subscriber_portal_receipts(
+                    connection, tenant_id=str(session["tenant_id"]),
+                    subscriber_id=str(session["subscriber_id"]),
+                    limit=limit, offset=offset,
+                )
+                audit(request, connection, session, "subscriber_portal.receipt.list")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        return _json(result)
+
+    @router.get("/subscriber-portal/receipts/{receipt_id}")
+    def read_receipt(
+        receipt_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        session: dict[str, object] = session_injection,
+    ):
+        try:
+            with connection.transaction():
+                receipt = get_subscriber_portal_receipt(
+                    connection, tenant_id=str(session["tenant_id"]),
+                    subscriber_id=str(session["subscriber_id"]), receipt_id=receipt_id,
+                )
+                audit(request, connection, session, "subscriber_portal.receipt.read")
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Receipt not found") from None
+        return _json(receipt)
+
+    @router.get("/subscriber-portal/receipts/{receipt_id}/pdf")
+    def download_receipt_pdf(
+        receipt_id: str,
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+        session: dict[str, object] = session_injection,
+    ):
+        try:
+            with connection.transaction():
+                receipt = get_subscriber_portal_receipt(
+                    connection, tenant_id=str(session["tenant_id"]),
+                    subscriber_id=str(session["subscriber_id"]), receipt_id=receipt_id,
+                )
+                audit(request, connection, session, "subscriber_portal.receipt.pdf")
+        except (ValueError, LookupError):
+            raise HTTPException(status_code=404, detail="Receipt not found") from None
+        return _pdf(
+            render_receipt_pdf(receipt),
+            filename=f"receipt-{receipt['receipt_number']}.pdf",
+        )
+
+    return router
