@@ -7,7 +7,7 @@ import time
 
 from psycopg_pool import ConnectionPool
 
-from isp_radius.persistence.subscriber_contact_verification_repository import (
+from isp_radius.persistence.subscriber_contacts_repository import (
     get_subscriber_contact_profile_metadata,
 )
 from isp_radius.persistence.subscriber_portal_repository import (
@@ -175,8 +175,6 @@ class SubscriberPortalLoginWorker:
 def main() -> int:
     import os
 
-    import psycopg_pool
-
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -184,7 +182,7 @@ def main() -> int:
     config = config_from_environment()
     from isp_radius.security.aws_kms import subscriber_contact_key_provider
 
-    pool = psycopg_pool.ConnectionPool(
+    pool = ConnectionPool(
         conninfo=config.database_url, min_size=1, max_size=4,
         timeout=5, open=False, name="isp-radius-subscriber-portal-login-worker",
     )
