@@ -360,3 +360,67 @@ export async function downloadInvoicePdf(invoiceId: string, signal?: AbortSignal
   }
   return response.blob();
 }
+
+
+export type ReceiptDetail = {
+  id: string;
+  receipt_number: string;
+  source_type: "payment" | "refund";
+  payment_id: string;
+  refund_id: string | null;
+  subscriber_id: string;
+  amount: string;
+  currency: string;
+  channel: string | null;
+  provider: string | null;
+  external_transaction_id: string | null;
+  source_reference: string | null;
+  source_reason: string | null;
+  subscriber_name_snapshot: string;
+  subscriber_username_snapshot: string;
+  payer_name_snapshot: string | null;
+  source_occurred_at: string | null;
+  issued_at: string;
+  issued_by: string;
+  journal_entry_id: string;
+  created_at: string;
+};
+
+export function getPaymentReceipt(paymentId: string, signal?: AbortSignal): Promise<ReceiptDetail> {
+  return operatorGet<ReceiptDetail>(
+    `/operator/payments/${encodeURIComponent(paymentId)}/receipt`, signal,
+  );
+}
+
+export function getRefundReceipt(refundId: string, signal?: AbortSignal): Promise<ReceiptDetail> {
+  return operatorGet<ReceiptDetail>(
+    `/operator/refunds/${encodeURIComponent(refundId)}/receipt`, signal,
+  );
+}
+
+export async function downloadReceiptPdf(receiptId: string, signal?: AbortSignal): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`/operator/receipts/${encodeURIComponent(receiptId)}/pdf`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/pdf" },
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new OperatorApiError(0, "The receipt PDF could not be reached.");
+  }
+  if (!response.ok) {
+    const message = response.status === 401
+      ? "Your operator session has expired."
+      : response.status === 403
+        ? "Your account does not have permission to export receipts."
+        : response.status === 404
+          ? "Receipt not found in the active tenant."
+          : "The receipt PDF could not be generated.";
+    throw new OperatorApiError(response.status, message, response.headers.get("Retry-After"));
+  }
+  return response.blob();
+}
