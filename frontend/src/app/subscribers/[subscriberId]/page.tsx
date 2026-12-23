@@ -9,9 +9,9 @@ import { OperatorAccountMenu } from "../../../components/operator-account-menu";
 import { ThemeToggle } from "../../../components/operator-theme-toggle";
 import { PageHeading, SectionPanel } from "../../../components/operator-design-system";
 import {
-  formatMoney, formatSpeed, formatTimestamp, getSubscriberContactProfile,
-  getSubscriberDetail, OperatorApiError, type SubscriberContactProfile,
-  type SubscriberDetail,
+  formatMoney, formatSpeed, formatTimestamp, getSubscriberBillingHistory,
+  getSubscriberContactProfile, getSubscriberDetail, OperatorApiError,
+  type SubscriberBillingHistory, type SubscriberContactProfile, type SubscriberDetail,
 } from "../../../lib/operator-api";
 
 function SubscriberDetailWorkspace() {
@@ -19,6 +19,9 @@ function SubscriberDetailWorkspace() {
   const subscriberId = params.subscriberId;
   const [detail, setDetail] = useState<SubscriberDetail | null>(null);
   const [contact, setContact] = useState<SubscriberContactProfile | null>(null);
+  const [billing, setBilling] = useState<SubscriberBillingHistory | null>(null);
+  const [billingMessage, setBillingMessage] = useState("Billing history has not been loaded.");
+  const [billingOffset, setBillingOffset] = useState(0);
   const [contactMessage, setContactMessage] = useState("Contact profile has not been loaded.");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,6 +34,7 @@ function SubscriberDetailWorkspace() {
       const [subscriberResult, contactResult] = await Promise.allSettled([
         getSubscriberDetail(subscriberId, { eventLimit: 20, eventOffset: auditOffset }, signal),
         getSubscriberContactProfile(subscriberId, signal),
+        getSubscriberBillingHistory(subscriberId, { limit: 50, offset: billingOffset }, signal),
       ]);
       if (subscriberResult.status === "rejected") throw subscriberResult.reason;
       setDetail(subscriberResult.value);
@@ -48,13 +52,27 @@ function SubscriberDetailWorkspace() {
               : "Contact profile is currently unavailable.",
         );
       }
+      if (billingResult.status === "fulfilled") {
+        setBilling(billingResult.value);
+        setBillingMessage("");
+      } else {
+        setBilling(null);
+        const reason = billingResult.reason;
+        setBillingMessage(
+          reason instanceof OperatorApiError && reason.status === 403
+            ? "Your role does not have permission to view billing history."
+            : reason instanceof OperatorApiError && reason.status === 404
+              ? "Subscriber billing history is not available."
+              : "Billing history is currently unavailable.",
+        );
+      }
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
       setError(reason instanceof OperatorApiError ? reason.message : "Subscriber details could not be loaded.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [auditOffset, subscriberId]);
+  }, [auditOffset, billingOffset, subscriberId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,6 +140,38 @@ function SubscriberDetailWorkspace() {
                   <Button size="sm" variant="secondary" isDisabled={loading || !detail.audit_has_more} onPress={() => setAuditOffset((value) => value + 20)}>Older</Button>
                 </div>
               </div>
+            </SectionPanel>
+          </div>
+          <div className="mt-5">
+            <SectionPanel title="Billing history" description="Invoices, confirmed payments, refunds, allocations and allocation reversals from immutable tenant billing records.">
+              {billing ? <>
+                <div className="mb-4 flex flex-wrap gap-2 text-xs text-base-content/55">
+                  <span>{billing.total.toLocaleString()} recorded events</span>
+                  <span>·</span><span>Newest first</span>
+                </div>
+                {billing.items.length ? <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead><tr className="border-b border-default-200 text-xs text-base-content/55">
+                      <th className="px-3 py-3 font-medium">Date</th><th className="px-3 py-3 font-medium">Type / reference</th><th className="px-3 py-3 font-medium">Status</th><th className="px-3 py-3 font-medium">Channel</th><th className="px-3 py-3 text-right font-medium">Amount</th><th className="px-3 py-3 font-medium">Related / receipt</th>
+                    </tr></thead>
+                    <tbody>{billing.items.map((event) => <tr key={event.event_type + event.id} className="border-b border-default-100 last:border-0">
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-base-content/65">{formatTimestamp(event.occurred_at)}</td>
+                      <td className="px-3 py-3"><div className="font-semibold capitalize">{event.event_type.replaceAll("_", " ")}</div><div className="mt-1 font-mono text-xs text-base-content/55">{event.reference ?? "—"}</div></td>
+                      <td className="px-3 py-3"><Chip size="sm" variant="soft" color={event.status === "confirmed" || event.status === "allocated" ? "success" : event.status === "refunded" || event.status === "reversed" || event.status === "void" ? "warning" : "default"}>{event.status}</Chip></td>
+                      <td className="px-3 py-3 text-xs text-base-content/65">{event.channel?.replaceAll("_", " ") ?? "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(event.amount, event.currency)}</td>
+                      <td className="px-3 py-3 text-xs text-base-content/65">{event.receipt_number ? "Receipt " + event.receipt_number : event.related_reference ?? event.detail ?? "—"}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div> : <p className="text-sm text-base-content/55">No billing events have been recorded for this subscriber.</p>}
+                <div className="mt-4 flex items-center justify-between border-t border-default-200 pt-4">
+                  <span className="text-xs text-base-content/50">Showing {billing.items.length} of {billing.total}</span>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" isDisabled={loading || billingOffset === 0} onPress={() => setBillingOffset((value) => Math.max(0, value - 50))}>Newer</Button>
+                    <Button size="sm" variant="secondary" isDisabled={loading || !billing.has_more} onPress={() => setBillingOffset((value) => value + 50)}>Older</Button>
+                  </div>
+                </div>
+              </> : <p className="text-sm text-base-content/55">{billingMessage}</p>}
             </SectionPanel>
           </div>
           <p className="mt-5 text-xs text-base-content/50">This workspace is read-only. Subscriber changes, plan changes, credential resets and disconnect actions are not available here.</p>
