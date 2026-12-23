@@ -81,13 +81,13 @@ export function logoutPortal() {
 }
 
 export function listPortalInvoices(limit = 10, offset = 0) {
-  return portalRequest<{ items: PortalInvoice[]; limit: number; offset: number }>(
+  return portalRequest<{ items: PortalInvoice[]; total: number; limit: number; offset: number }>(
     "/subscriber-portal/invoices?limit=" + limit + "&offset=" + offset,
   );
 }
 
 export function listPortalReceipts(limit = 10, offset = 0) {
-  return portalRequest<{ items: PortalReceipt[]; limit: number; offset: number }>(
+  return portalRequest<{ items: PortalReceipt[]; total: number; limit: number; offset: number }>(
     "/subscriber-portal/receipts?limit=" + limit + "&offset=" + offset,
   );
 }
