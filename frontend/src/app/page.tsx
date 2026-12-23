@@ -7,7 +7,7 @@ import { EmptyState, MetricCard, PageHeading, SectionPanel } from "../components
 
 const navigation = [
   { label: "Overview", icon: "◫", active: true },
-  { label: "Subscribers", icon: "◎", section: "CUSTOMER OPERATIONS" },
+  { label: "Subscribers", icon: "◎", section: "CUSTOMER OPERATIONS", href: "/subscribers" },
   { label: "AAA & Sessions", icon: "⌁", href: "/sessions" },
   { label: "Network", icon: "⌘", section: "NETWORK" },
   { label: "Devices & OLTs", icon: "▦" },
@@ -133,7 +133,7 @@ export default function OverviewPage() {
               </SectionPanel>
               <SectionPanel title="Quick access" description="Core operator workspaces" status={<Chip color="default" variant="soft" size="sm">COMING NEXT</Chip>}>
                 <div className="mt-3 grid grid-cols-2 gap-3">
-                  {[[ "◎", "Subscribers", null ], [ "⌁", "AAA sessions", "/sessions" ], [ "⌘", "Network", null ], [ "৳", "Billing", null ]].map(([icon, label, href]) => (
+                  {[[ "◎", "Subscribers", "/subscribers" ], [ "⌁", "AAA sessions", "/sessions" ], [ "⌘", "Network", null ], [ "৳", "Billing", null ]].map(([icon, label, href]) => (
                     href ? <Link href={href} className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/50 p-3 transition hover:border-primary/40 hover:bg-primary/5" key={label}>
                       <span className="grid size-9 place-items-center rounded-lg bg-base-100 text-sm font-bold text-primary">{icon}</span><span className="text-[11px] font-bold">{label}</span>
                     </Link> : <div className="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/50 p-3 opacity-65" key={label}>

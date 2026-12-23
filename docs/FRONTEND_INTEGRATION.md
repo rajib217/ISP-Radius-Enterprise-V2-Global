@@ -18,7 +18,7 @@ See [Notification Dashboard API Contract](NOTIFICATION_DASHBOARD_API.md).
 - Hide privileged actions from unauthorized roles for usability, but rely on backend authorization for security.
 - Provide loading, empty, stale-data, error and permission-denied states.
 
-## Subscriber authentication method boundary
+## Subscriber directory\n\n- Read-only directory: `GET /operator/subscribers` (requires `subscribers:read`).\n- The API derives tenant scope from the authenticated operator session; never send a trusted tenant ID.\n- Search is a case-insensitive username/full-name prefix match. Status filters and bounded pagination are server-enforced.\n- Apply migration `0051_subscriber_directory_search_indexes.sql` before deploying the endpoint.\n- The directory returns basic identity and service-plan metadata only. It does not return contact PII, password hashes or credentials.\n- Subscriber create/update, status changes, plan changes and credential operations are not part of this read-only contract.\n\n## Subscriber authentication method boundary
 - The current production subscriber authentication method is PAP, backed by the server-side Argon2id verifier over the protected FreeRADIUS REST channel.
 - Read `GET /radius/capabilities` for the versioned backend-owned protocol capability contract. Do not hard-code protocol availability in frontend code.
 - Display only methods with `production_enabled: true`; the current contract enables PAP only.
