@@ -336,4 +336,4 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - Delivery claims use `FOR UPDATE SKIP LOCKED`, UUID-fenced leases, bounded attempts and retry timestamps. Delivery acknowledgements must match the current lease token.
 - Challenge evidence, including the digest and encrypted payload, is immutable. Delivery terminal states cannot be reopened and delivery-attempt counters cannot move backwards.
 - Login challenge consumption is gated on successful delivery. A challenge that has not been delivered cannot create a browser session.
-- This migration provides encrypted queue persistence only. The delivery worker and anti-enumeration HTTP endpoint remain separate release gates.
+- The dedicated `isp-radius-subscriber-portal-login-worker` consumes this queue using the existing encrypted contact-code transport. Public challenge/verify endpoints apply generic anti-enumeration responses and a separate IP rate-limit namespace. Session inspection/logout, authenticated subscriber middleware and customer billing-document access remain separate release gates.
