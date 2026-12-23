@@ -55,6 +55,43 @@ def enroll_subscriber_portal_identity(
     }
 
 
+
+def refresh_subscriber_portal_identity_contact(
+    connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
+    channel: str, contact_version: int,
+) -> bool:
+    """Rebind an existing identity only after the new contact version is verified."""
+    tenant, subscriber = str(UUID(tenant_id)), str(UUID(subscriber_id))
+    if channel not in {"email", "phone"}:
+        raise ValueError("unsupported subscriber portal channel")
+    if not 1 <= contact_version <= 2_147_483_647:
+        raise ValueError("subscriber contact version is invalid")
+    verified_column = "email_verified_at" if channel == "email" else "phone_verified_at"
+    profile = connection.execute(
+        f"""
+        SELECT contact_version, {verified_column}
+          FROM subscriber_contact_profiles
+         WHERE tenant_id = %s AND subscriber_id = %s
+         FOR UPDATE
+        """,
+        (tenant, subscriber),
+    ).fetchone()
+    if profile is None:
+        raise LookupError("verified subscriber contact profile not found")
+    if int(profile[0]) != contact_version or profile[1] is None:
+        raise ValueError("selected subscriber contact is not verified at the current version")
+    result = connection.execute(
+        """
+        UPDATE subscriber_portal_identities
+           SET auth_channel = %s, contact_version = %s, updated_at = now()
+         WHERE tenant_id = %s AND subscriber_id = %s
+           AND status = 'active' AND contact_version < %s
+        """,
+        (channel, contact_version, tenant, subscriber, contact_version),
+    )
+    return result.rowcount == 1
+
+
 def find_active_subscriber_portal_identity(
     connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
 ) -> dict[str, object] | None:
@@ -249,6 +286,9 @@ def resolve_subscriber_portal_session(
            AND i.subscriber_id = s.subscriber_id
           JOIN subscribers AS sub
             ON sub.tenant_id = s.tenant_id AND sub.id = s.subscriber_id
+          JOIN subscriber_contact_profiles AS p
+            ON p.tenant_id = s.tenant_id AND p.subscriber_id = s.subscriber_id
+           AND p.contact_version = i.contact_version
          WHERE s.token_hash = %s AND s.revoked_at IS NULL
            AND s.expires_at > now() AND s.last_seen_at > %s
            AND i.status = 'active'
