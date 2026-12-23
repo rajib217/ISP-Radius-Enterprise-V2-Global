@@ -3,9 +3,10 @@ export type PortalInvoice = {
   invoice_number?: string;
   status?: string;
   currency?: string;
-  total_amount?: string | number;
+  issue_date?: string | null;
+  due_date?: string | null;
+  total?: string | number;
   issued_at?: string | null;
-  due_at?: string | null;
 };
 
 export type PortalReceipt = {
