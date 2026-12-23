@@ -37,6 +37,10 @@ Follow [Enterprise UI/UX Design System](UI_UX_DESIGN_SYSTEM.md): accessible tabl
 - Do not infer the client IP or construct rate-limit keys in browser code. The server owns the policy.
 
 
+
+
+See [Subscriber Portal Identity and Session Foundation V1](SUBSCRIBER_PORTAL_IDENTITY_SESSION_V1.md) for the database identity/session boundary. Migration 0056 is schema-only; customer authentication and portal routes remain disabled until their security implementation and tests are complete.
+
 ## Subscriber billing document access boundary
 
 See [Subscriber Billing Document Access V1](SUBSCRIBER_BILLING_DOCUMENT_ACCESS_V1.md) before implementing customer-facing invoice or receipt delivery. Operator document routes are not customer portal routes. Subscriber browser authentication must use a separate, explicitly enrolled web identity and session, never RADIUS credentials or operator cookies. Permanent bearer links and unauthenticated document downloads are prohibited.
