@@ -105,8 +105,13 @@ function SessionsWorkspace() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal);
-    return () => controller.abort();
+    const task = window.setTimeout(() => {
+      void refresh(controller.signal);
+    }, 0);
+    return () => {
+      window.clearTimeout(task);
+      controller.abort();
+    };
   }, [refresh]);
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {

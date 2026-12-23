@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Alert, Button, Card, Chip } from "@heroui/react";
+import { Alert, Button, Chip } from "@heroui/react";
 import { OperatorSessionGate } from "../components/operator-session-gate";
 import { OperatorAccountMenu } from "../components/operator-account-menu";
 import { ThemeToggle } from "../components/operator-theme-toggle";
