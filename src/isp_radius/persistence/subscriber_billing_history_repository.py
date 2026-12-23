@@ -12,7 +12,8 @@ _HISTORY = """
 WITH events AS (
     SELECT
         'invoice'::text AS event_type,
-        COALESCE(i.issued_at, i.created_at) AS occurred_at,
+        CASE WHEN i.status = 'void' THEN i.voided_at
+             ELSE COALESCE(i.issued_at, i.created_at) END AS occurred_at,
         i.id AS event_id,
         COALESCE(i.invoice_number, 'Draft invoice') AS reference,
         i.status AS status,
