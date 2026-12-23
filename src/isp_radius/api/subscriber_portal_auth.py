@@ -104,26 +104,27 @@ def create_subscriber_portal_auth_router(
                 identity = find_active_subscriber_portal_identity_by_username(
                     connection, tenant_slug=tenant_slug, username=username,
                 )
-                if identity is not None:
-                    code = generate_subscriber_portal_code()
-                    digest = hash_subscriber_portal_code(
-                        code,
-                        pepper=pepper,
-                        tenant_id=str(identity["tenant_id"]),
-                        subscriber_id=str(identity["subscriber_id"]),
-                        identity_id=str(identity["id"]),
-                        challenge_id=challenge_id,
-                        contact_version=int(identity["contact_version"]),
-                    )
-                    encrypted_code = encrypt_contact_verification_code(
-                        code,
-                        tenant_id=str(identity["tenant_id"]),
-                        subscriber_id=str(identity["subscriber_id"]),
-                        challenge_id=challenge_id,
-                        channel=str(identity["channel"]),
-                        contact_version=int(identity["contact_version"]),
-                        key_provider=key_provider(),
-                    )
+            if identity is not None:
+                code = generate_subscriber_portal_code()
+                digest = hash_subscriber_portal_code(
+                    code,
+                    pepper=pepper,
+                    tenant_id=str(identity["tenant_id"]),
+                    subscriber_id=str(identity["subscriber_id"]),
+                    identity_id=str(identity["id"]),
+                    challenge_id=challenge_id,
+                    contact_version=int(identity["contact_version"]),
+                )
+                encrypted_code = encrypt_contact_verification_code(
+                    code,
+                    tenant_id=str(identity["tenant_id"]),
+                    subscriber_id=str(identity["subscriber_id"]),
+                    challenge_id=challenge_id,
+                    channel=str(identity["channel"]),
+                    contact_version=int(identity["contact_version"]),
+                    key_provider=key_provider(),
+                )
+                with connection.transaction():
                     create_subscriber_portal_login_challenge(
                         connection,
                         challenge_id=challenge_id,
