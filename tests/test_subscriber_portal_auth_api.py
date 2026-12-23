@@ -58,7 +58,7 @@ def test_unknown_subscriber_gets_the_same_generic_challenge_response(monkeypatch
 
 
 def test_eligible_subscriber_challenge_uses_verified_identity_and_encrypted_payload(monkeypatch):
-    client, connection = _client(monkeypatch)
+    client, _connection = _client(monkeypatch)
     identity = {
         "id": str(uuid4()),
         "tenant_id": str(uuid4()),
