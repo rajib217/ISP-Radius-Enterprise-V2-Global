@@ -17,6 +17,7 @@ from isp_radius.persistence.subscriber_portal_repository import (
     revoke_subscriber_portal_session,
 )
 from isp_radius.security.subscriber_contacts import encrypt_contact_verification_code
+from isp_radius.security.subscriber_contacts import encrypt_contact_verification_code
 from isp_radius.security.subscriber_portal_auth import (
     generate_subscriber_portal_code,
     hash_subscriber_portal_code,
@@ -204,7 +205,7 @@ def create_subscriber_portal_auth_router(
                 raise HTTPException(
                     status_code=503, detail="Subscriber portal sign-in is temporarily unavailable",
                 ) from None
-        except Exception:
+        except (psycopg.Error, OSError, RuntimeError):
             raise HTTPException(
                 status_code=503, detail="Subscriber portal sign-in is temporarily unavailable",
             ) from None
