@@ -160,7 +160,7 @@ function SubscriberDetailWorkspace() {
                       <td className="px-3 py-3"><Chip size="sm" variant="soft" color={event.status === "confirmed" || event.status === "allocated" ? "success" : event.status === "refunded" || event.status === "reversed" || event.status === "void" ? "warning" : "default"}>{event.status}</Chip></td>
                       <td className="px-3 py-3 text-xs text-base-content/65">{event.channel?.replaceAll("_", " ") ?? "—"}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(event.amount, event.currency)}</td>
-                      <td className="px-3 py-3 text-xs text-base-content/65">{event.receipt_number ? "Receipt " + event.receipt_number : event.related_reference ?? event.detail ?? "—"}</td>
+                      <td className="px-3 py-3 text-xs text-base-content/65">{event.receipt_number ? <Link href={"/receipts/" + event.event_type + "/" + event.id} className="font-semibold text-primary hover:underline">Receipt {event.receipt_number} · PDF</Link> : event.related_reference ?? event.detail ?? "—"}</td>
                     </tr>)}</tbody>
                   </table>
                 </div> : <p className="text-sm text-base-content/55">No billing events have been recorded for this subscriber.</p>}
