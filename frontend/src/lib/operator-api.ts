@@ -194,7 +194,7 @@ export function getSubscriberContactProfile(
 }
 
 export type SubscriberBillingEvent = {
-  event_type: "invoice" | "payment" | "refund" | "allocation" | "allocation_reversal";
+  event_type: "invoice" | "credit_note" | "debit_note" | "payment" | "refund" | "allocation" | "allocation_reversal";
   occurred_at: string;
   id: string;
   reference: string;
