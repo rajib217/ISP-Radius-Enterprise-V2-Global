@@ -109,6 +109,7 @@ from isp_radius.persistence.session_monitoring_repository import (
     get_subscriber_session_summary,
     list_subscriber_sessions,
 )
+from isp_radius.persistence.subscriber_directory_repository import list_subscriber_directory
 from isp_radius.persistence.session_repository import record_accounting_event_with_usage
 from isp_radius.security.operator_auth import (
     OperatorPrincipal,
@@ -446,6 +447,9 @@ def require_operator_permission(permission: str):
 _operator_principal_dependency_injected = Depends(_operator_principal_dependency)
 _operator_sessions_read_dependency = Depends(
     require_operator_permission("sessions:read")
+)
+_operator_subscribers_read_dependency = Depends(
+    require_operator_permission("subscribers:read")
 )
 _operator_mfa_self_dependency = Depends(require_operator_permission("mfa:self"))
 _operator_mfa_admin_dependency = Depends(require_operator_permission("mfa:admin"))
@@ -2391,6 +2395,29 @@ async def operator_notification_replay(
             metadata={"replay_count": replay_count, "severity": "high"},
         )
     return {"status": "requeued", "notification_id": normalized_id, "replay_count": replay_count}
+
+
+@app.get("/operator/subscribers")
+def operator_subscriber_directory(
+    principal: OperatorPrincipal = _operator_subscribers_read_dependency,
+    status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, max_length=128),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return a read-only subscriber directory for the authenticated tenant."""
+    try:
+        return list_subscriber_directory(
+            connection,
+            tenant_id=principal.tenant_id,
+            status=status_filter,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/operator/monitoring/sessions")

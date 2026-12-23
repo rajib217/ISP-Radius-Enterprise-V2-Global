@@ -906,3 +906,80 @@ def test_mfa_admin_route_denies_operations_role_before_mutation(monkeypatch):
 
     assert response.status_code == 403
     assert called is False
+
+
+
+def test_operator_subscriber_directory_uses_session_tenant_and_read_permission(monkeypatch):
+    user_id, tenant_id = str(uuid4()), str(uuid4())
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
+    connection = FakeConnection()
+
+    def override_connection():
+        yield connection
+
+    app.dependency_overrides[_database_connection] = override_connection
+    monkeypatch.setattr(
+        "isp_radius.api.app.resolve_operator_session",
+        lambda *_a, **_k: (
+            "session-id", user_id, "viewer@example.com", tenant_id, "viewer",
+            hash_token("csrf"),
+        ),
+    )
+    observed = {}
+
+    def fake_directory(_connection, **kwargs):
+        observed.update(kwargs)
+        return {"items": [], "total": 0, "limit": kwargs["limit"], "offset": kwargs["offset"], "has_more": False}
+
+    monkeypatch.setattr("isp_radius.api.app.list_subscriber_directory", fake_directory)
+    client = TestClient(app)
+    try:
+        client.cookies.set("operator_session", "valid-session-cookie")
+        response = client.get("/operator/subscribers?status=active&search=abc&limit=25&offset=50&tenant_id=" + str(uuid4()))
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+    assert observed["tenant_id"] == tenant_id
+    assert observed["status"] == "active"
+    assert observed["search"] == "abc"
+    assert observed["limit"] == 25
+    assert observed["offset"] == 50
+
+
+def test_operator_subscriber_directory_denies_role_without_subscribers_read(monkeypatch):
+    user_id, tenant_id = str(uuid4()), str(uuid4())
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
+    connection = FakeConnection()
+
+    def override_connection():
+        yield connection
+
+    app.dependency_overrides[_database_connection] = override_connection
+    monkeypatch.setattr(
+        "isp_radius.api.app.resolve_operator_session",
+        lambda *_a, **_k: (
+            "session-id", user_id, "operations@example.com", tenant_id, "operations",
+            hash_token("csrf"),
+        ),
+    )
+    repository_called = False
+
+    def fake_directory(*_a, **_k):
+        nonlocal repository_called
+        repository_called = True
+        return {}
+
+    monkeypatch.setattr("isp_radius.api.app.list_subscriber_directory", fake_directory)
+    client = TestClient(app)
+    try:
+        client.cookies.set("operator_session", "valid-session-cookie")
+        response = client.get("/operator/subscribers")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+    assert repository_called is False
