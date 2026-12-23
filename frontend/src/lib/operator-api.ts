@@ -95,6 +95,59 @@ export function getSessionSummary(signal?: AbortSignal): Promise<SessionSummary>
   return operatorGet<SessionSummary>("/operator/monitoring/sessions/summary", signal);
 }
 
+
+export type SubscriberStatus = "pending" | "active" | "suspended" | "terminated";
+
+export type SubscriberDirectoryItem = {
+  id: string;
+  username: string;
+  full_name: string;
+  status: SubscriberStatus;
+  service_plan_id: string;
+  plan_code: string;
+  plan_name: string;
+  plan_price: string | number;
+  currency: string;
+  billing_period_days: number;
+  download_bps: number;
+  upload_bps: number;
+  created_at: string;
+};
+
+export type SubscriberDirectoryPage = {
+  items: SubscriberDirectoryItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+};
+
+export function getSubscriberDirectory(
+  filters: { status?: SubscriberStatus | "all"; search?: string; limit: number; offset: number },
+  signal?: AbortSignal,
+): Promise<SubscriberDirectoryPage> {
+  const params = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) });
+  if (filters.status && filters.status !== "all") params.set("status", filters.status);
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  return operatorGet<SubscriberDirectoryPage>("/operator/subscribers?" + params.toString(), signal);
+}
+
+export function formatSpeed(bitsPerSecond: number): string {
+  if (!Number.isFinite(bitsPerSecond) || bitsPerSecond <= 0) return "—";
+  const mbps = bitsPerSecond / 1_000_000;
+  return mbps >= 1000 ? (mbps / 1000).toFixed(2) + " Gbps" : mbps.toLocaleString(undefined, { maximumFractionDigits: 2 }) + " Mbps";
+}
+
+export function formatMoney(amount: string | number, currency: string): string {
+  const numeric = Number(amount);
+  if (!Number.isFinite(numeric)) return "—";
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(numeric);
+  } catch {
+    return numeric.toFixed(2) + " " + currency;
+  }
+}
+
 export function formatBytes(value: number): string {
   if (!Number.isFinite(value) || value < 0) return "—";
   if (value < 1024) return `${value} B`;
