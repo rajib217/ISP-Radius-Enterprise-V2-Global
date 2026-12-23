@@ -71,9 +71,11 @@ def test_billing_history_is_tenant_scoped_and_returns_bounded_timeline():
         "receipt_number": "RCP-2026-000001",
     }
     assert connection.fake_cursor.calls[0][1] == (tenant_id, subscriber_id)
-    assert connection.fake_cursor.calls[1][1] == (tenant_id, subscriber_id) * 5
+    assert connection.fake_cursor.calls[1][1] == (tenant_id, subscriber_id) * 7
     assert connection.fake_cursor.calls[2][1] == (tenant_id, subscriber_id) * 5 + (21, 0)
     assert "p.subscriber_id = %s" in connection.fake_cursor.calls[2][0]
+    assert "credit_notes" in connection.fake_cursor.calls[2][0]
+    assert "debit_notes" in connection.fake_cursor.calls[2][0]
     assert "payment_refunds" in connection.fake_cursor.calls[2][0]
     assert "payment_allocation_reversals" in connection.fake_cursor.calls[2][0]
 
