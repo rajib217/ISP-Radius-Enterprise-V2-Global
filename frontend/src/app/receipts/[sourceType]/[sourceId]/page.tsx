@@ -73,14 +73,14 @@ function ReceiptWorkspace() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
+      <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8 print:hidden">
         <div className="flex-1">
           <Link href="/subscribers" className="text-xs font-semibold text-primary hover:underline">← Subscriber directory</Link>
           <div className="mt-1 text-sm font-bold">Receipt workspace</div>
         </div>
         <div className="flex items-center gap-2 sm:gap-3"><Chip size="sm" variant="soft">READ ONLY</Chip><ThemeToggle /><OperatorAccountMenu /></div>
       </header>
-      <main className="mx-auto w-full max-w-[1080px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
+      <main className="document-workspace mx-auto w-full max-w-[1080px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
         {loading && !receipt && <div className="rounded-2xl border border-default-200 p-8 text-sm text-base-content/60">Loading immutable receipt snapshot…</div>}
         {error && <Alert className="mb-5" status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>Receipt unavailable</Alert.Title><Alert.Description>{error}</Alert.Description></Alert.Content></Alert>}
         {receipt && <>
@@ -90,9 +90,9 @@ function ReceiptWorkspace() {
             description="Read-only reproduction of the stored receipt record."
             aside={"Issued " + formatTimestamp(receipt.issued_at)}
           />
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <Chip size="sm" color={isRefund ? "warning" : "success"} variant="soft">{isRefund ? "REFUND RECEIPT" : "PAYMENT RECEIPT"}</Chip>
-            <Button variant="primary" isDisabled={pdfLoading} onPress={exportPdf}>{pdfLoading ? "Preparing PDF…" : "Download receipt PDF"}</Button>
+            <div className="flex flex-wrap gap-2"><button type="button" className="rounded-xl border border-default-300 px-4 py-2 text-sm font-semibold hover:bg-default-100" onClick={() => window.print()}>Print this page</button><Button variant="primary" isDisabled={pdfLoading} onPress={exportPdf}>{pdfLoading ? "Preparing PDF…" : "Download receipt PDF"}</Button></div>
           </div>
           {pdfError && <Alert className="mb-5" status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>PDF export failed</Alert.Title><Alert.Description>{pdfError}</Alert.Description></Alert.Content></Alert>}
           <div className="grid gap-5 lg:grid-cols-2">
@@ -125,7 +125,7 @@ function ReceiptWorkspace() {
               </dl>
             </SectionPanel>
           </div>
-          <p className="mt-5 text-xs text-base-content/50">This document reproduces the immutable receipt record. It is not a tax invoice or a jurisdiction-specific fiscal receipt. Reprinting does not create or modify payment, refund or journal records.</p>
+          <p className="mt-5 text-xs text-base-content/50 print:mt-8">This document reproduces the immutable receipt record. It is not a tax invoice or a jurisdiction-specific fiscal receipt. Reprinting does not create or modify payment, refund or journal records.</p>
         </>}
       </main>
     </div>
