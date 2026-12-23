@@ -28,6 +28,28 @@ WITH events AS (
     UNION ALL
 
     SELECT
+        'credit_note', note.issued_at, note.id, note.credit_note_number,
+        'issued', note.amount, note.currency, NULL::text,
+        note.reason, i.invoice_number, NULL::text
+      FROM credit_notes note
+      JOIN invoices i
+        ON i.tenant_id = note.tenant_id AND i.id = note.invoice_id
+     WHERE note.tenant_id = %s AND i.subscriber_id = %s
+
+    UNION ALL
+
+    SELECT
+        'debit_note', note.issued_at, note.id, note.debit_note_number,
+        'issued', note.amount, note.currency, NULL::text,
+        note.reason, i.invoice_number, NULL::text
+      FROM debit_notes note
+      JOIN invoices i
+        ON i.tenant_id = note.tenant_id AND i.id = note.invoice_id
+     WHERE note.tenant_id = %s AND i.subscriber_id = %s
+
+    UNION ALL
+
+    SELECT
         'payment', p.confirmed_at, p.id, p.payment_number,
         'confirmed', p.amount, p.currency, p.channel,
         p.reference, NULL,
@@ -94,6 +116,12 @@ _COUNT = """
 SELECT
     (SELECT COUNT(*) FROM invoices
       WHERE tenant_id = %s AND subscriber_id = %s)
+  + (SELECT COUNT(*) FROM credit_notes note
+       JOIN invoices i ON i.tenant_id = note.tenant_id AND i.id = note.invoice_id
+      WHERE note.tenant_id = %s AND i.subscriber_id = %s)
+  + (SELECT COUNT(*) FROM debit_notes note
+       JOIN invoices i ON i.tenant_id = note.tenant_id AND i.id = note.invoice_id
+      WHERE note.tenant_id = %s AND i.subscriber_id = %s)
   + (SELECT COUNT(*) FROM payments
       WHERE tenant_id = %s AND subscriber_id = %s)
   + (SELECT COUNT(*) FROM payment_refunds r
@@ -132,7 +160,7 @@ def list_subscriber_billing_history(
         )
         if cursor.fetchone() is None:
             return None
-        params = (tenant, subscriber) * 5
+        params = (tenant, subscriber) * 7
         cursor.execute(_COUNT, params)
         total = int(cursor.fetchone()[0])
         cursor.execute(_HISTORY, (*params, limit + 1, offset))
