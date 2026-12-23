@@ -29,3 +29,8 @@ Status: integrated as a read-only operator workspace.
 - This workspace does not claim statutory tax or jurisdiction-specific fiscal compliance.
 
 See [Invoice API V1](INVOICE_API_V1.md) for the backend contract and document-generation behavior.
+
+## Browser printing
+
+- The workspace offers a browser print action for quick paper copies. The print stylesheet targets A4, removes operator navigation and export controls, expands the invoice table to the printable width and avoids splitting common document sections across pages where possible.
+- The server-rendered PDF remains the canonical downloadable document. Browser printing is a convenience rendering of the read-only screen and does not change invoice data or claim statutory fiscal compliance.
