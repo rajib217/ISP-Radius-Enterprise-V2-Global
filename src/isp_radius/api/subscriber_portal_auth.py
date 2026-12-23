@@ -7,18 +7,22 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 from isp_radius.persistence.subscriber_portal_repository import (
     consume_subscriber_portal_login_challenge,
     create_subscriber_portal_login_challenge,
     find_active_subscriber_portal_identity_by_username,
+    resolve_subscriber_portal_session,
+    revoke_subscriber_portal_session,
 )
 from isp_radius.security.subscriber_contacts import encrypt_contact_verification_code
 from isp_radius.security.subscriber_portal_auth import (
     generate_subscriber_portal_code,
     hash_subscriber_portal_code,
     issue_subscriber_portal_tokens,
+    hash_subscriber_portal_token,
+    subscriber_portal_csrf_matches,
 )
 
 
@@ -81,6 +85,65 @@ def create_subscriber_portal_auth_router(
             return key_provider_factory()
         from isp_radius.security.aws_kms import subscriber_contact_key_provider
         return subscriber_contact_key_provider()
+
+
+    def resolve_portal_session(
+        request: Request, connection: psycopg.Connection,
+    ) -> dict[str, object]:
+        raw_token = request.cookies.get("subscriber_portal_session")
+        if not raw_token:
+            raise HTTPException(status_code=401, detail="Subscriber sign-in required")
+        try:
+            token_hash = hash_subscriber_portal_token(raw_token)
+            with connection.transaction():
+                session = resolve_subscriber_portal_session(
+                    connection, token_hash=token_hash,
+                )
+        except ValueError:
+            session = None
+        if session is None:
+            raise HTTPException(status_code=401, detail="Subscriber session is invalid or expired")
+        return session
+
+    @router.get("/subscriber-portal/session")
+    def get_portal_session(
+        request: Request,
+        connection: psycopg.Connection = database_injection,
+    ) -> dict[str, bool]:
+        resolve_portal_session(request, connection)
+        return {"authenticated": True}
+
+    @router.post("/subscriber-portal/logout", status_code=204)
+    def logout_portal_session(
+        request: Request,
+        response: Response,
+        connection: psycopg.Connection = database_injection,
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ) -> Response:
+        origin_guard(request)
+        session = resolve_portal_session(request, connection)
+        csrf_cookie = request.cookies.get("subscriber_portal_csrf")
+        if not subscriber_portal_csrf_matches(
+            supplied_header=csrf_token,
+            csrf_cookie=csrf_cookie,
+            stored_hash=str(session["csrf_token_hash"]),
+        ):
+            raise HTTPException(status_code=403, detail="Subscriber CSRF validation failed")
+        raw_token = request.cookies.get("subscriber_portal_session", "")
+        token_hash = hash_subscriber_portal_token(raw_token)
+        with connection.transaction():
+            revoke_subscriber_portal_session(connection, token_hash=token_hash)
+        secure = _cookie_secure()
+        response.delete_cookie(
+            "subscriber_portal_session", path="/subscriber-portal",
+            secure=secure, httponly=True, samesite="strict",
+        )
+        response.delete_cookie(
+            "subscriber_portal_csrf", path="/subscriber-portal",
+            secure=secure, httponly=False, samesite="strict",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @router.post("/subscriber-portal/login/challenge", status_code=202)
     async def request_login_challenge(
