@@ -35,3 +35,8 @@ Follow [Enterprise UI/UX Design System](UI_UX_DESIGN_SYSTEM.md): accessible tabl
 - Operator responses may include X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset. These are per-source bucket hints, not a promise that other routes share the same budget.
 - A 503 from an operator endpoint may mean the shared rate-limit store is unavailable. Show a recoverable service error and avoid aggressive retries.
 - Do not infer the client IP or construct rate-limit keys in browser code. The server owns the policy.
+
+
+## Subscriber billing document access boundary
+
+See [Subscriber Billing Document Access V1](SUBSCRIBER_BILLING_DOCUMENT_ACCESS_V1.md) before implementing customer-facing invoice or receipt delivery. Operator document routes are not customer portal routes. Subscriber browser authentication must use a separate, explicitly enrolled web identity and session, never RADIUS credentials or operator cookies. Permanent bearer links and unauthenticated document downloads are prohibited.
