@@ -536,3 +536,155 @@ def revoke_subscriber_portal_session(
         (str(uuid4()), row[1], row[2], row[3]),
     )
     return True
+
+
+
+def list_subscriber_portal_invoices(
+    connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
+    limit: int = 25, offset: int = 0,
+) -> dict[str, object]:
+    tenant, subscriber = str(UUID(tenant_id)), str(UUID(subscriber_id))
+    if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+        raise ValueError("subscriber invoice pagination is outside allowed bounds")
+    where = "tenant_id = %s AND subscriber_id = %s AND status IN ('issued', 'void')"
+    params = (tenant, subscriber)
+    total = connection.execute(
+        f"SELECT COUNT(*) FROM invoices WHERE {where}", params,
+    ).fetchone()[0]
+    rows = connection.execute(
+        f"""
+        SELECT id, invoice_number, status, currency, issue_date, due_date,
+               total, created_at, issued_at, voided_at, void_reason
+          FROM invoices
+         WHERE {where}
+         ORDER BY issued_at DESC, id DESC
+         LIMIT %s OFFSET %s
+        """,
+        (*params, limit, offset),
+    ).fetchall()
+    keys = (
+        "id", "invoice_number", "status", "currency", "issue_date", "due_date",
+        "total", "created_at", "issued_at", "voided_at", "void_reason",
+    )
+    return {
+        "items": [dict(zip(keys, row, strict=True)) for row in rows],
+        "total": total, "limit": limit, "offset": offset,
+    }
+
+
+def get_subscriber_portal_invoice(
+    connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
+    invoice_id: str,
+) -> dict[str, object]:
+    tenant, subscriber, invoice = (
+        str(UUID(tenant_id)), str(UUID(subscriber_id)), str(UUID(invoice_id)),
+    )
+    row = connection.execute(
+        """
+        SELECT id, subscriber_id, invoice_number, status, currency,
+               customer_name_snapshot, customer_username_snapshot, issue_date,
+               due_date, service_period_start, service_period_end, subtotal,
+               discount_total, tax_total, total, created_at, issued_at,
+               journal_entry_id, voided_at, voided_by, void_reason,
+               reversal_journal_entry_id
+          FROM invoices
+         WHERE tenant_id = %s AND subscriber_id = %s AND id = %s
+           AND status IN ('issued', 'void')
+        """,
+        (tenant, subscriber, invoice),
+    ).fetchone()
+    if row is None:
+        raise LookupError("subscriber invoice not found")
+    line_rows = connection.execute(
+        """
+        SELECT id, line_number, description_snapshot, plan_code_snapshot,
+               plan_name_snapshot, quantity, unit_price, discount_amount,
+               tax_rate, tax_amount, line_total, currency
+          FROM invoice_lines
+         WHERE tenant_id = %s AND invoice_id = %s
+         ORDER BY line_number
+        """,
+        (tenant, invoice),
+    ).fetchall()
+    keys = (
+        "id", "subscriber_id", "invoice_number", "status", "currency",
+        "customer_name", "customer_username", "issue_date", "due_date",
+        "service_period_start", "service_period_end", "subtotal",
+        "discount_total", "tax_total", "total", "created_at", "issued_at",
+        "journal_entry_id", "voided_at", "voided_by", "void_reason",
+        "reversal_journal_entry_id",
+    )
+    line_keys = (
+        "id", "line_number", "description", "plan_code", "plan_name",
+        "quantity", "unit_price", "discount_amount", "tax_rate",
+        "tax_amount", "line_total", "currency",
+    )
+    return dict(zip(keys, row, strict=True)) | {
+        "lines": [dict(zip(line_keys, line, strict=True)) for line in line_rows],
+    }
+
+
+def list_subscriber_portal_receipts(
+    connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
+    limit: int = 25, offset: int = 0,
+) -> dict[str, object]:
+    tenant, subscriber = str(UUID(tenant_id)), str(UUID(subscriber_id))
+    if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+        raise ValueError("subscriber receipt pagination is outside allowed bounds")
+    where = "tenant_id = %s AND subscriber_id = %s"
+    params = (tenant, subscriber)
+    total = connection.execute(
+        f"SELECT COUNT(*) FROM receipts WHERE {where}", params,
+    ).fetchone()[0]
+    rows = connection.execute(
+        f"""
+        SELECT id, receipt_number, source_type, amount, currency, channel,
+               source_reference, source_occurred_at, issued_at
+          FROM receipts
+         WHERE {where}
+         ORDER BY issued_at DESC, id DESC
+         LIMIT %s OFFSET %s
+        """,
+        (*params, limit, offset),
+    ).fetchall()
+    keys = (
+        "id", "receipt_number", "source_type", "amount", "currency", "channel",
+        "source_reference", "source_occurred_at", "issued_at",
+    )
+    return {
+        "items": [dict(zip(keys, row, strict=True)) for row in rows],
+        "total": total, "limit": limit, "offset": offset,
+    }
+
+
+def get_subscriber_portal_receipt(
+    connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
+    receipt_id: str,
+) -> dict[str, object]:
+    tenant, subscriber, receipt = (
+        str(UUID(tenant_id)), str(UUID(subscriber_id)), str(UUID(receipt_id)),
+    )
+    row = connection.execute(
+        """
+        SELECT id, receipt_number, source_type, payment_id, refund_id,
+               subscriber_id, amount, currency, channel, provider,
+               external_transaction_id, source_reference, source_reason,
+               subscriber_name_snapshot, subscriber_username_snapshot,
+               payer_name_snapshot, source_occurred_at, issued_at, issued_by,
+               journal_entry_id, created_at
+          FROM receipts
+         WHERE tenant_id = %s AND subscriber_id = %s AND id = %s
+        """,
+        (tenant, subscriber, receipt),
+    ).fetchone()
+    if row is None:
+        raise LookupError("subscriber receipt not found")
+    keys = (
+        "id", "receipt_number", "source_type", "payment_id", "refund_id",
+        "subscriber_id", "amount", "currency", "channel", "provider",
+        "external_transaction_id", "source_reference", "source_reason",
+        "subscriber_name_snapshot", "subscriber_username_snapshot",
+        "payer_name_snapshot", "source_occurred_at", "issued_at", "issued_by",
+        "journal_entry_id", "created_at",
+    )
+    return dict(zip(keys, row, strict=True))
