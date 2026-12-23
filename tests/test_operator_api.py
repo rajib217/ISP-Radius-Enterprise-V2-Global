@@ -1077,3 +1077,84 @@ def test_operator_subscriber_detail_denies_role_without_subscribers_read(monkeyp
 
     assert response.status_code == 403
     assert repository_called is False
+
+def test_operator_subscriber_billing_history_derives_tenant_and_checks_billing_read(monkeypatch):
+    user_id, tenant_id, subscriber_id = str(uuid4()), str(uuid4()), str(uuid4())
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
+    connection = FakeConnection()
+
+    def override_connection():
+        yield connection
+
+    app.dependency_overrides[_database_connection] = override_connection
+    monkeypatch.setattr(
+        "isp_radius.api.app.resolve_operator_session",
+        lambda *_a, **_k: (
+            "session-id", user_id, "viewer@example.com", tenant_id, "viewer",
+            hash_token("csrf"),
+        ),
+    )
+    observed = {}
+
+    def fake_history(_connection, **kwargs):
+        observed.update(kwargs)
+        return {"items": [], "total": 0, "limit": kwargs["limit"],
+                "offset": kwargs["offset"], "has_more": False}
+
+    monkeypatch.setattr(
+        "isp_radius.api.app.list_subscriber_billing_history", fake_history,
+    )
+    client = TestClient(app)
+    try:
+        client.cookies.set("operator_session", "valid-session-cookie")
+        response = client.get(
+            f"/operator/subscribers/{subscriber_id}/billing-history?limit=25&offset=50"
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+    assert observed == {
+        "tenant_id": tenant_id, "subscriber_id": subscriber_id,
+        "limit": 25, "offset": 50,
+    }
+
+
+def test_operator_subscriber_billing_history_denies_role_without_billing_read(monkeypatch):
+    user_id, tenant_id, subscriber_id = str(uuid4()), str(uuid4()), str(uuid4())
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("OPERATOR_MFA_ENFORCED", "false")
+    connection = FakeConnection()
+
+    def override_connection():
+        yield connection
+
+    app.dependency_overrides[_database_connection] = override_connection
+    monkeypatch.setattr(
+        "isp_radius.api.app.resolve_operator_session",
+        lambda *_a, **_k: (
+            "session-id", user_id, "operations@example.com", tenant_id, "operations",
+            hash_token("csrf"),
+        ),
+    )
+    repository_called = False
+
+    def fake_history(*_args, **_kwargs):
+        nonlocal repository_called
+        repository_called = True
+        return {}
+
+    monkeypatch.setattr(
+        "isp_radius.api.app.list_subscriber_billing_history", fake_history,
+    )
+    client = TestClient(app)
+    try:
+        client.cookies.set("operator_session", "valid-session-cookie")
+        response = client.get(f"/operator/subscribers/{subscriber_id}/billing-history")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+    assert repository_called is False
