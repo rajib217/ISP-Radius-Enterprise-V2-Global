@@ -930,13 +930,22 @@ def test_operator_subscriber_directory_uses_session_tenant_and_read_permission(m
 
     def fake_directory(_connection, **kwargs):
         observed.update(kwargs)
-        return {"items": [], "total": 0, "limit": kwargs["limit"], "offset": kwargs["offset"], "has_more": False}
+        return {
+            "items": [],
+            "total": 0,
+            "limit": kwargs["limit"],
+            "offset": kwargs["offset"],
+            "has_more": False,
+        }
 
     monkeypatch.setattr("isp_radius.api.app.list_subscriber_directory", fake_directory)
     client = TestClient(app)
     try:
         client.cookies.set("operator_session", "valid-session-cookie")
-        response = client.get("/operator/subscribers?status=active&search=abc&limit=25&offset=50&tenant_id=" + str(uuid4()))
+        response = client.get(
+            "/operator/subscribers?status=active&search=abc&limit=25&offset=50&tenant_id="
+            + str(uuid4())
+        )
     finally:
         app.dependency_overrides.clear()
 
