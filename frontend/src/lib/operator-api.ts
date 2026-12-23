@@ -286,3 +286,77 @@ export function formatTimestamp(value: string | null): string {
     timeStyle: "short",
   }).format(date);
 }
+
+
+export type InvoiceLineSnapshot = {
+  id: string;
+  line_number: number;
+  description: string;
+  plan_code: string | null;
+  plan_name: string | null;
+  quantity: string;
+  unit_price: string;
+  discount_amount: string;
+  tax_rate: string;
+  tax_amount: string;
+  line_total: string;
+  currency: string;
+};
+
+export type InvoiceDetail = {
+  id: string;
+  subscriber_id: string;
+  invoice_number: string | null;
+  status: "draft" | "issued" | "void";
+  currency: string;
+  customer_name: string;
+  customer_username: string;
+  issue_date: string | null;
+  due_date: string;
+  service_period_start: string | null;
+  service_period_end: string | null;
+  subtotal: string;
+  discount_total: string;
+  tax_total: string;
+  total: string;
+  created_at: string;
+  issued_at: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  lines: InvoiceLineSnapshot[];
+};
+
+export function getInvoice(invoiceId: string, signal?: AbortSignal): Promise<InvoiceDetail> {
+  return operatorGet<InvoiceDetail>(
+    `/operator/invoices/${encodeURIComponent(invoiceId)}`, signal,
+  );
+}
+
+export async function downloadInvoicePdf(invoiceId: string, signal?: AbortSignal): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`/operator/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/pdf" },
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new OperatorApiError(0, "The invoice PDF could not be reached.");
+  }
+  if (!response.ok) {
+    const message = response.status === 401
+      ? "Your operator session has expired."
+      : response.status === 403
+        ? "Your account does not have permission to export invoices."
+        : response.status === 404
+          ? "Invoice not found in the active tenant."
+          : response.status === 409
+            ? "Only issued or void invoices can be exported."
+            : "The invoice PDF could not be generated.";
+    throw new OperatorApiError(response.status, message, response.headers.get("Retry-After"));
+  }
+  return response.blob();
+}
