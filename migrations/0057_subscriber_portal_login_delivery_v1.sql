@@ -88,7 +88,7 @@ FOR EACH ROW EXECUTE FUNCTION guard_subscriber_portal_login_challenge();
 
 -- Contact-version changes must also fence any in-flight portal delivery lease.
 CREATE OR REPLACE FUNCTION invalidate_subscriber_portal_access_on_contact_change()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.contact_version IS DISTINCT FROM OLD.contact_version THEN
         UPDATE subscriber_portal_login_challenges
