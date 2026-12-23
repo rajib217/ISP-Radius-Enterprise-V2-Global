@@ -89,19 +89,21 @@ def test_receipt_pdf_endpoint_does_not_disclose_cross_tenant_receipts(receipt_ap
 def test_payment_receipt_read_uses_session_tenant(receipt_api, monkeypatch):
     client, principal, receipt, _calls = receipt_api
     calls = []
+    payment_id = str(uuid4())
 
     def get_payment_receipt(connection, *, tenant_id: str, payment_id: str):
         calls.append((tenant_id, payment_id))
-        if tenant_id != principal.tenant_id or payment_id != str(uuid4()):
-            return receipt
-        return receipt
+        if tenant_id != principal.tenant_id or payment_id != expected_payment_id:
+            raise LookupError("not found")
+        return {**receipt, "payment_id": payment_id}
 
+    expected_payment_id = payment_id
     monkeypatch.setattr("isp_radius.api.receipts.get_payment_receipt", get_payment_receipt)
-    response = client.get(f"/operator/payments/{uuid4()}/receipt")
+    response = client.get(f"/operator/payments/{payment_id}/receipt")
 
     assert response.status_code == 200
     assert response.json()["receipt_number"] == receipt["receipt_number"]
-    assert calls[0][0] == principal.tenant_id
+    assert calls == [(principal.tenant_id, payment_id)]
 
 
 def test_refund_receipt_read_uses_session_tenant(receipt_api, monkeypatch):
