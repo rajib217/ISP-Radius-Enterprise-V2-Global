@@ -1,0 +1,31 @@
+# Frontend Invoice Workspace V1
+
+Status: integrated as a read-only operator workspace.
+
+## Routes and APIs
+
+- Invoice detail: `/invoices/{invoiceId}`.
+- Detail API: `GET /operator/invoices/{invoice_id}`.
+- Printable PDF: `GET /operator/invoices/{invoice_id}/pdf`.
+- Permission: `invoices:read`.
+- Subscriber billing history links invoice events to the invoice workspace.
+
+## Display behavior
+
+- Uses the stored invoice header and ordered line snapshots, including customer identity, plan labels, quantity, unit price, discount, tax rate, tax amount, line total and invoice totals.
+- Monetary values are displayed from the API's decimal strings without browser-side recalculation or rounding.
+- Draft invoices are visible as drafts, but PDF export is disabled until issue.
+- Issued invoices can be downloaded as printable PDFs.
+- Voided invoices remain visible and exportable; the PDF clearly marks the original invoice as VOID and includes recorded void metadata.
+- A missing or cross-tenant invoice is handled as unavailable. The browser never supplies a tenant ID.
+
+## Security and financial boundaries
+
+- The route is protected by the existing operator session gate.
+- The backend enforces `invoices:read` and derives tenant scope from the authenticated operator session.
+- The frontend performs read-only GET requests only. It does not issue, void, edit, allocate, refund or otherwise mutate financial records.
+- PDF downloads use same-origin credentials and no-store server responses. The browser does not persist invoice data in local storage.
+- The PDF is rendered from the immutable invoice snapshot. The frontend does not recalculate tax, totals, balances or payment state.
+- This workspace does not claim statutory tax or jurisdiction-specific fiscal compliance.
+
+See [Invoice API V1](INVOICE_API_V1.md) for the backend contract and document-generation behavior.
