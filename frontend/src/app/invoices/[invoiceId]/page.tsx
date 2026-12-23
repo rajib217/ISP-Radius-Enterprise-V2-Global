@@ -91,7 +91,7 @@ function InvoiceWorkspace() {
               <Chip size="sm" color={statusColor} variant="soft">{invoice.status.toUpperCase()}</Chip>
               <span className="text-xs text-base-content/55">Invoice ID: <span className="font-mono">{invoice.id}</span></span>
             </div>
-            <Button color="primary" isDisabled={invoice.status === "draft" || pdfLoading} onPress={exportPdf}>
+            <Button variant="primary" isDisabled={invoice.status === "draft" || pdfLoading} onPress={exportPdf}>
               {pdfLoading ? "Preparing PDF…" : "Download printable PDF"}
             </Button>
           </div>
