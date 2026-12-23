@@ -31,6 +31,7 @@ isp-radius-command-worker = "isp_radius.worker.command_dispatcher:main"
 isp-radius-notification-worker = "isp_radius.worker.notification_dispatcher:main"
 isp-radius-accounting-report-worker = "isp_radius.worker.accounting_report_dispatcher:main"
 isp-radius-contact-verification-worker = "isp_radius.worker.subscriber_contact_verification_dispatcher:main"
+isp-radius-subscriber-portal-login-worker = "isp_radius.worker.subscriber_portal_login_dispatcher:main"
 isp-radius-payment-reconciliation-worker = "isp_radius.worker.payment_reconciliation_dispatcher:main"
 
 [tool.setuptools.packages.find]
