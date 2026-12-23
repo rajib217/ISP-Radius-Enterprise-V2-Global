@@ -128,3 +128,78 @@ def test_successful_verification_sets_separate_session_and_csrf_cookies(monkeypa
     assert observed["challenge_id"] == challenge_id
     assert observed["code"] == "12345678"
     assert "12345678" not in response.text
+
+
+
+def test_session_endpoint_resolves_only_the_portal_session_cookie(monkeypatch):
+    client, _connection = _client(monkeypatch)
+    observed = {}
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.hash_subscriber_portal_token",
+        lambda token: observed.update({"token": token}) or "a" * 64,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.resolve_subscriber_portal_session",
+        lambda _connection, **kwargs: {
+            "session_id": str(uuid4()),
+            "tenant_id": str(uuid4()),
+            "subscriber_id": str(uuid4()),
+            "identity_id": str(uuid4()),
+            "csrf_token_hash": "b" * 64,
+        },
+    )
+    response = client.get(
+        "/subscriber-portal/session",
+        cookies={"subscriber_portal_session": "opaque-session-token"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"authenticated": True}
+    assert observed["token"] == "opaque-session-token"
+
+
+def test_logout_requires_double_submit_csrf_and_revokes_the_portal_session(monkeypatch):
+    client, _connection = _client(monkeypatch)
+    revoked = []
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.hash_subscriber_portal_token",
+        lambda _token: "a" * 64,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.resolve_subscriber_portal_session",
+        lambda *_args, **_kwargs: {"csrf_token_hash": "b" * 64},
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.subscriber_portal_csrf_matches",
+        lambda **kwargs: (
+            kwargs["supplied_header"] == kwargs["csrf_cookie"] == "csrf-value"
+            and kwargs["stored_hash"] == "b" * 64
+        ),
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.revoke_subscriber_portal_session",
+        lambda *_args, **_kwargs: revoked.append(True) or True,
+    )
+    cookies = {
+        "subscriber_portal_session": "opaque-session-token",
+        "subscriber_portal_csrf": "csrf-value",
+    }
+    denied = client.post(
+        "/subscriber-portal/logout",
+        cookies=cookies,
+        headers={"Origin": "https://portal.example.test"},
+    )
+    assert denied.status_code == 403
+    assert not revoked
+
+    response = client.post(
+        "/subscriber-portal/logout",
+        cookies=cookies,
+        headers={
+            "Origin": "https://portal.example.test",
+            "X-CSRF-Token": "csrf-value",
+        },
+    )
+    assert response.status_code == 204
+    assert revoked
+    assert "subscriber_portal_session" in response.headers["set-cookie"]
+    assert "Max-Age=0" in response.headers["set-cookie"]
