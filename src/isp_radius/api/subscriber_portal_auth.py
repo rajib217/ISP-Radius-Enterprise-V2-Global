@@ -17,7 +17,6 @@ from isp_radius.persistence.subscriber_portal_repository import (
     revoke_subscriber_portal_session,
 )
 from isp_radius.security.subscriber_contacts import encrypt_contact_verification_code
-from isp_radius.security.subscriber_contacts import encrypt_contact_verification_code
 from isp_radius.security.subscriber_portal_auth import (
     generate_subscriber_portal_code,
     hash_subscriber_portal_code,
