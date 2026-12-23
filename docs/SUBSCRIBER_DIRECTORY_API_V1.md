@@ -40,3 +40,9 @@ Apply migration 0051 before deploying the endpoint. It adds two indexes and does
 The response includes basic subscriber identity and status, assigned plan metadata, and a bounded newest-first audit event page. Audit history is restricted to `operator_audit_events` rows whose tenant, target type, and target ID match the authenticated tenant and requested subscriber. Only action, actor kind, operator email, timestamp, and allow-listed contact-verification metadata are exposed. Contact contents, encrypted payloads, credentials, password hashes, and arbitrary audit metadata are never returned.
 
 Audit pagination accepts 1–50 events and offsets up to 100,000. The route requires `subscribers:read`. Contact profile data remains a separate endpoint protected by `subscribers:contacts:read` and returns masked values only.
+
+## Subscriber billing history
+
+`GET /operator/subscribers/{subscriber_id}/billing-history?limit=50&offset=0` requires `billing:read` and derives tenant identity exclusively from the authenticated operator session. It returns a bounded, newest-first timeline of invoice, confirmed payment, refund, payment allocation, and allocation reversal records. Every branch is constrained to the same tenant and subscriber through the owning payment/invoice relationships. The response contains reference identifiers, status, timestamp, amount/currency, payment channel, safe reason/reference text and receipt number where available. It does not expose gateway credentials, raw provider payloads, customer contact data, journal internals, or arbitrary metadata.
+
+Pagination accepts 1–100 events and offsets up to 1,000,000. Missing or cross-tenant subscribers return 404. The API is read-only and does not create invoices, record payments, allocate credit, issue receipts, or perform refunds.
