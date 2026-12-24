@@ -135,3 +135,83 @@ def test_pdf_routes_return_private_no_store_downloads(monkeypatch):
     assert receipt_response.content == b"%PDF-receipt"
     assert receipt_response.headers["cache-control"] == "no-store"
     assert receipt_response.headers["x-content-type-options"] == "nosniff"
+
+def test_invoice_detail_returns_subscriber_scoped_line_items_and_totals():
+    invoice_id = str(uuid4())
+    invoice_row = (
+        invoice_id, str(uuid4()), "INV-2026-000042", "issued", "BDT",
+        "Subscriber Name", "subscriber-042", None, None, None, None,
+        100, 10, 5, 95, None, None, str(uuid4()), None, None, None, None,
+    )
+    line_row = (
+        str(uuid4()), 1, "Monthly internet plan", "HOME-50", "Home 50 Mbps",
+        1, 100, 10, 5, 5, 95, "BDT",
+    )
+    connection = FakeConnection(rows=[invoice_row, [line_row]])
+    client, session = _client(connection)
+
+    response = client.get(f"/subscriber-portal/invoices/{invoice_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["invoice_number"] == "INV-2026-000042"
+    assert body["customer_name"] == "Subscriber Name"
+    assert body["subtotal"] == "100"
+    assert body["discount_total"] == "10"
+    assert body["tax_total"] == "5"
+    assert body["total"] == "95"
+    assert body["lines"] == [{
+        "id": line_row[0],
+        "line_number": 1,
+        "description": "Monthly internet plan",
+        "plan_code": "HOME-50",
+        "plan_name": "Home 50 Mbps",
+        "quantity": 1,
+        "unit_price": "100",
+        "discount_amount": "10",
+        "tax_rate": 5,
+        "tax_amount": "5",
+        "line_total": "95",
+        "currency": "BDT",
+    }]
+    assert connection.statements[-1][1][1:3] == (
+        session["tenant_id"], session["subscriber_id"],
+    )
+
+
+def test_receipt_detail_returns_payment_metadata_without_other_subscriber_data():
+    receipt_id = str(uuid4())
+    receipt_row = (
+        receipt_id, "RCP-2026-000042", "payment", str(uuid4()), None,
+        str(uuid4()), 95, "BDT", "mobile_money", "bkash", "TXN-042",
+        "PAY-042", "Monthly invoice payment", "Subscriber Name",
+        "subscriber-042", "Payer Name", None, None, str(uuid4()), str(uuid4()), None,
+    )
+    connection = FakeConnection(rows=[receipt_row])
+    client, session = _client(connection)
+
+    response = client.get(f"/subscriber-portal/receipts/{receipt_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["receipt_number"] == "RCP-2026-000042"
+    assert body["amount"] == "95"
+    assert body["channel"] == "mobile_money"
+    assert body["provider"] == "bkash"
+    assert body["external_transaction_id"] == "TXN-042"
+    assert body["source_reference"] == "PAY-042"
+    assert body["payer_name_snapshot"] == "Payer Name"
+    assert body["subscriber_name_snapshot"] == "Subscriber Name"
+    assert connection.statements[-1][1][1:3] == (
+        session["tenant_id"], session["subscriber_id"],
+    )
+
+
+def test_document_lists_enforce_pagination_bounds():
+    client, _session = _client(FakeConnection())
+
+    too_large = client.get("/subscriber-portal/invoices?limit=101")
+    negative_offset = client.get("/subscriber-portal/receipts?offset=-1")
+
+    assert too_large.status_code == 422
+    assert negative_offset.status_code == 422
