@@ -58,8 +58,8 @@ Draft invoices must never be visible to subscribers. Voided invoices remain visi
 1. Identity, challenge, encrypted delivery, session, CSRF, origin, rate-limit and revocation primitives are implemented with migrations and focused tests.
 2. Tenant/subscriber-bound document repositories and APIs are implemented. Their SQL scopes every document query by both authenticated tenant and subscriber IDs, hides drafts and cross-subscriber records, and records document access audit events. API and PostgreSQL integration coverage remains a release gate.
 3. A separate subscriber-facing frontend shell and OTP sign-in flow are implemented under `frontend/src/app/portal`; they use a dedicated subscriber API client and never reuse the operator layout or API client.
-4. Mobile-first invoice and receipt list screens and authenticated PDF links are implemented. Detail views, browser-level verification, and end-to-end session/security coverage remain outstanding.
-5. Validate with PostgreSQL integration, browser tests over HTTPS, session fixation/CSRF tests, rate-limit tests, and penetration review before enabling in production.
+4. Mobile-first invoice and receipt lists, detail views, pagination, and authenticated PDF links are implemented. Backend regression tests cover invoice/receipt detail payloads, subscriber/tenant scoping, and pagination bounds.
+5. Browser-level verification of OTP login, session persistence/revocation, invoice and receipt navigation, and PDF downloads remains outstanding. Complete HTTPS staging tests, session fixation/CSRF and rate-limit validation, and penetration review before enabling in production.
 
 ## Release gates
 
