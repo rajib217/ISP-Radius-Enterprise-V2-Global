@@ -14,7 +14,7 @@ export default function PortalReceiptsPage() {
   const [error, setError] = useState("");
   useEffect(() => {
     let alive = true;
-    Promise.all([getPortalSession(), listPortalReceipts(10, offset)]).then(([, page]) => { if (alive) { setItems(page.items || []); setTotal(page.total || 0); } })
+    Promise.resolve().then(() => { if (alive) { setLoading(true); setError(""); } return Promise.all([getPortalSession(), listPortalReceipts(10, offset)]); }).then(([, page]) => { if (alive) { setItems(page.items || []); setTotal(page.total || 0); } })
       .catch((reason: unknown) => { if (!alive) return; if (reason instanceof SubscriberPortalError && reason.status === 401) router.replace("/portal/login"); else setError(reason instanceof Error ? reason.message : "Unable to load receipts."); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
