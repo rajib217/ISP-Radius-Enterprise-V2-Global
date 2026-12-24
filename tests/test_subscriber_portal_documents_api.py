@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from decimal import Decimal
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -141,11 +142,13 @@ def test_invoice_detail_returns_subscriber_scoped_line_items_and_totals():
     invoice_row = (
         invoice_id, str(uuid4()), "INV-2026-000042", "issued", "BDT",
         "Subscriber Name", "subscriber-042", None, None, None, None,
-        100, 10, 5, 95, None, None, str(uuid4()), None, None, None, None,
+        Decimal("100"), Decimal("10"), Decimal("5"), Decimal("95"),
+        None, None, str(uuid4()), None, None, None, None,
     )
     line_row = (
         str(uuid4()), 1, "Monthly internet plan", "HOME-50", "Home 50 Mbps",
-        1, 100, 10, 5, 5, 95, "BDT",
+        1, Decimal("100"), Decimal("10"), Decimal("5"),
+        Decimal("5"), Decimal("95"), "BDT",
     )
     connection = FakeConnection(rows=[invoice_row, [line_row]])
     client, session = _client(connection)
@@ -183,7 +186,7 @@ def test_receipt_detail_returns_payment_metadata_without_other_subscriber_data()
     receipt_id = str(uuid4())
     receipt_row = (
         receipt_id, "RCP-2026-000042", "payment", str(uuid4()), None,
-        str(uuid4()), 95, "BDT", "mobile_money", "bkash", "TXN-042",
+        str(uuid4()), Decimal("95"), "BDT", "mobile_money", "bkash", "TXN-042",
         "PAY-042", "Monthly invoice payment", "Subscriber Name",
         "subscriber-042", "Payer Name", None, None, str(uuid4()), str(uuid4()), None,
     )
