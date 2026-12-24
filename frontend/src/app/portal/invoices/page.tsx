@@ -14,8 +14,6 @@ export default function PortalInvoicesPage() {
   const [error, setError] = useState("");
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    setError("");
     Promise.all([getPortalSession(), listPortalInvoices(10, offset)]).then(([, page]) => { if (alive) { setItems(page.items || []); setTotal(page.total || 0); } })
       .catch((reason: unknown) => { if (!alive) return; if (reason instanceof SubscriberPortalError && reason.status === 401) router.replace("/portal/login"); else setError(reason instanceof Error ? reason.message : "Unable to load invoices."); })
       .finally(() => { if (alive) setLoading(false); });
