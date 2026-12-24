@@ -1,4 +1,5 @@
 """Public subscriber-portal OTP sign-in API, isolated from operator sessions."""
+
 from __future__ import annotations
 
 import json
