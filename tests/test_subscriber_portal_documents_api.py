@@ -172,7 +172,7 @@ def test_invoice_detail_returns_subscriber_scoped_line_items_and_totals():
         "quantity": 1,
         "unit_price": "100",
         "discount_amount": "10",
-        "tax_rate": 5,
+        "tax_rate": "5",
         "tax_amount": "5",
         "line_total": "95",
         "currency": "BDT",
