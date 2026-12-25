@@ -1,0 +1,38 @@
+name: Generate frontend lockfile
+
+on:
+  push:
+    branches: ['feature/frontend-foundation']
+    paths:
+      - '.github/workflows/generate-frontend-lockfile.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/frontend-foundation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate npm lockfile from pinned package manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit generated lockfile
+        working-directory: .
+        run: |
+          if git status --short -- frontend/package-lock.json | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add frontend/package-lock.json
+            git commit -m "Add reproducible frontend npm lockfile"
+            git push origin HEAD:feature/frontend-foundation
+          else
+            echo "Lockfile is already current."
+          fi
