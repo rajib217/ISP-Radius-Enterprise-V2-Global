@@ -139,7 +139,7 @@ def create_subscriber_portal_auth_router(
             secure=secure, httponly=True, samesite="strict",
         )
         response.delete_cookie(
-            "subscriber_portal_csrf", path="/subscriber-portal",
+            "subscriber_portal_csrf", path="/",
             secure=secure, httponly=False, samesite="strict",
         )
         response.headers["Cache-Control"] = "no-store"
