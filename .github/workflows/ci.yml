@@ -102,6 +102,8 @@ jobs:
           node-version: 22
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
+      - name: Run deterministic frontend contract tests
+        run: npm test
       - name: Lint frontend
         run: npm run lint
       - name: Type-check frontend
