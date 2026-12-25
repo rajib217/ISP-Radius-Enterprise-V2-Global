@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const invoice = {
+  id: "inv-test-001",
+  invoice_number: "INV-TEST-001",
+  status: "issued",
+  currency: "BDT",
+  issue_date: "2026-12-01",
+  due_date: "2026-12-10",
+  total: "1250.00",
+  subtotal: "1200.00",
+  discount_total: "0.00",
+  tax_total: "50.00",
+  customer_name: "Test Subscriber",
+  customer_username: "subscriber-001",
+  service_period_start: "2026-12-01",
+  service_period_end: "2026-12-31",
+  lines: [{
+    id: "line-001",
+    description: "Monthly broadband service",
+    quantity: "1",
+    unit_price: "1200.00",
+    tax_amount: "50.00",
+    line_total: "1250.00",
+    currency: "BDT",
+  }],
+};
+
+const receipt = {
+  id: "receipt-test-001",
+  receipt_number: "RCT-TEST-001",
+  status: "recorded",
+  currency: "BDT",
+  amount: "1250.00",
+  issued_at: "2026-12-02T10:00:00Z",
+  source_type: "payment",
+  channel: "mobile_banking",
+  provider: "TestPay",
+  source_reference: "PAY-REF-001",
+  external_transaction_id: "TX-001",
+  payer_name_snapshot: "Test Subscriber",
+};
+
+async function mockDashboard(page: Page) {
+  await page.route("**/subscriber-portal/session", (route) =>
+    route.fulfill({ json: { authenticated: true } }),
+  );
+  await page.route("**/subscriber-portal/invoices*", (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/pdf")) {
+      return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-test" });
+    }
+    return route.fulfill({ json: { items: [invoice], total: 1, limit: 10, offset: 0 } });
+  });
+  await page.route("**/subscriber-portal/receipts*", (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/pdf")) {
+      return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-test" });
+    }
+    return route.fulfill({ json: { items: [receipt], total: 1, limit: 10, offset: 0 } });
+  });
+}
+
+test("subscriber signs in with an OTP and reaches the private portal dashboard", async ({ page }) => {
+  await mockDashboard(page);
+  await page.route("**/subscriber-portal/login/challenge", (route) =>
+    route.fulfill({ json: { status: "accepted", challenge_id: "challenge-test", message: "If the account is eligible, a code will be sent." } }),
+  );
+  await page.route("**/subscriber-portal/login/verify", (route) =>
+    route.fulfill({ json: { status: "verified", expires_at: "2026-12-25T13:00:00Z" } }),
+  );
+
+  await page.goto("/portal/login");
+  await page.getByLabel("Provider workspace").fill("test-provider");
+  await page.getByLabel("Subscriber username").fill("subscriber-001");
+  await page.getByRole("button", { name: /continue with one-time code/i }).click();
+  await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+  await page.getByLabel("One-time verification code").fill("123456");
+  await page.getByRole("button", { name: /verify and sign in/i }).click();
+
+  await expect(page).toHaveURL(/\/portal$/);
+  await expect(page.getByRole("heading", { name: "Your service at a glance" })).toBeVisible();
+  await expect(page.getByText("INV-TEST-001")).toBeVisible();
+  await expect(page.getByText("RCT-TEST-001")).toBeVisible();
+});
+
+test("invoice list opens a subscriber-scoped invoice detail and exposes its PDF route", async ({ page }) => {
+  await mockDashboard(page);
+  await page.route("**/subscriber-portal/invoices/inv-test-001", (route) =>
+    route.fulfill({ json: invoice }),
+  );
+
+  await page.goto("/portal/invoices");
+  await page.getByRole("link", { name: "INV-TEST-001" }).click();
+
+  await expect(page).toHaveURL(/\/portal\/invoices\/inv-test-001$/);
+  await expect(page.getByText("Monthly broadband service")).toBeVisible();
+  await expect(page.getByText("Test Subscriber")).toBeVisible();
+  await expect(page.getByRole("link", { name: /download pdf/i })).toHaveAttribute(
+    "href",
+    "/subscriber-portal/invoices/inv-test-001/pdf",
+  );
+});
+
+test("receipt detail displays payment metadata and its PDF route", async ({ page }) => {
+  await page.route("**/subscriber-portal/receipts/receipt-test-001", (route) =>
+    route.fulfill({ json: receipt }),
+  );
+
+  await page.goto("/portal/receipts/receipt-test-001");
+  await expect(page.getByRole("heading", { name: "RCT-TEST-001" })).toBeVisible();
+  await expect(page.getByText("TestPay")).toBeVisible();
+  await expect(page.getByText("TX-001")).toBeVisible();
+  await expect(page.getByRole("link", { name: /download pdf/i })).toHaveAttribute(
+    "href",
+    "/subscriber-portal/receipts/receipt-test-001/pdf",
+  );
+});
+
+test("expired subscriber session redirects to the portal sign-in page", async ({ page }) => {
+  await page.route("**/subscriber-portal/session", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Unauthenticated" } }),
+  );
+  await page.route("**/subscriber-portal/invoices*", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Unauthenticated" } }),
+  );
+  await page.route("**/subscriber-portal/receipts*", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Unauthenticated" } }),
+  );
+
+  await page.goto("/portal");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
+});
+
+test("sign out sends the readable CSRF cookie in the logout request", async ({ page, context }) => {
+  await mockDashboard(page);
+  await context.addCookies([{
+    name: "subscriber_portal_csrf",
+    value: "csrf-test-token",
+    url: "http://127.0.0.1:3000",
+    sameSite: "Lax",
+  }]);
+  let csrfHeader = "";
+  await page.route("**/subscriber-portal/logout", async (route) => {
+    csrfHeader = route.request().headers()["x-csrf-token"] || "";
+    await route.fulfill({ status: 204, body: "" });
+  });
+
+  await page.goto("/portal");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/portal\/login$/);
+  expect(csrfHeader).toBe("csrf-test-token");
+});
