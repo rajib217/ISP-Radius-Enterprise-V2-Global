@@ -1,6 +1,6 @@
 # Subscriber Portal Identity and Session Foundation V1
 
-Status: identity/session foundation (0056), encrypted OTP delivery (0057), public challenge/verify API and dedicated delivery worker are implemented. The reusable authenticated-route dependency and tenant/subscriber-bound invoice and receipt read APIs are implemented. The separate customer frontend and production rollout validation remain outstanding.
+Status: migrations 0056/0057, subscriber OTP authentication/session APIs, encrypted OTP delivery worker, reusable authenticated-session dependency, tenant/subscriber-bound invoice and receipt detail/list/PDF APIs, and the separate `/portal` frontend are implemented. Production rollout remains gated on HTTPS staging verification and security review.
 
 ## Security boundary
 
@@ -30,7 +30,7 @@ The migration deliberately does not create identities automatically or enable cu
 - Session resolution rechecks the identity, current contact-profile version and verified channel. Contact changes revoke sessions/challenges through the database trigger. Rebinding an identity requires the new contact version to be verified first.
 - Focused cryptographic tests are in `tests/test_subscriber_portal_auth.py`.
 
-These components provide OTP challenge and verification endpoints plus encrypted delivery. The public API is mounted at `POST /subscriber-portal/login/challenge`, `POST /subscriber-portal/login/verify`, `GET /subscriber-portal/session` and `POST /subscriber-portal/logout`. Challenge responses are generic for eligible and ineligible usernames; the API applies a separate IP rate-limit bucket and the repository enforces a per-identity issuance limit. Verification sets independent Secure/HttpOnly session and CSRF cookies. Session inspection resolves the opaque cookie against its stored digest and rechecks tenant, subscriber, identity, contact version, subscriber status, idle timeout and expiry. Logout requires Origin validation and double-submit CSRF validation, revokes the session and clears both cookies. Customer document routes and a reusable authenticated-route dependency are not enabled yet.
+These components provide OTP challenge and verification endpoints plus encrypted delivery. The public API is mounted at `POST /subscriber-portal/login/challenge`, `POST /subscriber-portal/login/verify`, `GET /subscriber-portal/session` and `POST /subscriber-portal/logout`. Challenge responses are generic for eligible and ineligible usernames; the API applies a separate IP rate-limit bucket and the repository enforces a per-identity issuance limit. Verification sets independent Secure/HttpOnly session and CSRF cookies. Session inspection resolves the opaque cookie against its stored digest and rechecks tenant, subscriber, identity, contact version, subscriber status, idle timeout and expiry. Logout requires Origin validation and double-submit CSRF validation, revokes the session and clears both cookies. The reusable authenticated-session dependency and customer invoice/receipt list, detail and PDF routes are implemented and mounted separately from operator APIs.
 
 ## Required application behavior
 
@@ -43,17 +43,16 @@ These components provide OTP challenge and verification endpoints plus encrypted
 7. Add separate subscriber-portal rate-limit buckets. Do not reuse operator rate-limit identities or operator session middleware.
 8. Audit enrollment, challenge issue/consume/failure, login, logout, revocation and document access. Never log tokens, OTPs, full contact details or document contents.
 
-## Next implementation steps
+## Implemented application and frontend scope
 
-- Add repository operations for explicit enrollment, challenge lifecycle, session creation/resolution/revocation and audit insertion.
-- Add independent security primitives and FastAPI dependencies for subscriber sessions, origin checks and CSRF.
-- Wire subscriber-portal rate limits independently from `/operator/*`.
-- Add PostgreSQL integration and API security tests before implementing invoice/receipt document endpoints.
-- Build a separate subscriber frontend and API client. Do not reuse the operator shell or API client.
+- Explicit identity enrollment, challenge lifecycle, server-side sessions, revocation, audit events, Origin checks, CSRF validation and independent subscriber-portal rate limits are implemented.
+- Tenant/subscriber-scoped invoice and receipt list, detail and PDF endpoints are implemented. Draft invoices are excluded and cross-subscriber document lookups are not disclosed.
+- The separate `/portal` frontend provides OTP sign-in, account overview, paginated invoice and receipt lists, detail views and authenticated PDF links. It uses a dedicated API client and does not reuse the operator session or API client.
+- CI currently covers backend tests, Ruff, frontend lint/type-check/build, Ubuntu 24.04 FreeRADIUS packages and FreeRADIUS REST integration. Browser-level verification against HTTPS staging remains outstanding.
 
 ## Release gate
 
-Migration 0056 is schema only. No customer billing-data access is available until repository, API, delivery, audit, isolation and browser security tests pass. Do not enable billing-document access in production based on the migrations alone.
+The implementation is present, but production exposure still requires HTTPS staging validation of real OTP delivery, Secure/HttpOnly cookie behavior, Origin and CSRF enforcement, rate limits, session expiry/revocation, cross-tenant and cross-subscriber isolation, and invoice/receipt PDF authorization. Do not treat passing CI unit/integration checks as a substitute for this browser and deployment verification.
 
 
 ## Migration 0057: encrypted login delivery queue
