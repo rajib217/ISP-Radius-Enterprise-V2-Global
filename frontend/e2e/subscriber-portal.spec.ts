@@ -206,3 +206,50 @@ test("a document not available to the subscriber shows a non-disclosing not-foun
   await expect(page.getByText(/subscriber|tenant/i)).toHaveCount(0);
 });
 
+test("invoice and receipt detail routes redirect when the subscriber session expires", async ({ page }) => {
+  await page.route("**/subscriber-portal/invoices/inv-expired", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Unauthenticated" } }),
+  );
+  await page.route("**/subscriber-portal/receipts/receipt-expired", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Unauthenticated" } }),
+  );
+
+  await page.goto("/portal/invoices/inv-expired");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
+
+  await page.goto("/portal/receipts/receipt-expired");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
+});
+
+test("OTP challenge confirmation does not reveal whether a subscriber identity exists", async ({ page }) => {
+  const submittedIdentities: Array<{ tenant_slug: string; username: string }> = [];
+  await page.route("**/subscriber-portal/login/challenge", async (route) => {
+    submittedIdentities.push(route.request().postDataJSON() as { tenant_slug: string; username: string });
+    await route.fulfill({
+      status: 202,
+      json: {
+        status: "accepted",
+        challenge_id: "challenge-generic",
+        message: "If the account is eligible, a code will be sent.",
+      },
+    });
+  });
+
+  for (const username of ["known-subscriber", "unknown-subscriber"]) {
+    await page.goto("/portal/login");
+    await page.getByLabel("Provider workspace").fill("test-provider");
+    await page.getByLabel("Subscriber username").fill(username);
+    await page.getByRole("button", { name: /continue with one-time code/i }).click();
+    await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+    await expect(page.getByText("Enter the one-time code sent to your verified contact. The code expires after five minutes.")).toBeVisible();
+  }
+
+  expect(submittedIdentities.map((identity) => identity.username)).toEqual([
+    "known-subscriber",
+    "unknown-subscriber",
+  ]);
+  expect(submittedIdentities.every((identity) => identity.tenant_slug === "test-provider")).toBe(true);
+});
+
