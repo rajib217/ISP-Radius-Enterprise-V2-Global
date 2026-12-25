@@ -90,7 +90,7 @@ jobs:
 
   frontend-quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: frontend
@@ -104,6 +104,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run deterministic frontend contract tests
         run: npm test
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Run subscriber portal browser tests
+        run: npm run test:e2e
       - name: Lint frontend
         run: npm run lint
       - name: Type-check frontend
