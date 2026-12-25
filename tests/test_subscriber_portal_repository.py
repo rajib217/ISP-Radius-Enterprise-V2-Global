@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 
 from isp_radius.persistence.subscriber_portal_repository import (
+    record_subscriber_portal_document_access,
     resolve_subscriber_portal_session,
     revoke_subscriber_portal_session,
 )
@@ -114,11 +115,6 @@ def test_session_revocation_rejects_invalid_token_hash_before_database_access():
         revoke_subscriber_portal_session(connection, token_hash="g" * 64)
 
     assert connection.calls == []
-
-
-from isp_radius.persistence.subscriber_portal_repository import (
-    record_subscriber_portal_document_access,
-)
 
 
 def test_document_access_audit_truncates_untrusted_request_metadata():
