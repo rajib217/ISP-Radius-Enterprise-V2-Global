@@ -1,0 +1,34 @@
+name: Add Playwright dependency
+
+on:
+  push:
+    branches: ['feature/frontend-foundation']
+    paths:
+      - '.github/workflows/add-playwright-dependency.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  dependency:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/frontend-foundation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Add pinned Playwright test dependency and update lockfile
+        run: npm install --save-dev @playwright/test --no-audit --no-fund
+      - name: Commit dependency manifest and lockfile
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/package.json frontend/package-lock.json
+          git commit -m "Add Playwright browser test dependency"
+          git push origin HEAD:feature/frontend-foundation
