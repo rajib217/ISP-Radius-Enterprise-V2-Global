@@ -269,7 +269,7 @@ def create_subscriber_portal_auth_router(
         response.set_cookie(
             "subscriber_portal_csrf", tokens.csrf_token,
             max_age=12 * 60 * 60, httponly=False, secure=secure,
-            samesite="strict", path="/subscriber-portal",
+            samesite="strict", path="/",
         )
         response.headers["Cache-Control"] = "no-store"
         return {"status": "authenticated", "expires_at": tokens.expires_at.isoformat()}
