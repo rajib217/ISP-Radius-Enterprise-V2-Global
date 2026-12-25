@@ -114,3 +114,57 @@ def test_session_revocation_rejects_invalid_token_hash_before_database_access():
         revoke_subscriber_portal_session(connection, token_hash="g" * 64)
 
     assert connection.calls == []
+
+
+from isp_radius.persistence.subscriber_portal_repository import (
+    record_subscriber_portal_document_access,
+)
+
+
+def test_document_access_audit_truncates_untrusted_request_metadata():
+    connection = FakeConnection([FakeResult()])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+    record_subscriber_portal_document_access(
+        connection,
+        session=session,
+        action="subscriber_portal.invoice.pdf",
+        remote_ip="192.0.2.10",
+        user_agent="u" * 600,
+        correlation_id="c" * 160,
+    )
+
+    query, params = connection.calls[0]
+    assert "INSERT INTO subscriber_portal_audit_events" in query
+    assert params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.invoice.pdf",
+    )
+    assert params[5] == "192.0.2.10"
+    assert params[6] == "u" * 512
+    assert params[7] == "c" * 128
+
+
+def test_document_access_audit_rejects_unrecognized_action_before_database_access():
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(ValueError, match="unsupported subscriber portal audit action"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.admin.export",
+            remote_ip=None,
+            user_agent=None,
+        )
+
+    assert connection.calls == []
