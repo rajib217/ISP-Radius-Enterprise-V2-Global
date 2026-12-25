@@ -36,7 +36,19 @@ The initial sign-in, MFA verification, protected-route session check and CSRF-pr
 
 ## Current scope
 
-The overview is a presentation foundation. Metrics and activity remain explicitly unavailable until authenticated backend endpoints are connected. It does not implement authentication, authorization, tenant selection, payment actions, subscriber operations or network commands.
+The operator console and subscriber portal are separate application surfaces with separate API clients and session boundaries.
+
+- Operator routes include the overview, sign-in/MFA, subscriber directory/detail, invoice detail, receipt detail and session monitoring workspaces. Backend permissions and operator session cookies remain authoritative.
+- Subscriber routes live under `/portal`: OTP sign-in, account overview, paginated invoices and receipts, invoice/receipt details and private PDF downloads.
+- The subscriber portal uses `subscriber-portal-api.ts` and the `/subscriber-portal/*` API. It must never reuse operator cookies, RADIUS credentials, or operator API endpoints.
+- Subscriber tenant and subscriber scope are derived by the backend from the subscriber session. The browser must not submit trusted tenant or subscriber IDs.
+- The overview still contains presentation-only metrics where explicitly marked unavailable. Do not present mock values as live billing or network data.
+
+## Subscriber portal deployment
+
+The subscriber portal requires a same-origin HTTPS reverse proxy for the frontend and `/subscriber-portal/*` API routes. Configure the backend's exact `SUBSCRIBER_PORTAL_ALLOWED_ORIGINS`, keep `SUBSCRIBER_PORTAL_COOKIE_SECURE=true`, provision the independent `SUBSCRIBER_PORTAL_LOGIN_PEPPER`, and configure subscriber-contact KMS access plus the existing SMTP/SMS transport. Install and enable `deploy/systemd/isp-radius-subscriber-portal-login-worker.service` only after those dependencies and database permissions are ready.
+
+Before production exposure, verify real OTP delivery, session persistence and revocation, Origin/CSRF enforcement, rate limits, subscriber isolation, and invoice/receipt PDF downloads in an HTTPS staging environment. Passing CI is necessary but does not replace this browser-level release gate.
 
 ## Mandatory integration rules
 
