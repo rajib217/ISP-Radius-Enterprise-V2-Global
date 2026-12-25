@@ -128,7 +128,7 @@ def test_successful_verification_sets_separate_session_and_csrf_cookies(monkeypa
     csrf_cookie = next(value for value in response.headers.get_list("set-cookie") if value.startswith("subscriber_portal_csrf="))
     assert "Path=/;" in csrf_cookie
     assert "HttpOnly" not in csrf_cookie
-    observed["challenge_id"] == challenge_id
+    assert observed["challenge_id"] == challenge_id
     assert observed["code"] == "12345678"
     assert "12345678" not in response.text
 
