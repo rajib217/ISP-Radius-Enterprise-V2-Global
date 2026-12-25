@@ -150,3 +150,59 @@ test("sign out sends the readable CSRF cookie in the logout request", async ({ p
   await expect(page).toHaveURL(/\/portal\/login$/);
   expect(csrfHeader).toBe("csrf-test-token");
 });
+
+test("OTP verification rate limits show a safe retry message", async ({ page }) => {
+  await page.route("**/subscriber-portal/login/challenge", (route) =>
+    route.fulfill({ json: { status: "accepted", challenge_id: "challenge-rate-limited", message: "If the account is eligible, a code will be sent." } }),
+  );
+  await page.route("**/subscriber-portal/login/verify", (route) =>
+    route.fulfill({ status: 429, json: { detail: "Rate limit exceeded" } }),
+  );
+
+  await page.goto("/portal/login");
+  await page.getByLabel("Provider workspace").fill("test-provider");
+  await page.getByLabel("Subscriber username").fill("subscriber-001");
+  await page.getByRole("button", { name: /continue with one-time code/i }).click();
+  await page.getByLabel("One-time verification code").fill("123456");
+  await page.getByRole("button", { name: /verify and sign in/i }).click();
+
+  await expect(page.getByRole("alert")).toHaveText("Too many attempts. Please wait before trying again.");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+});
+
+test("invoice pagination requests the next page and preserves the server total", async ({ page }) => {
+  await mockDashboard(page);
+  const requestedOffsets: string[] = [];
+  await page.route("**/subscriber-portal/invoices?*", async (route) => {
+    const url = new URL(route.request().url());
+    requestedOffsets.push(url.searchParams.get("offset") || "0");
+    const offset = Number(url.searchParams.get("offset") || 0);
+    await route.fulfill({
+      json: {
+        items: offset === 0 ? [invoice] : [{ ...invoice, id: "inv-test-002", invoice_number: "INV-TEST-002" }],
+        total: 11,
+        limit: 10,
+        offset,
+      },
+    });
+  });
+
+  await page.goto("/portal/invoices");
+  await expect(page.getByText("Showing 1–10 of 11")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("INV-TEST-002")).toBeVisible();
+  await expect(page.getByText("Showing 11–11 of 11")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(requestedOffsets).toEqual(["0", "10"]);
+});
+
+test("a document not available to the subscriber shows a non-disclosing not-found message", async ({ page }) => {
+  await page.route("**/subscriber-portal/invoices/inv-not-owned", (route) =>
+    route.fulfill({ status: 404, json: { detail: "Not found" } }),
+  );
+
+  await page.goto("/portal/invoices/inv-not-owned");
+  await expect(page.getByRole("alert")).toHaveText("The requested document was not found.");
+  await expect(page.getByText(/subscriber|tenant/i)).toHaveCount(0);
+});
+
