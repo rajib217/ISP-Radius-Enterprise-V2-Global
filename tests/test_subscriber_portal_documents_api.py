@@ -251,3 +251,61 @@ def test_draft_invoice_pdf_is_not_disclosed_or_rendered(monkeypatch):
     query, params = connection.statements[0]
     assert "tenant_id = %s AND subscriber_id = %s AND id = %s" in query
     assert params == (session["tenant_id"], session["subscriber_id"], invoice_id)
+
+
+
+def test_invoice_list_audit_records_session_and_request_metadata():
+    connection = FakeConnection()
+    client, session = _client(connection)
+
+    response = client.get(
+        "/subscriber-portal/invoices",
+        headers={
+            "User-Agent": "subscriber-portal-test",
+            "X-Request-ID": "request-portal-001",
+        },
+    )
+
+    assert response.status_code == 200
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.invoice.list",
+    )
+    assert audit_params[5] == "testclient"
+    assert audit_params[6] == "subscriber-portal-test"
+    assert audit_params[7] == "request-portal-001"
+
+
+def test_receipt_pdf_audit_is_written_before_download(monkeypatch):
+    receipt_id = str(uuid4())
+    receipt_row = (
+        receipt_id, "RCP-2026-000099", "payment", str(uuid4()), None,
+        str(uuid4()), 100, "BDT", "cash", None, None, "PAY-99", "Payment",
+        "Subscriber", "subscriber-99", None, None, None, None, str(uuid4()), None,
+    )
+    connection = FakeConnection(rows=[receipt_row])
+    client, session = _client(connection)
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_documents.render_receipt_pdf",
+        lambda _receipt: b"%PDF-audited",
+    )
+
+    response = client.get(
+        f"/subscriber-portal/receipts/{receipt_id}/pdf",
+        headers={"X-Request-ID": "receipt-pdf-audit"},
+    )
+
+    assert response.status_code == 200
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.receipt.pdf",
+    )
+    assert audit_params[7] == "receipt-pdf-audit"
