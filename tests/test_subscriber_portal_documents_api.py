@@ -129,6 +129,8 @@ def test_pdf_routes_return_private_no_store_downloads(monkeypatch):
     assert invoice_response.content == b"%PDF-invoice"
     assert invoice_response.headers["cache-control"] == "no-store"
     assert invoice_response.headers["x-content-type-options"] == "nosniff"
+    assert invoice_response.headers["content-type"] == "application/pdf"
+    assert invoice_response.headers["content-security-policy"] == "default-src 'none'; sandbox"
     assert invoice_response.headers["content-disposition"].endswith(
         'filename="invoice-INV-2026-000001.pdf"'
     )
@@ -136,6 +138,11 @@ def test_pdf_routes_return_private_no_store_downloads(monkeypatch):
     assert receipt_response.content == b"%PDF-receipt"
     assert receipt_response.headers["cache-control"] == "no-store"
     assert receipt_response.headers["x-content-type-options"] == "nosniff"
+    assert receipt_response.headers["content-type"] == "application/pdf"
+    assert receipt_response.headers["content-security-policy"] == "default-src 'none'; sandbox"
+    assert receipt_response.headers["content-disposition"].endswith(
+        'filename="receipt-RCP-2026-000001.pdf"'
+    )
 
 def test_invoice_detail_returns_subscriber_scoped_line_items_and_totals():
     invoice_id = str(uuid4())
@@ -218,3 +225,29 @@ def test_document_lists_enforce_pagination_bounds():
 
     assert too_large.status_code == 422
     assert negative_offset.status_code == 422
+
+
+
+def test_draft_invoice_pdf_is_not_disclosed_or_rendered(monkeypatch):
+    invoice_id = str(uuid4())
+    draft_invoice = (
+        invoice_id, str(uuid4()), "INV-DRAFT-000001", "draft", "BDT",
+        "Subscriber", "subscriber-draft", None, None, None, None,
+        100, 0, 0, 100, None, None, str(uuid4()), None, None, None, None,
+    )
+    connection = FakeConnection(rows=[draft_invoice])
+    client, session = _client(connection)
+    rendered = []
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_documents.render_invoice_pdf",
+        lambda invoice: rendered.append(invoice) or b"%PDF-should-not-render",
+    )
+
+    response = client.get(f"/subscriber-portal/invoices/{invoice_id}/pdf")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Invoice not found"}
+    assert rendered == []
+    query, params = connection.statements[0]
+    assert "tenant_id = %s AND subscriber_id = %s AND id = %s" in query
+    assert params == (session["tenant_id"], session["subscriber_id"], invoice_id)
