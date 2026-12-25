@@ -125,7 +125,13 @@ def test_successful_verification_sets_separate_session_and_csrf_cookies(monkeypa
     assert response.json()["status"] == "authenticated"
     assert "subscriber_portal_session" in response.cookies
     assert "subscriber_portal_csrf" in response.cookies
-    csrf_cookie = next(value for value in response.headers.get_list("set-cookie") if value.startswith("subscriber_portal_csrf="))
+    set_cookies = response.headers.get_list("set-cookie")
+    session_cookie = next(value for value in set_cookies if value.startswith("subscriber_portal_session="))
+    csrf_cookie = next(
+        value for value in set_cookies if value.startswith("subscriber_portal_csrf=")
+    )
+    assert "Path=/subscriber-portal;" in session_cookie
+    assert "HttpOnly" in session_cookie
     assert "Path=/;" in csrf_cookie
     assert "HttpOnly" not in csrf_cookie
     assert observed["challenge_id"] == challenge_id
