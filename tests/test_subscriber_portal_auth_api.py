@@ -282,3 +282,58 @@ def test_reusable_portal_session_dependency_resolves_server_side_cookie(monkeypa
     assert response.status_code == 200
     assert response.json() == {"subscriber_id": expected["subscriber_id"]}
     assert observed == {"token": "opaque-session", "token_hash": "d" * 64}
+
+def test_known_and_unknown_subscribers_receive_indistinguishable_challenge_payloads(monkeypatch):
+    client, _connection = _client(monkeypatch)
+    identity = {
+        "id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "channel": "email",
+        "contact_version": 2,
+    }
+    queued = []
+
+    def find_identity(_connection, *, tenant_slug, username):
+        assert tenant_slug == "example-isp"
+        return identity if username == "known-subscriber" else None
+
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.find_active_subscriber_portal_identity_by_username",
+        find_identity,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.generate_subscriber_portal_code",
+        lambda: "12345678",
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.hash_subscriber_portal_code",
+        lambda *_args, **_kwargs: "a" * 64,
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.encrypt_contact_verification_code",
+        lambda *_args, **_kwargs: b"encrypted-code",
+    )
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_auth.create_subscriber_portal_login_challenge",
+        lambda _connection, **kwargs: queued.append(kwargs),
+    )
+
+    responses = []
+    for username in ("known-subscriber", "unknown-subscriber"):
+        response = client.post(
+            "/subscriber-portal/login/challenge",
+            json={"tenant_slug": "example-isp", "username": username},
+            headers={"Origin": "https://portal.example.test"},
+        )
+        responses.append(response)
+
+    assert [response.status_code for response in responses] == [202, 202]
+    payloads = [response.json() for response in responses]
+    assert {key: value for key, value in payloads[0].items() if key != "challenge_id"} == {
+        key: value for key, value in payloads[1].items() if key != "challenge_id"
+    }
+    assert payloads[0]["challenge_id"] != payloads[1]["challenge_id"]
+    assert "known-subscriber" not in responses[0].text
+    assert "unknown-subscriber" not in responses[1].text
+    assert len(queued) == 1
