@@ -253,3 +253,25 @@ test("OTP challenge confirmation does not reveal whether a subscriber identity e
   expect(submittedIdentities.every((identity) => identity.tenant_slug === "test-provider")).toBe(true);
 });
 
+test("invoice detail shows a generic authorization error without exposing ownership details", async ({ page }) => {
+  await page.route("**/subscriber-portal/invoices/inv-forbidden", (route) =>
+    route.fulfill({ status: 403, json: { detail: "Forbidden" } }),
+  );
+
+  await page.goto("/portal/invoices/inv-forbidden");
+  await expect(page.locator("p[role=alert]")).toHaveText("This request could not be authorized.");
+  await expect(page.getByText(/tenant|subscriber id|owner/i)).toHaveCount(0);
+});
+
+test("a rejected logout keeps the subscriber on the portal and shows a safe error", async ({ page }) => {
+  await mockDashboard(page);
+  await page.route("**/subscriber-portal/logout", (route) =>
+    route.fulfill({ status: 403, json: { detail: "CSRF validation failed" } }),
+  );
+
+  await page.goto("/portal");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.locator("p[role=alert]")).toHaveText("This request could not be authorized.");
+  await expect(page).toHaveURL(/\/portal$/);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
+});
