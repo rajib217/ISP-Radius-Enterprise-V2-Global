@@ -166,7 +166,7 @@ test("OTP verification rate limits show a safe retry message", async ({ page }) 
   await page.getByLabel("One-time verification code").fill("123456");
   await page.getByRole("button", { name: /verify and sign in/i }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("Too many attempts. Please wait before trying again.");
+  await expect(page.locator("p[role=alert]")).toHaveText("Too many attempts. Please wait before trying again.");
   await expect(page).toHaveURL(/\/portal\/login$/);
 });
 
@@ -189,10 +189,10 @@ test("invoice pagination requests the next page and preserves the server total",
 
   await page.goto("/portal/invoices");
   await expect(page.getByText("Showing 1–10 of 11")).toBeVisible();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("INV-TEST-002")).toBeVisible();
   await expect(page.getByText("Showing 11–11 of 11")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
   expect(requestedOffsets).toEqual(["0", "10"]);
 });
 
@@ -202,7 +202,7 @@ test("a document not available to the subscriber shows a non-disclosing not-foun
   );
 
   await page.goto("/portal/invoices/inv-not-owned");
-  await expect(page.getByRole("alert")).toHaveText("The requested document was not found.");
+  await expect(page.locator("p[role=alert]")).toHaveText("The requested document was not found.");
   await expect(page.getByText(/subscriber|tenant/i)).toHaveCount(0);
 });
 
