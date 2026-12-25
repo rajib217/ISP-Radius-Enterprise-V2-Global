@@ -309,3 +309,78 @@ def test_receipt_pdf_audit_is_written_before_download(monkeypatch):
         "subscriber_portal.receipt.pdf",
     )
     assert audit_params[7] == "receipt-pdf-audit"
+
+
+def test_receipt_list_audit_records_request_context():
+    connection = FakeConnection()
+    client, session = _client(connection)
+
+    response = client.get(
+        "/subscriber-portal/receipts",
+        headers={"User-Agent": "receipt-list-agent", "X-Request-ID": "receipt-list-001"},
+    )
+
+    assert response.status_code == 200
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.receipt.list",
+    )
+    assert audit_params[6:] == ("receipt-list-agent", "receipt-list-001")
+
+
+def test_invoice_detail_audit_records_read_action():
+    invoice_id = str(uuid4())
+    invoice_row = (
+        invoice_id, str(uuid4()), "INV-2026-000051", "issued", "BDT",
+        "Subscriber", "subscriber-051", None, None, None, None,
+        100, 0, 0, 100, None, None, str(uuid4()), None, None, None, None,
+    )
+    connection = FakeConnection(rows=[invoice_row, []])
+    client, session = _client(connection)
+
+    response = client.get(
+        f"/subscriber-portal/invoices/{invoice_id}",
+        headers={"X-Request-ID": "invoice-read-051"},
+    )
+
+    assert response.status_code == 200
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.invoice.read",
+    )
+    assert audit_params[7] == "invoice-read-051"
+
+
+def test_receipt_detail_audit_records_read_action():
+    receipt_id = str(uuid4())
+    receipt_row = (
+        receipt_id, "RCP-2026-000051", "payment", str(uuid4()), None,
+        str(uuid4()), 100, "BDT", "cash", None, None, "PAY-051", "Payment",
+        "Subscriber", "subscriber-051", None, None, None, None, str(uuid4()), None,
+    )
+    connection = FakeConnection(rows=[receipt_row])
+    client, session = _client(connection)
+
+    response = client.get(
+        f"/subscriber-portal/receipts/{receipt_id}",
+        headers={"X-Request-ID": "receipt-read-051"},
+    )
+
+    assert response.status_code == 200
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.receipt.read",
+    )
+    assert audit_params[7] == "receipt-read-051"
