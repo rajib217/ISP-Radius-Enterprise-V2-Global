@@ -26,7 +26,6 @@ from isp_radius.security.subscriber_portal_auth import (
     subscriber_portal_csrf_matches,
 )
 
-
 _GENERIC_CHALLENGE_MESSAGE = (
     "If the account is eligible, a sign-in code will be sent to its verified contact method."
 )
