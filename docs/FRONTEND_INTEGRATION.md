@@ -39,7 +39,7 @@ Follow [Enterprise UI/UX Design System](UI_UX_DESIGN_SYSTEM.md): accessible tabl
 
 
 
-See [Subscriber Portal Identity and Session Foundation V1](SUBSCRIBER_PORTAL_IDENTITY_SESSION_V1.md) for the database identity/session boundary. Migration 0056 is schema-only; customer authentication and portal routes remain disabled until their security implementation and tests are complete.
+See [Subscriber Portal Identity and Session Foundation V1](SUBSCRIBER_PORTAL_IDENTITY_SESSION_V1.md) for the database identity/session boundary. Migrations 0056 and 0057, subscriber OTP authentication/session APIs, the dedicated subscriber login-delivery worker, and `/portal` frontend routes are implemented. Keep production exposure gated on HTTPS staging verification of OTP delivery, session/CSRF behavior, subscriber isolation, and invoice/receipt PDF downloads.
 
 ## Subscriber billing document access boundary
 
