@@ -125,7 +125,10 @@ def test_successful_verification_sets_separate_session_and_csrf_cookies(monkeypa
     assert response.json()["status"] == "authenticated"
     assert "subscriber_portal_session" in response.cookies
     assert "subscriber_portal_csrf" in response.cookies
-    assert observed["challenge_id"] == challenge_id
+    csrf_cookie = next(value for value in response.headers.get_list("set-cookie") if value.startswith("subscriber_portal_csrf="))
+    assert "Path=/;" in csrf_cookie
+    assert "HttpOnly" not in csrf_cookie
+    observed["challenge_id"] == challenge_id
     assert observed["code"] == "12345678"
     assert "12345678" not in response.text
 
@@ -201,8 +204,9 @@ def test_logout_requires_double_submit_csrf_and_revokes_the_portal_session(monke
     )
     assert response.status_code == 204
     assert revoked
-    assert "subscriber_portal_session" in response.headers["set-cookie"]
-    assert "Max-Age=0" in response.headers["set-cookie"]
+    cleared_cookies = response.headers.get_list("set-cookie")
+    assert any(value.startswith("subscriber_portal_session=") and "Path=/subscriber-portal" in value and "Max-Age=0" in value for value in cleared_cookies)
+    assert any(value.startswith("subscriber_portal_csrf=") and "Path=/" in value and "Max-Age=0" in value for value in cleared_cookies)
 
 
 
