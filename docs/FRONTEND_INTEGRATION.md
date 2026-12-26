@@ -18,7 +18,7 @@ See [Notification Dashboard API Contract](NOTIFICATION_DASHBOARD_API.md).
 - Hide privileged actions from unauthorized roles for usability, but rely on backend authorization for security.
 - Provide loading, empty, stale-data, error and permission-denied states.
 
-## Subscriber authentication method boundary
+## Subscriber directory\n\n- Read-only directory: `GET /operator/subscribers` (requires `subscribers:read`).\n- The API derives tenant scope from the authenticated operator session; never send a trusted tenant ID.\n- Search is a case-insensitive username/full-name prefix match. Status filters and bounded pagination are server-enforced.\n- Apply migration `0051_subscriber_directory_search_indexes.sql` before deploying the endpoint.\n- The directory returns basic identity and service-plan metadata only. It does not return contact PII, password hashes or credentials.\n- Subscriber create/update, status changes, plan changes and credential operations are not part of this read-only contract.\n\n## Subscriber authentication method boundary
 - The current production subscriber authentication method is PAP, backed by the server-side Argon2id verifier over the protected FreeRADIUS REST channel.
 - Read `GET /radius/capabilities` for the versioned backend-owned protocol capability contract. Do not hard-code protocol availability in frontend code.
 - Display only methods with `production_enabled: true`; the current contract enables PAP only.
@@ -35,3 +35,12 @@ Follow [Enterprise UI/UX Design System](UI_UX_DESIGN_SYSTEM.md): accessible tabl
 - Operator responses may include X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset. These are per-source bucket hints, not a promise that other routes share the same budget.
 - A 503 from an operator endpoint may mean the shared rate-limit store is unavailable. Show a recoverable service error and avoid aggressive retries.
 - Do not infer the client IP or construct rate-limit keys in browser code. The server owns the policy.
+
+
+
+
+See [Subscriber Portal Identity and Session Foundation V1](SUBSCRIBER_PORTAL_IDENTITY_SESSION_V1.md) for the database identity/session boundary. Migrations 0056 and 0057, subscriber OTP authentication/session APIs, the dedicated subscriber login-delivery worker, and `/portal` frontend routes are implemented. Keep production exposure gated on HTTPS staging verification of OTP delivery, session/CSRF behavior, subscriber isolation, and invoice/receipt PDF downloads.
+
+## Subscriber billing document access boundary
+
+See [Subscriber Billing Document Access V1](SUBSCRIBER_BILLING_DOCUMENT_ACCESS_V1.md) before implementing customer-facing invoice or receipt delivery. Operator document routes are not customer portal routes. Subscriber browser authentication must use a separate, explicitly enrolled web identity and session, never RADIUS credentials or operator cookies. Permanent bearer links and unauthenticated document downloads are prohibited.

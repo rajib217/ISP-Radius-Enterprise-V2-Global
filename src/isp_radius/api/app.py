@@ -47,6 +47,13 @@ from isp_radius.api.subscriber_contact_verification import (
     create_subscriber_contact_verification_router,
 )
 from isp_radius.api.subscriber_contacts import create_subscriber_contact_router
+from isp_radius.api.subscriber_portal_auth import create_subscriber_portal_auth_router
+from isp_radius.api.subscriber_portal_dependencies import (
+    create_subscriber_portal_session_dependency,
+)
+from isp_radius.api.subscriber_portal_documents import (
+    create_subscriber_portal_document_router,
+)
 from isp_radius.billing.gateways import payment_gateway_adapter_factories
 from isp_radius.persistence.operator_repository import (
     accept_operator_totp_step,
@@ -110,6 +117,11 @@ from isp_radius.persistence.session_monitoring_repository import (
     list_subscriber_sessions,
 )
 from isp_radius.persistence.session_repository import record_accounting_event_with_usage
+from isp_radius.persistence.subscriber_billing_history_repository import (
+    list_subscriber_billing_history,
+)
+from isp_radius.persistence.subscriber_detail_repository import get_subscriber_detail
+from isp_radius.persistence.subscriber_directory_repository import list_subscriber_directory
 from isp_radius.security.operator_auth import (
     OperatorPrincipal,
     burn_operator_password_verification,
@@ -203,6 +215,19 @@ def _operator_rate_limit_policy(path: str, method: str) -> tuple[str, int, int]:
     return "operator-read", 120, 60
 
 
+
+def _subscriber_portal_rate_limit_policy(path: str, method: str) -> tuple[str, int, int]:
+    """Keep public subscriber login limits independent from operator traffic."""
+    if path in {
+        "/subscriber-portal/login/challenge",
+        "/subscriber-portal/login/verify",
+    }:
+        return "subscriber-portal-login", 10, 300
+    if method in {"POST", "PUT", "PATCH", "DELETE"}:
+        return "subscriber-portal-write", 30, 60
+    return "subscriber-portal-read", 120, 60
+
+
 def _consume_api_rate_limit_from_pool(
     pool: ConnectionPool, *, key_hash: str, limit: int, window_seconds: int
 ) -> tuple[bool, int, int]:
@@ -219,13 +244,19 @@ async def security_headers(request: Request, call_next):
     """Apply security headers and shared operator API rate limits."""
     rate_limit_headers: dict[str, str] = {}
     if (
-        request.url.path.startswith("/operator/")
+        (
+            request.url.path.startswith("/operator/")
+            or request.url.path.startswith("/subscriber-portal/")
+        )
         and request.method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
         and os.environ.get("APP_ENV", "production").strip().lower() != "test"
     ):
-        bucket, limit, window_seconds = _operator_rate_limit_policy(
-            request.url.path, request.method,
+        is_portal = request.url.path.startswith("/subscriber-portal/")
+        bucket, limit, window_seconds = (
+            _subscriber_portal_rate_limit_policy(request.url.path, request.method)
+            if is_portal else _operator_rate_limit_policy(request.url.path, request.method)
         )
+        namespace = "subscriber-portal-api" if is_portal else "operator-api"
         pool: ConnectionPool | None = getattr(request.app.state, "db_pool", None)
         if pool is None:
             response = JSONResponse(
@@ -234,7 +265,7 @@ async def security_headers(request: Request, call_next):
         else:
             remote_ip = request.client.host if request.client else "unknown"
             key_hash = hashlib.sha256(
-                f"operator-api:{bucket}:{remote_ip}".encode()
+                f"{namespace}:{bucket}:{remote_ip}".encode()
             ).hexdigest()
             try:
                 allowed, remaining, retry_after = await run_in_threadpool(
@@ -278,7 +309,10 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
         )
-    if request.url.path.startswith("/operator/"):
+    if (
+        request.url.path.startswith("/operator/")
+        or request.url.path.startswith("/subscriber-portal/")
+    ):
         response.headers.setdefault("Cache-Control", "no-store")
     for header, value in rate_limit_headers.items():
         response.headers[header] = value
@@ -349,6 +383,22 @@ def _operator_origin_guard(request: Request) -> None:
     origin = request.headers.get("origin", "").rstrip("/")
     if not allowed:
         raise HTTPException(status_code=503, detail="Operator origin policy is not configured")
+    if not origin or origin not in allowed:
+        raise HTTPException(status_code=403, detail="Request origin is not allowed")
+
+
+
+def _subscriber_portal_origin_guard(request: Request) -> None:
+    allowed = {
+        item.strip().rstrip("/")
+        for item in os.environ.get("SUBSCRIBER_PORTAL_ALLOWED_ORIGINS", "").split(",")
+        if item.strip()
+    }
+    origin = request.headers.get("origin", "").rstrip("/")
+    if not allowed:
+        raise HTTPException(
+            status_code=503, detail="Subscriber portal origin policy is not configured",
+        )
     if not origin or origin not in allowed:
         raise HTTPException(status_code=403, detail="Request origin is not allowed")
 
@@ -446,6 +496,12 @@ def require_operator_permission(permission: str):
 _operator_principal_dependency_injected = Depends(_operator_principal_dependency)
 _operator_sessions_read_dependency = Depends(
     require_operator_permission("sessions:read")
+)
+_operator_subscribers_read_dependency = Depends(
+    require_operator_permission("subscribers:read")
+)
+_operator_billing_read_dependency = Depends(
+    require_operator_permission("billing:read")
 )
 _operator_mfa_self_dependency = Depends(require_operator_permission("mfa:self"))
 _operator_mfa_admin_dependency = Depends(require_operator_permission("mfa:admin"))
@@ -2393,6 +2449,72 @@ async def operator_notification_replay(
     return {"status": "requeued", "notification_id": normalized_id, "replay_count": replay_count}
 
 
+@app.get("/operator/subscribers")
+def operator_subscriber_directory(
+    principal: OperatorPrincipal = _operator_subscribers_read_dependency,
+    status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, max_length=128),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return a read-only subscriber directory for the authenticated tenant."""
+    try:
+        return list_subscriber_directory(
+            connection,
+            tenant_id=principal.tenant_id,
+            status=status_filter,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+@app.get("/operator/subscribers/{subscriber_id}")
+def operator_subscriber_detail(
+    subscriber_id: str,
+    principal: OperatorPrincipal = _operator_subscribers_read_dependency,
+    event_limit: int = Query(default=20, ge=1, le=50),
+    event_offset: int = Query(default=0, ge=0, le=100_000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return tenant-scoped subscriber and plan details with safe audit history."""
+    try:
+        detail = get_subscriber_detail(
+            connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
+            event_limit=event_limit, event_offset=event_offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Subscriber not found")
+    return detail
+
+
+@app.get("/operator/subscribers/{subscriber_id}/billing-history")
+def operator_subscriber_billing_history(
+    subscriber_id: str,
+    principal: OperatorPrincipal = _operator_billing_read_dependency,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    connection: psycopg.Connection = _database_dependency,
+) -> dict[str, object]:
+    """Return read-only billing events for a subscriber in the session tenant."""
+    try:
+        history = list_subscriber_billing_history(
+            connection, tenant_id=principal.tenant_id, subscriber_id=subscriber_id,
+            limit=limit, offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if history is None:
+        raise HTTPException(status_code=404, detail="Subscriber not found")
+    return history
+
+
 @app.get("/operator/monitoring/sessions")
 def operator_monitoring_sessions(
     principal: OperatorPrincipal = _operator_sessions_read_dependency,
@@ -2671,6 +2793,28 @@ app.include_router(
         require_permission=require_operator_permission,
         csrf_guard=_operator_csrf_guard,
         origin_guard=_operator_origin_guard,
+    )
+)
+
+
+
+# Subscriber portal authentication is isolated from operator cookies and sessions.
+app.include_router(
+    create_subscriber_portal_auth_router(
+        database_dependency=_database_connection,
+        origin_guard=_subscriber_portal_origin_guard,
+    )
+)
+
+
+# Subscriber document APIs require the separate subscriber cookie and database session.
+_subscriber_portal_session_dependency = create_subscriber_portal_session_dependency(
+    _database_connection,
+)
+app.include_router(
+    create_subscriber_portal_document_router(
+        database_dependency=_database_connection,
+        session_dependency=_subscriber_portal_session_dependency,
     )
 )
 

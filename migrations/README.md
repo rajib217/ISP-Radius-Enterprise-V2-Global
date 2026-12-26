@@ -3,7 +3,7 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0055 in filename order.
+- Apply every numbered migration from 0001 through 0056 in filename order.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
@@ -328,3 +328,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - PostgreSQL advisory locks serialize token grant/refresh across API workers without holding a database transaction during provider calls. UUID-fenced leases protect token cache updates and can be reclaimed after worker loss.
 - Credential rotation creates a separate cache identity; only the active credential version may refresh or use tokens.
 - The token cache is operational state, not payment evidence. Token fields must never appear in logs, audit metadata, API responses or browser code. Official merchant sandbox certification remains a separate gate.
+
+
+## 0057: Subscriber portal login delivery
+
+- Adds a separate durable delivery queue to subscriber portal login challenges. OTP delivery material is encrypted with the existing subscriber-contact KMS envelope-encryption primitive; plaintext codes are never stored.
+- Delivery claims use `FOR UPDATE SKIP LOCKED`, UUID-fenced leases, bounded attempts and retry timestamps. Delivery acknowledgements must match the current lease token.
+- Challenge evidence, including the digest and encrypted payload, is immutable. Delivery terminal states cannot be reopened and delivery-attempt counters cannot move backwards.
+- Login challenge consumption is gated on successful delivery. A challenge that has not been delivered cannot create a browser session.
+- The dedicated `isp-radius-subscriber-portal-login-worker` consumes this queue using the existing encrypted contact-code transport. Public challenge/verify endpoints apply generic anti-enumeration responses and a separate IP rate-limit namespace. Session inspection/logout and a reusable authenticated subscriber-session dependency are implemented. Subscriber invoice/receipt list, detail and PDF routes now bind both tenant and subscriber IDs from the session and append document-access audit events; production exposure remains gated on full integration and security validation.

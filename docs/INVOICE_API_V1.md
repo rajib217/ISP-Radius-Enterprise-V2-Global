@@ -130,7 +130,7 @@ Do not advertise statutory tax compliance or production billing readiness from t
 
 The endpoint uses the existing `invoices:read` permission and authenticated operator session. Tenant scope is derived from the session; an invoice belonging to another tenant is returned as not found.
 
-Only issued invoices can be exported. Draft invoices return HTTP 409. Voided invoices remain exportable and are clearly marked `VOID`, with the recorded void timestamp and reason, while preserving the original issued invoice snapshot.
+Issued and void invoices can be exported. Draft invoices return HTTP 409. Voided invoices remain exportable and are clearly marked `VOID`, with the recorded void timestamp and reason, while preserving the original issued invoice snapshot.
 
 The PDF is generated from the immutable invoice header and line snapshots returned by the tenant-scoped invoice service. It does not query additional subscriber/plan data, write to the database, issue an invoice, or alter accounting records. The response is an `application/pdf` attachment with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
