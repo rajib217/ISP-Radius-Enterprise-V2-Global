@@ -1,6 +1,7 @@
 """Tenant- and subscriber-bound persistence for the subscriber web portal."""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -695,6 +696,7 @@ def record_subscriber_portal_document_access(
     connection: psycopg.Connection, *, session: dict[str, object],
     action: str, remote_ip: str | None, user_agent: str | None,
     correlation_id: str | None = None,
+    metadata: dict[str, object] | None = None,
 ) -> None:
     if action not in {
         "subscriber_portal.invoice.list",
@@ -709,13 +711,14 @@ def record_subscriber_portal_document_access(
         """
         INSERT INTO subscriber_portal_audit_events (
             id, tenant_id, subscriber_id, identity_id, action,
-            remote_ip, user_agent, correlation_id
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            remote_ip, user_agent, correlation_id, metadata
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
         """,
         (
             str(uuid4()), session["tenant_id"], session["subscriber_id"],
             session["identity_id"], action, remote_ip,
             user_agent[:512] if user_agent else None,
             correlation_id[:128] if correlation_id else None,
+            json.dumps(metadata or {}, separators=(",", ":"), sort_keys=True),
         ),
     )
