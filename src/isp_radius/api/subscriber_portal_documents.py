@@ -61,7 +61,10 @@ def create_subscriber_portal_document_router(
     database_injection = Depends(database_dependency)
     session_injection = Depends(session_dependency)
 
-    def audit(request: Request, connection: psycopg.Connection, session, action: str):
+    def audit(
+        request: Request, connection: psycopg.Connection, session, action: str,
+        *, metadata: dict[str, object] | None = None,
+    ):
         record_subscriber_portal_document_access(
             connection,
             session=session,
@@ -69,6 +72,7 @@ def create_subscriber_portal_document_router(
             remote_ip=request.client.host if request.client else None,
             user_agent=request.headers.get("user-agent"),
             correlation_id=request.headers.get("X-Request-ID"),
+            metadata=metadata,
         )
 
     @router.get("/subscriber-portal/invoices")
@@ -86,7 +90,10 @@ def create_subscriber_portal_document_router(
                     subscriber_id=str(session["subscriber_id"]),
                     limit=limit, offset=offset,
                 )
-                audit(request, connection, session, "subscriber_portal.invoice.list")
+                audit(
+                    request, connection, session, "subscriber_portal.invoice.list",
+                    metadata={"outcome": "returned", "result_count": len(result["items"])},
+                )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         return _json(result)
@@ -107,7 +114,10 @@ def create_subscriber_portal_document_router(
                     )
                 except LookupError:
                     invoice = None
-                audit(request, connection, session, "subscriber_portal.invoice.read")
+                audit(
+                    request, connection, session, "subscriber_portal.invoice.read",
+                    metadata={"outcome": "returned" if invoice is not None else "not_found"},
+                )
         except ValueError:
             raise HTTPException(status_code=404, detail="Invoice not found") from None
         if invoice is None:
@@ -130,7 +140,14 @@ def create_subscriber_portal_document_router(
                     )
                 except LookupError:
                     invoice = None
-                audit(request, connection, session, "subscriber_portal.invoice.pdf")
+                audit(
+                    request, connection, session, "subscriber_portal.invoice.pdf",
+                    metadata={
+                        "outcome": "returned"
+                        if invoice is not None and invoice["status"] in {"issued", "void"}
+                        else "not_found"
+                    },
+                )
         except ValueError:
             raise HTTPException(status_code=404, detail="Invoice not found") from None
         if invoice is None or invoice["status"] not in {"issued", "void"}:
@@ -155,7 +172,10 @@ def create_subscriber_portal_document_router(
                     subscriber_id=str(session["subscriber_id"]),
                     limit=limit, offset=offset,
                 )
-                audit(request, connection, session, "subscriber_portal.receipt.list")
+                audit(
+                    request, connection, session, "subscriber_portal.receipt.list",
+                    metadata={"outcome": "returned", "result_count": len(result["items"])},
+                )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         return _json(result)
@@ -176,7 +196,10 @@ def create_subscriber_portal_document_router(
                     )
                 except LookupError:
                     receipt = None
-                audit(request, connection, session, "subscriber_portal.receipt.read")
+                audit(
+                    request, connection, session, "subscriber_portal.receipt.read",
+                    metadata={"outcome": "returned" if receipt is not None else "not_found"},
+                )
         except ValueError:
             raise HTTPException(status_code=404, detail="Receipt not found") from None
         if receipt is None:
@@ -199,7 +222,10 @@ def create_subscriber_portal_document_router(
                     )
                 except LookupError:
                     receipt = None
-                audit(request, connection, session, "subscriber_portal.receipt.pdf")
+                audit(
+                    request, connection, session, "subscriber_portal.receipt.pdf",
+                    metadata={"outcome": "returned" if receipt is not None else "not_found"},
+                )
         except ValueError:
             raise HTTPException(status_code=404, detail="Receipt not found") from None
         if receipt is None:
