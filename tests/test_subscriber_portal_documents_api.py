@@ -353,7 +353,8 @@ def test_receipt_list_audit_records_request_context():
         session["identity_id"],
         "subscriber_portal.receipt.list",
     )
-    assert audit_params[6:] == ("receipt-list-agent", "receipt-list-001")
+    assert audit_params[6:8] == ("receipt-list-agent", "receipt-list-001")
+    assert json.loads(audit_params[8]) == {"outcome": "returned", "result_count": 0}
 
 
 def test_invoice_detail_audit_records_read_action():
