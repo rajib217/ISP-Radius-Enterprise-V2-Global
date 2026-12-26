@@ -1,3 +1,4 @@
+import json
 from contextlib import nullcontext
 from decimal import Decimal
 from uuid import uuid4
@@ -78,6 +79,9 @@ def test_invoice_list_is_scoped_to_session_tenant_and_subscriber():
     assert connection.statements[-1][1][1:3] == (
         session["tenant_id"], session["subscriber_id"],
     )
+    assert json.loads(connection.statements[-1][1][8]) == {
+        "outcome": "returned", "result_count": 0,
+    }
 
 
 def test_invoice_detail_hides_cross_subscriber_and_draft_records():
@@ -203,6 +207,7 @@ def test_invoice_detail_returns_subscriber_scoped_line_items_and_totals():
     assert connection.statements[-1][1][1:3] == (
         session["tenant_id"], session["subscriber_id"],
     )
+    assert json.loads(connection.statements[-1][1][8]) == {"outcome": "returned"}
 
 
 def test_receipt_detail_returns_payment_metadata_without_other_subscriber_data():
@@ -231,6 +236,7 @@ def test_receipt_detail_returns_payment_metadata_without_other_subscriber_data()
     assert connection.statements[-1][1][1:3] == (
         session["tenant_id"], session["subscriber_id"],
     )
+    assert json.loads(connection.statements[-1][1][8]) == {"outcome": "returned"}
 
 
 def test_document_lists_enforce_pagination_bounds():
@@ -267,8 +273,6 @@ def test_draft_invoice_pdf_is_not_disclosed_or_rendered(monkeypatch):
     query, params = connection.statements[0]
     assert "tenant_id = %s AND subscriber_id = %s AND id = %s" in query
     assert params == (session["tenant_id"], session["subscriber_id"], invoice_id)
-    import json
-
     audit_params = connection.statements[-1][1]
     assert json.loads(audit_params[8]) == {"outcome": "not_found"}
 
@@ -468,8 +472,6 @@ def test_missing_invoice_and_receipt_pdf_lookups_are_audited():
     assert all(event[1:4] == (
         session["tenant_id"], session["subscriber_id"], session["identity_id"],
     ) for event in audit_events)
-    import json
-
     assert [json.loads(event[8]) for event in audit_events] == [
         {"outcome": "not_found"},
         {"outcome": "not_found"},
