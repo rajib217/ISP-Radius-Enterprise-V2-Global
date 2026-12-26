@@ -712,7 +712,7 @@ def record_subscriber_portal_document_access(
         raise ValueError("unsupported subscriber portal audit action")
     audit_metadata = metadata or {}
     if not isinstance(audit_metadata, dict):
-        raise ValueError("subscriber portal audit metadata must be an object")
+        raise TypeError("subscriber portal audit metadata must be an object")
     expected_keys = {"outcome", "result_count"} if action in list_actions else {"outcome"}
     if set(audit_metadata) != expected_keys:
         raise ValueError("subscriber portal audit metadata has an invalid shape")
