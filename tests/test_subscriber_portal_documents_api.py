@@ -384,3 +384,35 @@ def test_receipt_detail_audit_records_read_action():
         "subscriber_portal.receipt.read",
     )
     assert audit_params[7] == "receipt-read-051"
+
+
+def test_invoice_pdf_audit_is_written_before_download(monkeypatch):
+    invoice_id = str(uuid4())
+    invoice_row = (
+        invoice_id, str(uuid4()), "INV-2026-000099", "issued", "BDT",
+        "Subscriber", "subscriber-99", None, None, None, None,
+        100, 0, 0, 100, None, None, str(uuid4()), None, None, None, None,
+    )
+    connection = FakeConnection(rows=[invoice_row, []])
+    client, session = _client(connection)
+    monkeypatch.setattr(
+        "isp_radius.api.subscriber_portal_documents.render_invoice_pdf",
+        lambda _invoice: b"%PDF-audited-invoice",
+    )
+
+    response = client.get(
+        f"/subscriber-portal/invoices/{invoice_id}/pdf",
+        headers={"X-Request-ID": "invoice-pdf-audit"},
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"%PDF-audited-invoice"
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        session["tenant_id"],
+        session["subscriber_id"],
+        session["identity_id"],
+        "subscriber_portal.invoice.pdf",
+    )
+    assert audit_params[7] == "invoice-pdf-audit"
