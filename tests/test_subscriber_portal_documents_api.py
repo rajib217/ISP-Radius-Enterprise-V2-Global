@@ -89,6 +89,14 @@ def test_invoice_detail_hides_cross_subscriber_and_draft_records():
     assert "tenant_id = %s AND subscriber_id = %s AND id = %s" in query
     assert "status IN ('issued', 'void')" in query
     assert params[0] != "" and len(params) == 3
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        _session["tenant_id"],
+        _session["subscriber_id"],
+        _session["identity_id"],
+        "subscriber_portal.invoice.read",
+    )
 
 
 def test_receipt_detail_hides_cross_subscriber_records():
@@ -99,6 +107,14 @@ def test_receipt_detail_hides_cross_subscriber_records():
     query, params = connection.statements[0]
     assert "tenant_id = %s AND subscriber_id = %s AND id = %s" in query
     assert len(params) == 3
+    audit_query, audit_params = connection.statements[-1]
+    assert "INSERT INTO subscriber_portal_audit_events" in audit_query
+    assert audit_params[1:5] == (
+        _session["tenant_id"],
+        _session["subscriber_id"],
+        _session["identity_id"],
+        "subscriber_portal.receipt.read",
+    )
 
 
 def test_pdf_routes_return_private_no_store_downloads(monkeypatch):
@@ -416,3 +432,35 @@ def test_invoice_pdf_audit_is_written_before_download(monkeypatch):
         "subscriber_portal.invoice.pdf",
     )
     assert audit_params[7] == "invoice-pdf-audit"
+
+
+def test_missing_invoice_and_receipt_pdf_lookups_are_audited():
+    connection = FakeConnection(rows=[None, None])
+    client, session = _client(connection)
+
+    invoice_response = client.get(
+        f"/subscriber-portal/invoices/{uuid4()}/pdf",
+        headers={"X-Request-ID": "missing-invoice-pdf"},
+    )
+    receipt_response = client.get(
+        f"/subscriber-portal/receipts/{uuid4()}/pdf",
+        headers={"X-Request-ID": "missing-receipt-pdf"},
+    )
+
+    assert invoice_response.status_code == 404
+    assert receipt_response.status_code == 404
+    audit_events = [
+        params for query, params in connection.statements
+        if "INSERT INTO subscriber_portal_audit_events" in query
+    ]
+    assert [event[4] for event in audit_events] == [
+        "subscriber_portal.invoice.pdf",
+        "subscriber_portal.receipt.pdf",
+    ]
+    assert [event[7] for event in audit_events] == [
+        "missing-invoice-pdf",
+        "missing-receipt-pdf",
+    ]
+    assert all(event[1:4] == (
+        session["tenant_id"], session["subscriber_id"], session["identity_id"],
+    ) for event in audit_events)
