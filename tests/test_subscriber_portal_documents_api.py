@@ -267,6 +267,10 @@ def test_draft_invoice_pdf_is_not_disclosed_or_rendered(monkeypatch):
     query, params = connection.statements[0]
     assert "tenant_id = %s AND subscriber_id = %s AND id = %s" in query
     assert params == (session["tenant_id"], session["subscriber_id"], invoice_id)
+    import json
+
+    audit_params = connection.statements[-1][1]
+    assert json.loads(audit_params[8]) == {"outcome": "not_found"}
 
 
 
@@ -464,3 +468,9 @@ def test_missing_invoice_and_receipt_pdf_lookups_are_audited():
     assert all(event[1:4] == (
         session["tenant_id"], session["subscriber_id"], session["identity_id"],
     ) for event in audit_events)
+    import json
+
+    assert [json.loads(event[8]) for event in audit_events] == [
+        {"outcome": "not_found"},
+        {"outcome": "not_found"},
+    ]
