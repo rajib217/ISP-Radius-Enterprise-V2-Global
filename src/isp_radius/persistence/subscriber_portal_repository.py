@@ -710,7 +710,7 @@ def record_subscriber_portal_document_access(
     }
     if action not in list_actions | document_actions:
         raise ValueError("unsupported subscriber portal audit action")
-    audit_metadata = metadata or {}
+    audit_metadata = {} if metadata is None else metadata
     if not isinstance(audit_metadata, dict):
         raise TypeError("subscriber portal audit metadata must be an object")
     expected_keys = {"outcome", "result_count"} if action in list_actions else {"outcome"}
