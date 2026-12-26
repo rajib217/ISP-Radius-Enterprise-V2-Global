@@ -53,6 +53,17 @@ Draft invoices must never be visible to subscribers. Voided invoices remain visi
 - Record security audit events for enrollment, challenge delivery, successful/failed login, session revocation, and document access. Do not log challenge values or document contents.
 - Document access is read-only. It must not issue invoices/receipts, change balances, allocate payments, refund money, or mutate journals.
 
+## Document-access audit metadata
+
+Document list, detail, and PDF requests write append-only audit events in the same database transaction as the authorized lookup. The JSONB metadata contract is deliberately narrow:
+
+- Invoice/receipt list events: `outcome: returned` and a non-negative integer `result_count`.
+- Invoice/receipt detail and PDF events: `outcome: returned` or `not_found`.
+- No document identifiers, document contents, contact details, or caller-supplied arbitrary metadata are accepted in this field.
+- The persistence layer validates the action-specific metadata shape before issuing the INSERT. Boolean values are not accepted as result counts.
+
+Missing and cross-subscriber records use the same not-found response and audit outcome, avoiding disclosure of whether a document exists for another subscriber.
+
 ## Delivery sequence
 
 1. Identity, challenge, encrypted delivery, session, CSRF, origin, rate-limit and revocation primitives are implemented with migrations and focused tests.
