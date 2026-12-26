@@ -131,6 +131,7 @@ def test_document_access_audit_truncates_untrusted_request_metadata():
         remote_ip="192.0.2.10",
         user_agent="u" * 600,
         correlation_id="c" * 160,
+        metadata={"outcome": "returned"},
     )
 
     query, params = connection.calls[0]
@@ -161,6 +162,39 @@ def test_document_access_audit_rejects_unrecognized_action_before_database_acces
             action="subscriber_portal.admin.export",
             remote_ip=None,
             user_agent=None,
+        )
+
+    assert connection.calls == []
+
+
+
+@pytest.mark.parametrize(
+    "action,metadata",
+    [
+        ("subscriber_portal.invoice.read", {"outcome": "success"}),
+        ("subscriber_portal.invoice.read", {"outcome": "returned", "subscriber_email": "x@example.com"}),
+        ("subscriber_portal.invoice.list", {"outcome": "returned"}),
+        ("subscriber_portal.receipt.list", {"outcome": "returned", "result_count": True}),
+        ("subscriber_portal.receipt.list", {"outcome": "returned", "result_count": -1}),
+        ("subscriber_portal.receipt.pdf", {"outcome": "not_found", "result_count": 0}),
+    ],
+)
+def test_document_access_audit_rejects_invalid_metadata_before_database_access(action, metadata):
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(ValueError, match="subscriber portal audit"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action=action,
+            remote_ip=None,
+            user_agent=None,
+            metadata=metadata,
         )
 
     assert connection.calls == []
