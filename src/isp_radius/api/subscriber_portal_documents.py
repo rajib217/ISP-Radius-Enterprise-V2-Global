@@ -100,13 +100,18 @@ def create_subscriber_portal_document_router(
     ):
         try:
             with connection.transaction():
-                invoice = get_subscriber_portal_invoice(
-                    connection, tenant_id=str(session["tenant_id"]),
-                    subscriber_id=str(session["subscriber_id"]), invoice_id=invoice_id,
-                )
+                try:
+                    invoice = get_subscriber_portal_invoice(
+                        connection, tenant_id=str(session["tenant_id"]),
+                        subscriber_id=str(session["subscriber_id"]), invoice_id=invoice_id,
+                    )
+                except LookupError:
+                    invoice = None
                 audit(request, connection, session, "subscriber_portal.invoice.read")
-        except (ValueError, LookupError):
+        except ValueError:
             raise HTTPException(status_code=404, detail="Invoice not found") from None
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Invoice not found")
         return _json(invoice)
 
     @router.get("/subscriber-portal/invoices/{invoice_id}/pdf")
@@ -118,14 +123,17 @@ def create_subscriber_portal_document_router(
     ):
         try:
             with connection.transaction():
-                invoice = get_subscriber_portal_invoice(
-                    connection, tenant_id=str(session["tenant_id"]),
-                    subscriber_id=str(session["subscriber_id"]), invoice_id=invoice_id,
-                )
+                try:
+                    invoice = get_subscriber_portal_invoice(
+                        connection, tenant_id=str(session["tenant_id"]),
+                        subscriber_id=str(session["subscriber_id"]), invoice_id=invoice_id,
+                    )
+                except LookupError:
+                    invoice = None
                 audit(request, connection, session, "subscriber_portal.invoice.pdf")
-        except (ValueError, LookupError):
+        except ValueError:
             raise HTTPException(status_code=404, detail="Invoice not found") from None
-        if invoice["status"] not in {"issued", "void"}:
+        if invoice is None or invoice["status"] not in {"issued", "void"}:
             raise HTTPException(status_code=404, detail="Invoice not found")
         return _pdf(
             render_invoice_pdf(invoice),
@@ -161,13 +169,18 @@ def create_subscriber_portal_document_router(
     ):
         try:
             with connection.transaction():
-                receipt = get_subscriber_portal_receipt(
-                    connection, tenant_id=str(session["tenant_id"]),
-                    subscriber_id=str(session["subscriber_id"]), receipt_id=receipt_id,
-                )
+                try:
+                    receipt = get_subscriber_portal_receipt(
+                        connection, tenant_id=str(session["tenant_id"]),
+                        subscriber_id=str(session["subscriber_id"]), receipt_id=receipt_id,
+                    )
+                except LookupError:
+                    receipt = None
                 audit(request, connection, session, "subscriber_portal.receipt.read")
-        except (ValueError, LookupError):
+        except ValueError:
             raise HTTPException(status_code=404, detail="Receipt not found") from None
+        if receipt is None:
+            raise HTTPException(status_code=404, detail="Receipt not found")
         return _json(receipt)
 
     @router.get("/subscriber-portal/receipts/{receipt_id}/pdf")
@@ -179,13 +192,18 @@ def create_subscriber_portal_document_router(
     ):
         try:
             with connection.transaction():
-                receipt = get_subscriber_portal_receipt(
-                    connection, tenant_id=str(session["tenant_id"]),
-                    subscriber_id=str(session["subscriber_id"]), receipt_id=receipt_id,
-                )
+                try:
+                    receipt = get_subscriber_portal_receipt(
+                        connection, tenant_id=str(session["tenant_id"]),
+                        subscriber_id=str(session["subscriber_id"]), receipt_id=receipt_id,
+                    )
+                except LookupError:
+                    receipt = None
                 audit(request, connection, session, "subscriber_portal.receipt.pdf")
-        except (ValueError, LookupError):
+        except ValueError:
             raise HTTPException(status_code=404, detail="Receipt not found") from None
+        if receipt is None:
+            raise HTTPException(status_code=404, detail="Receipt not found")
         return _pdf(
             render_receipt_pdf(receipt),
             filename=f"receipt-{receipt['receipt_number']}.pdf",
