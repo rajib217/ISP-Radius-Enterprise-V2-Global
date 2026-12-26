@@ -698,15 +698,32 @@ def record_subscriber_portal_document_access(
     correlation_id: str | None = None,
     metadata: dict[str, object] | None = None,
 ) -> None:
-    if action not in {
+    list_actions = {
         "subscriber_portal.invoice.list",
+        "subscriber_portal.receipt.list",
+    }
+    document_actions = {
         "subscriber_portal.invoice.read",
         "subscriber_portal.invoice.pdf",
-        "subscriber_portal.receipt.list",
         "subscriber_portal.receipt.read",
         "subscriber_portal.receipt.pdf",
-    }:
+    }
+    if action not in list_actions | document_actions:
         raise ValueError("unsupported subscriber portal audit action")
+    audit_metadata = metadata or {}
+    if not isinstance(audit_metadata, dict):
+        raise ValueError("subscriber portal audit metadata must be an object")
+    expected_keys = {"outcome", "result_count"} if action in list_actions else {"outcome"}
+    if set(audit_metadata) != expected_keys:
+        raise ValueError("subscriber portal audit metadata has an invalid shape")
+    outcome = audit_metadata.get("outcome")
+    allowed_outcomes = {"returned"} if action in list_actions else {"returned", "not_found"}
+    if outcome not in allowed_outcomes:
+        raise ValueError("subscriber portal audit outcome is invalid")
+    if action in list_actions:
+        result_count = audit_metadata.get("result_count")
+        if isinstance(result_count, bool) or not isinstance(result_count, int) or result_count < 0:
+            raise ValueError("subscriber portal audit result count is invalid")
     connection.execute(
         """
         INSERT INTO subscriber_portal_audit_events (
@@ -719,6 +736,6 @@ def record_subscriber_portal_document_access(
             session["identity_id"], action, remote_ip,
             user_agent[:512] if user_agent else None,
             correlation_id[:128] if correlation_id else None,
-            json.dumps(metadata or {}, separators=(",", ":"), sort_keys=True),
+            json.dumps(audit_metadata, separators=(",", ":"), sort_keys=True),
         ),
     )
