@@ -201,3 +201,25 @@ def test_document_access_audit_rejects_invalid_metadata_before_database_access(a
         )
 
     assert connection.calls == []
+
+
+@pytest.mark.parametrize("metadata", [[], (), "", 0, False])
+def test_document_access_audit_rejects_non_object_metadata(metadata):
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(TypeError, match="subscriber portal audit metadata"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.invoice.read",
+            remote_ip=None,
+            user_agent=None,
+            metadata=metadata,
+        )
+
+    assert connection.calls == []
