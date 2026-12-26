@@ -172,7 +172,10 @@ def test_document_access_audit_rejects_unrecognized_action_before_database_acces
     "action,metadata",
     [
         ("subscriber_portal.invoice.read", {"outcome": "success"}),
-        ("subscriber_portal.invoice.read", {"outcome": "returned", "subscriber_email": "x@example.com"}),
+        (
+            "subscriber_portal.invoice.read",
+            {"outcome": "returned", "subscriber_email": "x@example.com"},
+        ),
         ("subscriber_portal.invoice.list", {"outcome": "returned"}),
         ("subscriber_portal.receipt.list", {"outcome": "returned", "result_count": True}),
         ("subscriber_portal.receipt.list", {"outcome": "returned", "result_count": -1}),
