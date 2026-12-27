@@ -477,3 +477,16 @@ def test_missing_invoice_and_receipt_pdf_lookups_are_audited():
         {"outcome": "not_found"},
         {"outcome": "not_found"},
     ]
+
+
+def test_document_audit_discards_malformed_request_id_header():
+    connection = FakeConnection()
+    client, _session = _client(connection)
+
+    response = client.get(
+        "/subscriber-portal/invoices",
+        headers={"X-Request-ID": "request id with spaces"},
+    )
+
+    assert response.status_code == 200
+    assert connection.statements[-1][1][7] is None
