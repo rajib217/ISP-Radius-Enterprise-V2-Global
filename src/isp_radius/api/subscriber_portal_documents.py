@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from ipaddress import ip_address
 from uuid import UUID
 
 import psycopg
@@ -39,6 +40,16 @@ def _json(value) -> JSONResponse:
         content=_encode(value),
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
+
+
+def _audit_remote_ip(request: Request) -> str | None:
+    value = request.client.host if request.client else None
+    if not value:
+        return None
+    try:
+        return str(ip_address(value))
+    except ValueError:
+        return None
 
 
 def _audit_correlation_id(request: Request) -> str | None:
@@ -79,7 +90,7 @@ def create_subscriber_portal_document_router(
             connection,
             session=session,
             action=action,
-            remote_ip=request.client.host if request.client else None,
+            remote_ip=_audit_remote_ip(request),
             user_agent=request.headers.get("user-agent"),
             correlation_id=_audit_correlation_id(request),
             metadata=metadata,
