@@ -485,7 +485,6 @@ def test_missing_invoice_and_receipt_pdf_lookups_are_audited():
     "request_id",
     [
         "request id with spaces",
-        "café-request",
         "x" * 129,
         "",
     ],
@@ -501,6 +500,28 @@ def test_document_audit_discards_malformed_request_id_header(request_id):
 
     assert response.status_code == 200
     assert connection.statements[-1][1][7] is None
+
+
+
+def test_document_audit_discards_non_ascii_request_id_header():
+    from starlette.requests import Request
+
+    from isp_radius.api.subscriber_portal_documents import _audit_correlation_id
+
+    request = Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": b"",
+        "headers": [(b"x-request-id", b"caf\\xe9-request")],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+    })
+
+    assert _audit_correlation_id(request) is None
 
 
 def test_document_audit_preserves_valid_request_id_header():
