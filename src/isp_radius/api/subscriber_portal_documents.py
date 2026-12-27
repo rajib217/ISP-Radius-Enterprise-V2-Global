@@ -47,7 +47,10 @@ def _audit_remote_ip(request: Request) -> str | None:
     if not value:
         return None
     try:
-        return str(ip_address(value))
+        parsed = ip_address(value)
+        if getattr(parsed, "scope_id", None) is not None:
+            return None
+        return str(parsed)
     except ValueError:
         return None
 
