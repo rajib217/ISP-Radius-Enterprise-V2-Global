@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address
 from uuid import UUID, uuid4
 
 import psycopg
@@ -51,6 +52,19 @@ def _payload(body: bytes) -> dict[str, object]:
     if not isinstance(value, dict):
         raise HTTPException(status_code=400, detail="Invalid sign-in request")
     return value
+
+
+def _subscriber_portal_remote_ip(request: Request) -> str | None:
+    """Persist only a canonical direct-peer IP; never trust forwarding headers."""
+    if request.client is None:
+        return None
+    try:
+        parsed = ip_address(request.client.host)
+    except ValueError:
+        return None
+    if getattr(parsed, "scope_id", None) is not None:
+        return None
+    return str(parsed)
 
 
 def _login_pepper() -> bytes:
@@ -239,7 +253,7 @@ def create_subscriber_portal_auth_router(
 
         secure = _cookie_secure()
         tokens = issue_subscriber_portal_tokens()
-        remote_ip = request.client.host if request.client else None
+        remote_ip = _subscriber_portal_remote_ip(request)
         user_agent = request.headers.get("user-agent")
         try:
             with connection.transaction():
