@@ -91,14 +91,25 @@ def verify_subscriber_portal_code(
 def subscriber_portal_csrf_matches(
     *, supplied_header: str | None, csrf_cookie: str | None, stored_hash: str,
 ) -> bool:
-    if not supplied_header or not csrf_cookie or len(supplied_header) > 512:
+    if (
+        not isinstance(supplied_header, str)
+        or not isinstance(csrf_cookie, str)
+        or not isinstance(stored_hash, str)
+        or not supplied_header
+        or not csrf_cookie
+        or len(supplied_header) > 512
+        or len(csrf_cookie) > 512
+        or not supplied_header.isascii()
+        or not csrf_cookie.isascii()
+        or not stored_hash.isascii()
+    ):
         return False
     try:
         return (
             hmac.compare_digest(supplied_header, csrf_cookie)
             and hmac.compare_digest(_digest(supplied_header), stored_hash)
         )
-    except ValueError:
+    except (TypeError, ValueError):
         return False
 
 
