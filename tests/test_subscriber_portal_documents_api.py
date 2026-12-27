@@ -299,7 +299,7 @@ def test_invoice_list_audit_records_session_and_request_metadata():
         session["identity_id"],
         "subscriber_portal.invoice.list",
     )
-    assert audit_params[5] == "testclient"
+    assert audit_params[5] is None
     assert audit_params[6] == "subscriber-portal-test"
     assert audit_params[7] == "request-portal-001"
 
