@@ -3,8 +3,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
-from isp_radius.api.subscriber_portal_auth import create_subscriber_portal_auth_router
+from isp_radius.api.subscriber_portal_auth import (
+    _subscriber_portal_remote_ip,
+    create_subscriber_portal_auth_router,
+)
 
 
 class FakeConnection:
@@ -31,6 +35,34 @@ def _client(monkeypatch):
         )
     )
     return TestClient(app), connection
+
+
+def _request_with_peer(client, headers=()):
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "https",
+        "path": "/subscriber-portal/login/verify",
+        "raw_path": b"/subscriber-portal/login/verify",
+        "query_string": b"",
+        "headers": [(key.lower().encode(), value.encode()) for key, value in headers],
+        "client": client,
+        "server": ("portal.example.test", 443),
+    })
+
+
+def test_subscriber_portal_login_audit_ip_uses_canonical_direct_peer_only():
+    request = _request_with_peer(
+        ("2001:0db8:0000:0000:0000:0000:0000:0001", 1234),
+        (("x-forwarded-for", "198.51.100.77"),),
+    )
+    assert _subscriber_portal_remote_ip(request) == "2001:db8::1"
+    assert _subscriber_portal_remote_ip(_request_with_peer(("testclient", 1234))) is None
+    assert _subscriber_portal_remote_ip(_request_with_peer(None)) is None
+    assert _subscriber_portal_remote_ip(
+        _request_with_peer(("fe80::1%eth0", 1234))
+    ) is None
 
 
 def test_unknown_subscriber_gets_the_same_generic_challenge_response(monkeypatch):
@@ -119,7 +151,10 @@ def test_successful_verification_sets_separate_session_and_csrf_cookies(monkeypa
     response = client.post(
         "/subscriber-portal/login/verify",
         json={"challenge_id": challenge_id, "code": "12345678"},
-        headers={"Origin": "https://portal.example.test"},
+        headers={
+            "Origin": "https://portal.example.test",
+            "X-Forwarded-For": "198.51.100.77",
+        },
     )
     assert response.status_code == 200
     assert response.json()["status"] == "authenticated"
@@ -136,6 +171,8 @@ def test_successful_verification_sets_separate_session_and_csrf_cookies(monkeypa
     assert "HttpOnly" not in csrf_cookie
     assert observed["challenge_id"] == challenge_id
     assert observed["code"] == "12345678"
+    # The test peer is not an IP; the spoofed forwarding header is ignored.
+    assert observed["remote_ip"] is None
     assert "12345678" not in response.text
 
 
