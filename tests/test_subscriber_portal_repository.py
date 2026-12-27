@@ -225,3 +225,26 @@ def test_document_access_audit_rejects_non_object_metadata(metadata):
         )
 
     assert connection.calls == []
+
+
+@pytest.mark.parametrize("correlation_id", ["bad\\r\\nforged", "contains space", "x" * 129, "ñ"])
+def test_document_access_audit_rejects_invalid_correlation_id(correlation_id):
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(ValueError, match="correlation ID"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.invoice.read",
+            remote_ip=None,
+            user_agent=None,
+            correlation_id=correlation_id,
+            metadata={"outcome": "returned"},
+        )
+
+    assert connection.calls == []
