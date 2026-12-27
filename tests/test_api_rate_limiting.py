@@ -1,9 +1,10 @@
+from starlette.requests import Request
+
 from isp_radius.api.app import _rate_limit_source_ip
 from isp_radius.persistence.operator_repository import (
     consume_api_rate_limit,
     prune_expired_api_rate_limits,
 )
-from starlette.requests import Request
 
 
 class FakeCursor:
