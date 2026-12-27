@@ -722,9 +722,21 @@ def record_subscriber_portal_document_access(
         if not isinstance(remote_ip, str):
             raise ValueError("subscriber portal audit remote IP is invalid")
         try:
-            remote_ip = str(ip_address(remote_ip))
+            parsed_remote_ip = ip_address(remote_ip)
+            if getattr(parsed_remote_ip, "scope_id", None) is not None:
+                raise ValueError
+            remote_ip = str(parsed_remote_ip)
         except ValueError:
             raise ValueError("subscriber portal audit remote IP is invalid") from None
+    if user_agent is not None:
+        if not isinstance(user_agent, str):
+            raise ValueError("subscriber portal audit user agent is invalid")
+        # User-Agent is untrusted header data. Keep printable ASCII only so
+        # control characters cannot forge or split audit-log entries.
+        user_agent = "".join(
+            character if " " <= character <= "~" else " "
+            for character in user_agent
+        ).strip()[:512] or None
     audit_metadata = {} if metadata is None else metadata
     if not isinstance(audit_metadata, dict):
         raise TypeError("subscriber portal audit metadata must be an object")
