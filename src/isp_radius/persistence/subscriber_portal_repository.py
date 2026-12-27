@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from ipaddress import ip_address
 from uuid import UUID, uuid4
 
 import psycopg
@@ -717,6 +718,13 @@ def record_subscriber_portal_document_access(
         or any(not (character.isalnum() or character in "._:-") for character in correlation_id)
     ):
         raise ValueError("subscriber portal audit correlation ID is invalid")
+    if remote_ip is not None:
+        if not isinstance(remote_ip, str):
+            raise ValueError("subscriber portal audit remote IP is invalid")
+        try:
+            remote_ip = str(ip_address(remote_ip))
+        except ValueError:
+            raise ValueError("subscriber portal audit remote IP is invalid") from None
     audit_metadata = {} if metadata is None else metadata
     if not isinstance(audit_metadata, dict):
         raise TypeError("subscriber portal audit metadata must be an object")
