@@ -718,7 +718,7 @@ def record_subscriber_portal_document_access(
         raise ValueError("subscriber portal audit metadata has an invalid shape")
     outcome = audit_metadata.get("outcome")
     allowed_outcomes = {"returned"} if action in list_actions else {"returned", "not_found"}
-    if outcome not in allowed_outcomes:
+    if not isinstance(outcome, str) or outcome not in allowed_outcomes:
         raise ValueError("subscriber portal audit outcome is invalid")
     if action in list_actions:
         result_count = audit_metadata.get("result_count")
