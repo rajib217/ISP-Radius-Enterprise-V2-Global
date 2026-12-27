@@ -516,7 +516,7 @@ def test_document_audit_discards_non_ascii_request_id_header():
         "path": "/",
         "raw_path": b"/",
         "query_string": b"",
-        "headers": [(b"x-request-id", b"caf\\xe9-request")],
+        "headers": [(b"x-request-id", b"caf\xe9-request")],
         "client": ("127.0.0.1", 12345),
         "server": ("testserver", 80),
     })
