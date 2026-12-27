@@ -147,7 +147,57 @@ def test_document_access_audit_truncates_untrusted_request_metadata():
     assert params[7] == "c" * 128
 
 
-@pytest.mark.parametrize("remote_ip", ["testclient", "192.0.2.1\r\n", "not-an-ip"])
+@pytest.mark.parametrize(
+    "user_agent,expected",
+    [
+        ("Mozilla/5.0\r\nX-Forged: yes", "Mozilla/5.0  X-Forged: yes"),
+        ("agent\x00name", "agent name"),
+        ("\t agent with tabs\t", "agent with tabs"),
+        ("\x01\x7f", None),
+    ],
+)
+def test_document_access_audit_sanitizes_user_agent_control_characters(user_agent, expected):
+    connection = FakeConnection([FakeResult()])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    record_subscriber_portal_document_access(
+        connection,
+        session=session,
+        action="subscriber_portal.invoice.read",
+        remote_ip=None,
+        user_agent=user_agent,
+        metadata={"outcome": "returned"},
+    )
+
+    assert connection.calls[0][1][6] == expected
+
+
+def test_document_access_audit_rejects_non_string_user_agent_before_database_access():
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(ValueError, match="user agent"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.invoice.read",
+            remote_ip=None,
+            user_agent=123,
+            metadata={"outcome": "returned"},
+        )
+
+    assert connection.calls == []
+
+
+@pytest.mark.parametrize("remote_ip", ["testclient", "192.0.2.1\r\n", "not-an-ip", "fe80::1%eth0"])
 def test_document_access_audit_rejects_invalid_remote_ip_before_database_access(remote_ip):
     connection = FakeConnection([])
     session = {
