@@ -178,7 +178,7 @@ def create_subscriber_portal_document_router(
             raise HTTPException(status_code=404, detail="Invoice not found")
         return _pdf(
             render_invoice_pdf(invoice),
-            filename=f"invoice-{invoice['invoice_number']}.pdf",
+            filename=f"invoice-{invoice['id']}.pdf",
         )
 
     @router.get("/subscriber-portal/receipts")
@@ -256,7 +256,7 @@ def create_subscriber_portal_document_router(
             raise HTTPException(status_code=404, detail="Receipt not found")
         return _pdf(
             render_receipt_pdf(receipt),
-            filename=f"receipt-{receipt['receipt_number']}.pdf",
+            filename=f"receipt-{receipt['id']}.pdf",
         )
 
     return router
