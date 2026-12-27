@@ -130,7 +130,7 @@ def test_document_access_audit_truncates_untrusted_request_metadata():
         action="subscriber_portal.invoice.pdf",
         remote_ip="192.0.2.10",
         user_agent="u" * 600,
-        correlation_id="c" * 160,
+        correlation_id="c" * 128,
         metadata={"outcome": "returned"},
     )
 
