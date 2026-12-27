@@ -147,6 +147,48 @@ def test_document_access_audit_truncates_untrusted_request_metadata():
     assert params[7] == "c" * 128
 
 
+@pytest.mark.parametrize("remote_ip", ["testclient", "192.0.2.1\r\n", "not-an-ip"])
+def test_document_access_audit_rejects_invalid_remote_ip_before_database_access(remote_ip):
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(ValueError, match="remote IP"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.invoice.read",
+            remote_ip=remote_ip,
+            user_agent=None,
+            metadata={"outcome": "returned"},
+        )
+
+    assert connection.calls == []
+
+
+def test_document_access_audit_normalizes_ipv6_remote_ip():
+    connection = FakeConnection([FakeResult()])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    record_subscriber_portal_document_access(
+        connection,
+        session=session,
+        action="subscriber_portal.invoice.read",
+        remote_ip="2001:0db8:0000:0000:0000:0000:0000:0001",
+        user_agent=None,
+        metadata={"outcome": "returned"},
+    )
+
+    assert connection.calls[0][1][5] == "2001:db8::1"
+
+
 def test_document_access_audit_rejects_unrecognized_action_before_database_access():
     connection = FakeConnection([])
     session = {
