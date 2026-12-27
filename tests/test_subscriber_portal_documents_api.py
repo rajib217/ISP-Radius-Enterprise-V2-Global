@@ -479,14 +479,36 @@ def test_missing_invoice_and_receipt_pdf_lookups_are_audited():
     ]
 
 
-def test_document_audit_discards_malformed_request_id_header():
+@pytest.mark.parametrize(
+    "request_id",
+    [
+        "request id with spaces",
+        "café-request",
+        "x" * 129,
+        "",
+    ],
+)
+def test_document_audit_discards_malformed_request_id_header(request_id):
     connection = FakeConnection()
     client, _session = _client(connection)
 
     response = client.get(
         "/subscriber-portal/invoices",
-        headers={"X-Request-ID": "request id with spaces"},
+        headers={"X-Request-ID": request_id},
     )
 
     assert response.status_code == 200
     assert connection.statements[-1][1][7] is None
+
+
+def test_document_audit_preserves_valid_request_id_header():
+    connection = FakeConnection()
+    client, _session = _client(connection)
+
+    response = client.get(
+        "/subscriber-portal/invoices",
+        headers={"X-Request-ID": "portal.request_01:trace-7"},
+    )
+
+    assert response.status_code == 200
+    assert connection.statements[-1][1][7] == "portal.request_01:trace-7"
