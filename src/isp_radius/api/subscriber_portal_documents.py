@@ -41,6 +41,16 @@ def _json(value) -> JSONResponse:
     )
 
 
+def _audit_correlation_id(request: Request) -> str | None:
+    value = request.headers.get("X-Request-ID")
+    if (
+        value is None or not 1 <= len(value) <= 128 or not value.isascii()
+        or any(not (character.isalnum() or character in "._:-") for character in value)
+    ):
+        return None
+    return value
+
+
 def _pdf(content: bytes, *, filename: str) -> Response:
     return Response(
         content=content,
@@ -71,7 +81,7 @@ def create_subscriber_portal_document_router(
             action=action,
             remote_ip=request.client.host if request.client else None,
             user_agent=request.headers.get("user-agent"),
-            correlation_id=request.headers.get("X-Request-ID"),
+            correlation_id=_audit_correlation_id(request),
             metadata=metadata,
         )
 
