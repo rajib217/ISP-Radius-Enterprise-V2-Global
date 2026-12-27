@@ -1,4 +1,6 @@
 import json
+
+import pytest
 from contextlib import nullcontext
 from decimal import Decimal
 from uuid import uuid4
