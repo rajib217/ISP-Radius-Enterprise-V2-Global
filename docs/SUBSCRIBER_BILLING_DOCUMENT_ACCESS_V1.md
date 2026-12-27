@@ -62,6 +62,7 @@ Document list, detail, and PDF requests write append-only audit events in the sa
 - No document identifiers, document contents, contact details, or caller-supplied arbitrary metadata are accepted in this field.
 - The persistence layer validates the action-specific metadata shape before issuing the INSERT. Boolean values are not accepted as result counts.
 - Request correlation IDs are optional and accepted only as 1–128 ASCII letters, digits, periods, underscores, colons, or hyphens. Malformed client-supplied `X-Request-ID` values are omitted from the audit event.
+- Remote IP values are accepted only when they parse as IPv4 or IPv6 addresses and are normalized before persistence. Missing or non-IP ASGI client values are stored as `NULL`; forwarded headers are not trusted by this audit path.
 
 Missing and cross-subscriber records use the same not-found response and audit outcome, avoiding disclosure of whether a document exists for another subscriber.
 
