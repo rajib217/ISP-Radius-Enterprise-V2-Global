@@ -154,7 +154,7 @@ def test_pdf_routes_return_private_no_store_downloads(monkeypatch):
     assert invoice_response.headers["content-type"] == "application/pdf"
     assert invoice_response.headers["content-security-policy"] == "default-src 'none'; sandbox"
     assert invoice_response.headers["content-disposition"].endswith(
-        'filename="invoice-INV-2026-000001.pdf"'
+        f'filename="invoice-{invoice_id}.pdf"'
     )
     assert receipt_response.status_code == 200
     assert receipt_response.content == b"%PDF-receipt"
@@ -163,7 +163,7 @@ def test_pdf_routes_return_private_no_store_downloads(monkeypatch):
     assert receipt_response.headers["content-type"] == "application/pdf"
     assert receipt_response.headers["content-security-policy"] == "default-src 'none'; sandbox"
     assert receipt_response.headers["content-disposition"].endswith(
-        'filename="receipt-RCP-2026-000001.pdf"'
+        f'filename="receipt-{receipt_id}.pdf"'
     )
 
 def test_invoice_detail_returns_subscriber_scoped_line_items_and_totals():
