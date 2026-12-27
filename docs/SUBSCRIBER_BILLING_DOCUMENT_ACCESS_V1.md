@@ -61,6 +61,7 @@ Document list, detail, and PDF requests write append-only audit events in the sa
 - Invoice/receipt detail and PDF events: `outcome: returned` or `not_found`.
 - No document identifiers, document contents, contact details, or caller-supplied arbitrary metadata are accepted in this field.
 - The persistence layer validates the action-specific metadata shape before issuing the INSERT. Boolean values are not accepted as result counts.
+- Request correlation IDs are optional and accepted only as 1–128 ASCII letters, digits, periods, underscores, colons, or hyphens. Malformed client-supplied `X-Request-ID` values are omitted from the audit event.
 
 Missing and cross-subscriber records use the same not-found response and audit outcome, avoiding disclosure of whether a document exists for another subscriber.
 
