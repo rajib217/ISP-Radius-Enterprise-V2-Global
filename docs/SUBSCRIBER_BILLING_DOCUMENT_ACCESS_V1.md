@@ -48,6 +48,7 @@ Draft invoices must never be visible to subscribers. Voided invoices remain visi
 - Every repository query must bind both `tenant_id` and `subscriber_id` from the authenticated session, including the final PDF lookup.
 - Cross-subscriber and cross-tenant identifiers return the same not-found response.
 - Use `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, safe content disposition, and no third-party analytics on document routes.
+- PDF attachment filenames use the opaque document UUID, not invoice/receipt numbers or other snapshot text, so database values cannot influence response header syntax.
 - Do not put document IDs, OTPs, session tokens, or contact details in analytics, referrers, logs, or public URLs.
 - Do not email attachments or permanent public links. Initial delivery should be a notification that asks the subscriber to sign in to the portal.
 - Record security audit events for enrollment, challenge delivery, successful/failed login, session revocation, and document access. Do not log challenge values or document contents.
