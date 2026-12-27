@@ -228,6 +228,16 @@ def _subscriber_portal_rate_limit_policy(path: str, method: str) -> tuple[str, i
     return "subscriber-portal-read", 120, 60
 
 
+def _rate_limit_source_ip(request: Request) -> str:
+    """Use only the ASGI peer address, never client-supplied forwarding headers."""
+    if request.client is None:
+        return "unknown"
+    try:
+        return str(ip_address(request.client.host))
+    except ValueError:
+        return "unknown"
+
+
 def _consume_api_rate_limit_from_pool(
     pool: ConnectionPool, *, key_hash: str, limit: int, window_seconds: int
 ) -> tuple[bool, int, int]:
@@ -263,7 +273,7 @@ async def security_headers(request: Request, call_next):
                 status_code=503, content={"detail": "Rate limit service unavailable"},
             )
         else:
-            remote_ip = request.client.host if request.client else "unknown"
+            remote_ip = _rate_limit_source_ip(request)
             key_hash = hashlib.sha256(
                 f"{namespace}:{bucket}:{remote_ip}".encode()
             ).hexdigest()
