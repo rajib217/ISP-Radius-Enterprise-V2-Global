@@ -710,6 +710,13 @@ def record_subscriber_portal_document_access(
     }
     if action not in list_actions | document_actions:
         raise ValueError("unsupported subscriber portal audit action")
+    if correlation_id is not None and (
+        not isinstance(correlation_id, str)
+        or not 1 <= len(correlation_id) <= 128
+        or not correlation_id.isascii()
+        or any(not (character.isalnum() or character in "._:-") for character in correlation_id)
+    ):
+        raise ValueError("subscriber portal audit correlation ID is invalid")
     audit_metadata = {} if metadata is None else metadata
     if not isinstance(audit_metadata, dict):
         raise TypeError("subscriber portal audit metadata must be an object")
