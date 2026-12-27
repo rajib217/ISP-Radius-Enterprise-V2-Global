@@ -77,5 +77,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    server = HTTPServer(("0.0.0.0", 18080), Handler)
+    # HTTPServer binds its socket during construction. Announce readiness only
+    # after that bind succeeds so the integration harness cannot start
+    # FreeRADIUS against a not-yet-listening mock service.
     print("Mock REST API ready", flush=True)
-    HTTPServer(("0.0.0.0", 18080), Handler).serve_forever()
+    server.serve_forever()
