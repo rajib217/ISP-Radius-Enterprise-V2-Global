@@ -97,6 +97,26 @@ def test_subscriber_portal_csrf_requires_header_cookie_and_database_digest():
     )
 
 
+def test_subscriber_portal_csrf_rejects_non_ascii_and_malformed_values():
+    tokens = issue_subscriber_portal_tokens()
+    assert not subscriber_portal_csrf_matches(
+        supplied_header="csrf-é", csrf_cookie="csrf-é",
+        stored_hash=tokens.csrf_hash,
+    )
+    assert not subscriber_portal_csrf_matches(
+        supplied_header=tokens.csrf_token, csrf_cookie="csrf-é",
+        stored_hash=tokens.csrf_hash,
+    )
+    assert not subscriber_portal_csrf_matches(
+        supplied_header=tokens.csrf_token, csrf_cookie=tokens.csrf_token,
+        stored_hash="é" * 64,
+    )
+    assert not subscriber_portal_csrf_matches(
+        supplied_header=None, csrf_cookie=tokens.csrf_token,
+        stored_hash=tokens.csrf_hash,
+    )
+
+
 def test_subscriber_portal_expiry_and_idle_windows_are_bounded():
     now = datetime(2026, 12, 23, tzinfo=UTC)
     assert (subscriber_portal_challenge_expiry(now=now) - now).total_seconds() == 300
