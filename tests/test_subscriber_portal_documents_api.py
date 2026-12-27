@@ -512,3 +512,24 @@ def test_document_audit_preserves_valid_request_id_header():
 
     assert response.status_code == 200
     assert connection.statements[-1][1][7] == "portal.request_01:trace-7"
+
+
+def test_document_audit_discards_scoped_ipv6_client_address(monkeypatch):
+    from starlette.requests import Request
+
+    from isp_radius.api.subscriber_portal_documents import _audit_remote_ip
+
+    request = Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": b"",
+        "headers": [],
+        "client": ("fe80::1%eth0", 12345),
+        "server": ("testserver", 80),
+    })
+
+    assert _audit_remote_ip(request) is None
