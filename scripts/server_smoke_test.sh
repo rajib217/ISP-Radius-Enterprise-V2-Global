@@ -4,8 +4,16 @@ set -euo pipefail
 BASE_URL="${1:-http://127.0.0.1:8000}"
 BASE_URL="${BASE_URL%/}"
 
-if [[ "$BASE_URL" != https://* && "$BASE_URL" != http://127.0.0.1* && "$BASE_URL" != http://localhost* ]]; then
-    printf 'ERROR: Non-local API smoke tests require HTTPS.\n' >&2
+if [[ "$BASE_URL" == http://* ]]; then
+    case "$BASE_URL" in
+        http://127.0.0.1|http://127.0.0.1:*|http://localhost|http://localhost:*) ;;
+        *)
+            printf 'ERROR: Non-local API smoke tests require HTTPS.\\n' >&2
+            exit 2
+            ;;
+    esac
+elif [[ "$BASE_URL" != https://* ]]; then
+    printf 'ERROR: API smoke-test URL must use HTTPS or local HTTP.\\n' >&2
     exit 2
 fi
 
