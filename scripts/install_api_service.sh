@@ -59,13 +59,13 @@ if [[ -e "$RELEASE" || -L "$RELEASE" ]]; then
     if [[ -L "$RELEASE" || ! -f "$RELEASE/pyproject.toml" || \
         ! -f "$RELEASE/src/isp_radius/api/app.py" || \
         ! -f "$RELEASE/deploy/systemd/isp-radius-api.service" ]]; then
-        printf 'Removing incomplete release directory: %s\\n' "$RELEASE"
+        printf '%s\n' 'Removing incomplete release directory:' "$RELEASE"
         rm -rf -- "$RELEASE"
     fi
 fi
 
 if [[ ! -d "$RELEASE" ]]; then
-    STAGING_RELEASE="$PREFIX/releases/.${COMMIT}.tmp.$"
+    STAGING_RELEASE="$PREFIX/releases/.${COMMIT}.tmp.${BASHPID}"
     cleanup_staging_release() {
         if [[ -n "${STAGING_RELEASE:-}" && -d "$STAGING_RELEASE" ]]; then
             rm -rf -- "$STAGING_RELEASE"
@@ -77,7 +77,7 @@ if [[ ! -d "$RELEASE" ]]; then
     if [[ ! -f "$STAGING_RELEASE/pyproject.toml" || \
         ! -f "$STAGING_RELEASE/src/isp_radius/api/app.py" || \
         ! -f "$STAGING_RELEASE/deploy/systemd/isp-radius-api.service" ]]; then
-        printf 'ERROR: archived release is missing required application files.\\n' >&2
+        printf '%s\n' 'ERROR: archived release is missing required application files.' >&2
         exit 1
     fi
     mv -- "$STAGING_RELEASE" "$RELEASE"
