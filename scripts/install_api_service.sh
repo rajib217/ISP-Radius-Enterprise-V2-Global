@@ -16,7 +16,7 @@ if ! command -v git >/dev/null 2>&1; then
     exit 1
 fi
 if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
-    printf 'ERROR: $PYTHON_BIN is not installed.\n' >&2
+    printf 'ERROR: %s is not installed.\n' "$PYTHON_BIN" >&2
     exit 1
 fi
 if ! command -v systemctl >/dev/null 2>&1; then
