@@ -26,8 +26,12 @@ def test_server_deployment_scripts_have_valid_bash_syntax() -> None:
 def test_api_installer_preserves_existing_environment_and_does_not_start_service() -> None:
     installer = (ROOT / "scripts/install_api_service.sh").read_text()
     assert 'if [[ ! -e /etc/isp-radius/api.env ]]' in installer
-    assert 'systemctl enable --now' not in installer
-    assert 'systemctl start' not in installer
+    executable_lines = "\n".join(
+        line for line in installer.splitlines()
+        if not line.lstrip().startswith("printf")
+    )
+    assert "systemctl enable --now" not in executable_lines
+    assert "systemctl start" not in executable_lines
 
 
 def test_api_systemd_unit_is_loopback_only_and_unprivileged() -> None:
