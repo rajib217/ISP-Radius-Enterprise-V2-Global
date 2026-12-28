@@ -39,3 +39,13 @@ def test_migration_runner_discovers_both_0007_migrations() -> None:
     assert "0007_dynamic_authorization_outbox.sql" in names
     assert "0007_radius_command_outbox.sql" in names
     assert "0057_subscriber_portal_login_delivery_v1.sql" in names
+
+
+def test_runtime_privilege_script_does_not_grant_schema_ownership_or_admin_rights() -> None:
+    grants = (ROOT / "scripts/grant_runtime_privileges.sql").read_text()
+    assert 'GRANT USAGE ON SCHEMA public TO :"app_role"' in grants
+    assert "GRANT SELECT, INSERT, UPDATE, DELETE" in grants
+    assert "ALTER DEFAULT PRIVILEGES FOR ROLE :" in grants
+    assert "SUPERUSER" not in grants.upper()
+    assert "BYPASSRLS" not in grants.upper()
+    assert "GRANT ALL" not in grants.upper()
