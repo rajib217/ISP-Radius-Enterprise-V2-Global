@@ -114,8 +114,13 @@ logging. The unit trusts forwarded headers only from the local reverse proxy.
 Confirm that the runtime role can connect and execute a harmless query:
 
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user;'
+psql -h 127.0.0.1 -U isp_radius_app -d isp_radius \
+  -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user;'
 ```
+
+Use the actual database host and name if they differ. Let `psql` prompt for
+the password or use a protected `.pgpass` file; do not put the password in
+the command line.
 
 Run the API smoke test from the release directory:
 
