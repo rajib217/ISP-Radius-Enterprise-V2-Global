@@ -51,9 +51,6 @@ def migration_files() -> list[Path]:
     files = sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
     if not files:
         raise RuntimeError(f"No numbered migrations found in {MIGRATIONS_DIR}")
-    names = [path.name for path in files]
-    if len(names) != len(set(names)):
-        raise RuntimeError("Duplicate migration filenames detected")
     return files
 
 
@@ -70,17 +67,19 @@ def main() -> int:
 
     dsn = os.environ.get("MIGRATOR_DATABASE_URL")
     if not dsn:
-        print("ERROR: set MIGRATOR_DATABASE_URL to the schema-migration role DSN.", file=sys.stderr)
+        print(
+            "ERROR: set MIGRATOR_DATABASE_URL to the schema-migration role DSN.",
+            file=sys.stderr,
+        )
         return 2
 
-    files = migration_files()
-    prepared: list[tuple[Path, str, str]] = []
     try:
-        for path in files:
+        prepared: list[tuple[Path, str, str]] = []
+        for path in migration_files():
             sql = unwrap_migration(path)
             checksum = hashlib.sha256(path.read_bytes()).hexdigest()
             prepared.append((path, sql, checksum))
-    except (OSError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
@@ -96,6 +95,7 @@ def main() -> int:
                 "SELECT to_regclass('public.isp_radius_schema_migrations') IS NOT NULL"
             ).fetchone()[0]
             connection.commit()
+
             if args.check and not ledger_exists:
                 print("Applied: 0")
                 print(f"Pending: {len(prepared)}")
@@ -103,86 +103,32 @@ def main() -> int:
                     print(f"PENDING {path.name}")
                 return 0
 
-            with connection.transaction():
-                connection.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS isp_radius_schema_migrations (
-                        filename TEXT PRIMARY KEY,
-                        sha256 CHAR(64) NOT NULL
-                            CHECK (sha256 ~ '^[0-9a-f]{64}
-            known_names = {path.name for path, _, _ in prepared}
-            unknown = sorted(set(applied) - known_names)
-            if unknown:
-                print(
-                    "ERROR: database contains migration records absent from this release: "
-                    + ", ".join(unknown),
-                    file=sys.stderr,
-                )
-                return 1
-
-            pending: list[tuple[Path, str, str]] = []
-            for path, sql, checksum in prepared:
-                existing = applied.get(path.name)
-                if existing is None:
-                    pending.append((path, sql, checksum))
-                elif existing != checksum:
-                    print(
-                        f"ERROR: checksum drift detected for already-applied {path.name}",
-                        file=sys.stderr,
-                    )
-                    return 1
-
-            if args.check:
-                print(f"Applied: {len(applied)}")
-                print(f"Pending: {len(pending)}")
-                for path, _, _ in pending:
-                    print(f"PENDING {path.name}")
-                return 0
-
-            for path, sql, checksum in pending:
-                print(f"Applying {path.name} ...", flush=True)
-                try:
-                    with connection.transaction():
-                        connection.execute(sql)
-                        connection.execute(
-                            """
-                            INSERT INTO isp_radius_schema_migrations (filename, sha256)
-                            VALUES (%s, %s)
-                            """,
-                            (path.name, checksum),
+            if not args.check:
+                with connection.transaction():
+                    connection.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS isp_radius_schema_migrations (
+                            filename TEXT PRIMARY KEY,
+                            sha256 CHAR(64) NOT NULL
+                                CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+                            applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                         )
-                except Exception:
-                    print(
-                        f"ERROR: {path.name} failed; its transaction was rolled back. "
-                        "No later migrations were attempted.",
-                        file=sys.stderr,
+                        """
                     )
-                    raise
-                print(f"APPLIED {path.name}", flush=True)
+                ledger_exists = True
 
-            print(
-                f"Migration check complete: {len(applied) + len(pending)} applied, "
-                "0 pending."
-            )
-            return 0
-    except psycopg.Error as exc:
-        print(f"ERROR: PostgreSQL migration failed: {exc}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-),
-                        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                    )
-                    """
-                )
+            if not ledger_exists:
+                print("ERROR: migration ledger is unavailable.", file=sys.stderr)
+                return 1
 
             applied_rows = connection.execute(
                 "SELECT filename, sha256 FROM isp_radius_schema_migrations"
             ).fetchall()
             connection.commit()
-            applied = {filename: checksum.strip() for filename, checksum in applied_rows}
+            applied = {
+                filename: checksum.strip()
+                for filename, checksum in applied_rows
+            }
 
             known_names = {path.name for path, _, _ in prepared}
             unknown = sorted(set(applied) - known_names)
