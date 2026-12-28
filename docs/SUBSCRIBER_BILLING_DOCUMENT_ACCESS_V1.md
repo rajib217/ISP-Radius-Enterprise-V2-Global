@@ -66,6 +66,8 @@ Document list, detail, and PDF requests write append-only audit events in the sa
 - Remote IP values are accepted only when they parse as unscoped IPv4 or IPv6 addresses and are normalized before persistence. Missing, scoped, or non-IP ASGI client values are stored as `NULL`; forwarded headers are not trusted by this audit path.
 - User-Agent values are treated as untrusted header data. The persistence layer replaces non-printable and non-ASCII characters with spaces, trims the result, limits it to 512 characters, and stores an empty result as `NULL`. Non-string values are rejected before the INSERT.
 
+Successful subscriber login writes the canonical direct-peer IP and sanitized User-Agent to both the session record and the login audit event. The persistence boundary independently validates IP values as unscoped IPv4 or IPv6, normalizes them, and rejects invalid values before either INSERT. It never derives the address from forwarding headers. User-Agent values receive the same printable-ASCII filtering and 512-character limit used by document-access audit records.
+
 Missing and cross-subscriber records use the same not-found response and audit outcome, avoiding disclosure of whether a document exists for another subscriber.
 
 ## Delivery sequence
