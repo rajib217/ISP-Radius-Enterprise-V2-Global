@@ -220,6 +220,53 @@ def test_document_access_audit_sanitizes_user_agent_control_characters(user_agen
     assert connection.calls[0][1][6] == expected
 
 
+@pytest.mark.parametrize("remote_ip", ["not-an-ip", "fe80::1%eth0", 123])
+def test_document_access_audit_rejects_invalid_remote_ip_before_database_access(remote_ip):
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises((TypeError, ValueError), match="remote IP"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.invoice.read",
+            remote_ip=remote_ip,
+            user_agent=None,
+            metadata={"outcome": "returned"},
+        )
+
+    assert connection.calls == []
+
+
+@pytest.mark.parametrize("correlation_id", ["bad id", "x" * 129, "é", ""])
+def test_document_access_audit_rejects_invalid_correlation_id_before_database_access(
+    correlation_id,
+):
+    connection = FakeConnection([])
+    session = {
+        "tenant_id": str(uuid4()),
+        "subscriber_id": str(uuid4()),
+        "identity_id": str(uuid4()),
+    }
+
+    with pytest.raises(ValueError, match="correlation ID"):
+        record_subscriber_portal_document_access(
+            connection,
+            session=session,
+            action="subscriber_portal.invoice.read",
+            remote_ip=None,
+            user_agent=None,
+            correlation_id=correlation_id,
+            metadata={"outcome": "returned"},
+        )
+
+    assert connection.calls == []
+
+
 def test_document_access_audit_rejects_non_string_user_agent_before_database_access():
     connection = FakeConnection([])
     session = {
