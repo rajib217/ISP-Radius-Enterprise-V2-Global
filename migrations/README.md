@@ -9,6 +9,21 @@
 - Apply each migration once, in filename order, using a database role limited to schema changes.
 - The application role should not own tables or have permission to bypass tenant-scoped service access.
 
+## Migration runner
+
+Use `python3 scripts/migrate.py` with `MIGRATOR_DATABASE_URL` set to the
+schema-migration role. The runner applies numbered SQL files in lexical filename
+order, including both distinct `0007_*.sql` files. It takes a PostgreSQL
+advisory lock and records each migration's SHA-256 checksum in the same
+transaction as the migration SQL. Failed migrations roll back without recording
+success. Repeated runs skip unchanged migrations and reject checksum drift.
+
+The runner is for a new empty database. Do not use it against a schema that was
+previously migrated without this ledger until the existing migration history
+has been reconciled. Never edit an applied migration; create a new numbered
+migration instead. Keep the migration DSN separate from the runtime
+`DATABASE_URL` and unset it after use.
+
 ## Tenant isolation
 
 Every tenant-owned record includes tenant_id and application queries must include the authenticated tenant ID. Do not trust a tenant ID supplied by a browser/client. Operator sessions reference an active tenant membership through a composite foreign key.
