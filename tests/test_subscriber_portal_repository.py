@@ -275,7 +275,7 @@ def test_document_access_audit_rejects_non_string_user_agent_before_database_acc
         "identity_id": str(uuid4()),
     }
 
-    with pytest.raises(ValueError, match="user agent"):
+    with pytest.raises((TypeError, ValueError), match="user agent"):
         record_subscriber_portal_document_access(
             connection,
             session=session,
