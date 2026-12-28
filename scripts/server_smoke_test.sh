@@ -8,7 +8,7 @@ if [[ "$BASE_URL" == http://* ]]; then
     case "$BASE_URL" in
         http://127.0.0.1|http://127.0.0.1:*|http://localhost|http://localhost:*) ;;
         *)
-            printf 'ERROR: Non-local API smoke tests require HTTPS.\\n' >&2
+            printf 'ERROR: Non-local API smoke tests require HTTPS.\n' >&2
             exit 2
             ;;
     esac
