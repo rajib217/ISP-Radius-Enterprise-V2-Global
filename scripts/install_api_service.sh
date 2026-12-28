@@ -28,6 +28,14 @@ if [[ ! -f "$ROOT/pyproject.toml" || ! -f "$ROOT/src/isp_radius/api/app.py" ]]; 
     exit 1
 fi
 
+git_repo() {
+    git -c safe.directory="$ROOT" -C "$ROOT" "$@"
+}
+if [[ -n "$(git_repo status --porcelain)" ]]; then
+    printf 'ERROR: commit or stash repository changes before installing a release.\n' >&2
+    exit 1
+fi
+
 "$PYTHON_BIN" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' || {
     printf 'ERROR: Python 3.12 or newer is required.\n' >&2
     exit 1
@@ -41,12 +49,12 @@ if ! id "$SERVICE_USER" >/dev/null 2>&1; then
         --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
 
-COMMIT="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
+COMMIT="$(git_repo rev-parse --short=12 HEAD)"
 RELEASE="$PREFIX/releases/$COMMIT"
 install -d -o root -g root -m 0755 "$PREFIX" "$PREFIX/releases"
 if [[ ! -d "$RELEASE" ]]; then
     install -d -o root -g root -m 0755 "$RELEASE"
-    git -C "$ROOT" archive --format=tar HEAD | tar -xf - -C "$RELEASE"
+    git_repo archive --format=tar HEAD | tar -xf - -C "$RELEASE"
 fi
 
 if [[ ! -x "$PREFIX/venv/bin/python" ]]; then
