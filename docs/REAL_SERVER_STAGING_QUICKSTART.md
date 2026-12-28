@@ -12,9 +12,9 @@ do not point the first test at live subscriber data or a production NAS.
 - FreeRADIUS 3.2.x with the distribution `freeradius-rest` package for the RADIUS test.
 - A TLS-terminated staging API hostname and a CA chain trusted by the FreeRADIUS service account.
 
-The repository currently has no automatic migration runner. Migrations must be
-applied explicitly and in lexical filename order by a schema-migration role.
-The two `0007_*.sql` files are both required.
+Use the repository's checksum-tracked migration runner with a dedicated
+schema-migration role. It applies files in lexical filename order and handles
+both distinct `0007_*.sql` files.
 
 ## 1. Run the non-invasive host preflight
 
