@@ -26,3 +26,10 @@ test("overview page uses live metric component instead of placeholder metric car
   assert.match(page, /OperatorOverviewMetrics/);
   assert.doesNotMatch(page, /metrics\.map\(\(metric\) => <MetricCard/);
 });
+
+test("session dashboard exposes an explicit refresh action without bypassing its loading state", async () => {
+  const page = await read("../src/app/sessions/page.tsx");
+  assert.match(page, /onPress=\{\(\) => void refresh\(\)\}/);
+  assert.match(page, /isDisabled=\{loading\}/);
+  assert.match(page, /Last accounting update/);
+});
