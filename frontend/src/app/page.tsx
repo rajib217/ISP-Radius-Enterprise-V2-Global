@@ -20,8 +20,8 @@ const navigation = [
 
 const readiness = [
   { label: "Application foundation", state: "Ready", kind: "success" },
-  { label: "Operator API connection", state: "Pending", kind: "warning" },
-  { label: "Authentication & MFA", state: "Pending", kind: "warning" },
+  { label: "Operator API integration", state: "In progress", kind: "warning" },
+  { label: "Operator session and MFA UI", state: "Implemented", kind: "success" },
   { label: "Live network telemetry", state: "Pending", kind: "warning" },
 ];
 
@@ -72,7 +72,7 @@ export default function OverviewPage() {
             <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-200">
               <span className="size-2 rounded-full bg-amber-400" />Authenticated operator session
             </div>
-            <p className="text-[10px] leading-5 text-slate-400">Live subscriber and network telemetry will appear as their authorized dashboard endpoints are integrated.</p>
+            <p className="text-[10px] leading-5 text-slate-400">Subscriber and RADIUS session totals load from tenant-scoped APIs. Network-device telemetry remains pending.</p>
             <div className="mt-3 border-t border-white/10 pt-3 text-[9px] text-slate-500">Operator Console · v0.1</div>
           </div>
         </aside>
@@ -138,7 +138,7 @@ export default function OverviewPage() {
 
             <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 pt-5 text-[10px] text-base-content/45">
               <span>ISP RADIUS Enterprise · Secure operator workspace</span>
-              <span>Backend-authoritative · No live data connected</span>
+              <span>Backend-authoritative · Live metrics depend on API availability</span>
             </footer>
           </div>
         </main>
