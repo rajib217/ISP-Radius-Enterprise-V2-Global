@@ -35,7 +35,7 @@ the API or workers as root.
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y git python3 python3-venv python3-pip postgresql-client
+sudo apt-get install -y git curl python3 python3-venv python3-pip postgresql-client
 sudo bash scripts/install_api_service.sh
 ```
 
