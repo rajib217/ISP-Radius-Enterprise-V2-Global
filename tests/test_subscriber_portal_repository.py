@@ -3,6 +3,8 @@ from uuid import uuid4
 import pytest
 
 from isp_radius.persistence.subscriber_portal_repository import (
+    _canonical_subscriber_portal_remote_ip,
+    _sanitize_subscriber_portal_user_agent,
     record_subscriber_portal_document_access,
     resolve_subscriber_portal_session,
     revoke_subscriber_portal_session,
@@ -27,6 +29,47 @@ class FakeConnection:
         self.calls.append((" ".join(query.split()), params))
         return next(self.results)
 
+
+
+@pytest.mark.parametrize(
+    "remote_ip,expected",
+    [
+        (None, None),
+        ("192.0.2.10", "192.0.2.10"),
+        ("2001:0db8:0000:0000:0000:0000:0000:0001", "2001:db8::1"),
+    ],
+)
+def test_login_audit_remote_ip_is_canonicalized(remote_ip, expected):
+    assert _canonical_subscriber_portal_remote_ip(remote_ip) == expected
+
+
+@pytest.mark.parametrize(
+    "remote_ip",
+    ["testclient", "192.0.2.1\\r\\n", "not-an-ip", "fe80::1%eth0", 123],
+)
+def test_login_audit_rejects_invalid_remote_ip(remote_ip):
+    with pytest.raises(ValueError, match="remote IP"):
+        _canonical_subscriber_portal_remote_ip(remote_ip)
+
+
+@pytest.mark.parametrize(
+    "user_agent,expected",
+    [
+        ("Mozilla/5.0\\r\\nX-Forged: yes", "Mozilla/5.0  X-Forged: yes"),
+        ("agent\\x00name", "agent name"),
+        ("\\t agent with tabs\\t", "agent with tabs"),
+        ("\\x01\\x7f", None),
+        ("u" * 600, "u" * 512),
+        (None, None),
+    ],
+)
+def test_login_audit_sanitizes_user_agent(user_agent, expected):
+    assert _sanitize_subscriber_portal_user_agent(user_agent) == expected
+
+
+def test_login_audit_rejects_non_string_user_agent():
+    with pytest.raises(ValueError, match="user agent"):
+        _sanitize_subscriber_portal_user_agent(123)
 
 def test_session_resolution_rejects_invalid_token_hash_before_database_access():
     connection = FakeConnection([])
