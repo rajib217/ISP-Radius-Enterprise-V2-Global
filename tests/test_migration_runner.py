@@ -46,6 +46,7 @@ def test_runtime_privilege_script_does_not_grant_schema_ownership_or_admin_right
     assert 'GRANT USAGE ON SCHEMA public TO :"app_role"' in grants
     assert "GRANT SELECT, INSERT, UPDATE, DELETE" in grants
     assert "ALTER DEFAULT PRIVILEGES FOR ROLE :" in grants
+    assert "REVOKE ALL ON TABLE isp_radius_schema_migrations" in grants
     executable_lines = "\n".join(
         line for line in grants.splitlines() if not line.lstrip().startswith("--")
     ).upper()
