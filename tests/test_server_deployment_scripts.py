@@ -42,3 +42,11 @@ def test_api_systemd_unit_is_loopback_only_and_unprivileged() -> None:
     assert "--forwarded-allow-ips=127.0.0.1" in unit
     assert "NoNewPrivileges=true" in unit
     assert "ProtectSystem=strict" in unit
+
+def test_api_installer_recovers_incomplete_release_with_atomic_staging() -> None:
+    installer = (ROOT / "scripts/install_api_service.sh").read_text()
+    assert 'STAGING_RELEASE="$PREFIX/releases/.${COMMIT}.tmp.$$"' in installer
+    assert 'mv -- "$STAGING_RELEASE" "$RELEASE"' in installer
+    assert 'rm -rf -- "$RELEASE"' in installer
+    assert 'trap cleanup_staging_release EXIT' in installer
+    assert '"$STAGING_RELEASE/src/isp_radius/api/app.py"' in installer
