@@ -3,7 +3,8 @@ import { Alert, Button, Chip } from "@heroui/react";
 import { OperatorSessionGate } from "../components/operator-session-gate";
 import { OperatorAccountMenu } from "../components/operator-account-menu";
 import { ThemeToggle } from "../components/operator-theme-toggle";
-import { EmptyState, MetricCard, PageHeading, SectionPanel } from "../components/operator-design-system";
+import { EmptyState, PageHeading, SectionPanel } from "../components/operator-design-system";
+import { OperatorOverviewMetrics } from "../components/operator-overview-metrics";
 
 const navigation = [
   { label: "Overview", icon: "◫", active: true },
@@ -15,13 +16,6 @@ const navigation = [
   { label: "Payments & Reconciliation", icon: "↗" },
   { label: "Support", icon: "◷" },
   { label: "Analytics", icon: "▥" },
-];
-
-const metrics = [
-  { label: "Active subscribers", detail: "Subscriber service status", icon: "◎" },
-  { label: "Online sessions", detail: "Live RADIUS accounting", icon: "⌁" },
-  { label: "Network availability", detail: "BNG, NAS and OLT health", icon: "⌘" },
-  { label: "Collections today", detail: "Verified payment totals", icon: "৳" },
 ];
 
 const readiness = [
@@ -106,9 +100,7 @@ export default function OverviewPage() {
 
           <div className="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
             <PageHeading eyebrow="NETWORK OPERATIONS" title="Good day, Operator" description="Your command center for subscriber access, network health and business operations." aside="Awaiting authenticated session" />
-            <section aria-label="Operational metrics" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-              {metrics.map((metric) => <MetricCard key={metric.label} {...metric} />)}
-            </section>
+            <OperatorOverviewMetrics />
 
             <section className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,.85fr)]">
               <SectionPanel title="Network & service overview" description="Live topology and service telemetry" status={<Chip color="default" variant="soft" size="sm">NO LIVE FEED</Chip>}>
