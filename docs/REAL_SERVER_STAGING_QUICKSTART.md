@@ -1,0 +1,149 @@
+# Real-server staging quickstart
+
+This runbook gets a clean Ubuntu server ready for a controlled staging test. It is
+not a production approval. Use a fresh staging database and a synthetic subscriber;
+do not point the first test at live subscriber data or a production NAS.
+
+## Supported baseline
+
+- Ubuntu Server 24.04 LTS, amd64.
+- Python 3.12 or newer.
+- PostgreSQL 16 or newer.
+- FreeRADIUS 3.2.x with the distribution `freeradius-rest` package for the RADIUS test.
+- A TLS-terminated staging API hostname and a CA chain trusted by the FreeRADIUS service account.
+
+The repository currently has no automatic migration runner. Migrations must be
+applied explicitly and in lexical filename order by a schema-migration role.
+The two `0007_*.sql` files are both required.
+
+## 1. Run the non-invasive host preflight
+
+From the repository root:
+
+```bash
+bash scripts/server_preflight.sh
+```
+
+The script only reports host prerequisites and migration-file presence. It does
+not install packages, connect to PostgreSQL, apply migrations, create accounts,
+or modify services.
+
+## 2. Install application dependencies
+
+Use a dedicated operating-system account and a virtual environment. Do not run
+the API or workers as root.
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv python3-pip postgresql-client
+sudo install -d -o root -g root -m 0755 /opt/isp-radius
+sudo python3 -m venv /opt/isp-radius/venv
+sudo /opt/isp-radius/venv/bin/pip install --upgrade pip
+sudo /opt/isp-radius/venv/bin/pip install .
+```
+
+Run these commands from the checked-out release directory. Install the project
+with development extras only on a dedicated test host if you need pytest/Ruff.
+
+## 3. Prepare PostgreSQL
+
+Use PostgreSQL 16 or newer. Create separate roles for schema migrations and
+runtime application access. Keep the migration role's credentials out of the
+API service environment. Do not expose PostgreSQL publicly; permit access only
+from the application host or private network.
+
+Before applying migrations to any non-empty database, take and verify a backup.
+For the first staging test, create a new empty database. Follow
+[migrations/README.md](../migrations/README.md) for schema and privilege rules.
+
+Apply every numbered SQL file in lexical filename order using the migration
+role's connection string:
+
+```bash
+export MIGRATOR_DATABASE_URL='postgresql://MIGRATOR_USER@127.0.0.1:5432/isp_radius'
+for migration in migrations/[0-9][0-9][0-9][0-9]_*.sql; do
+  printf 'Applying %s\n' "$migration"
+  psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+done
+unset MIGRATOR_DATABASE_URL
+```
+
+Do not paste a real password into shell history. Prefer a protected
+`.pgpass` file or another approved secret mechanism. Stop at the first error.
+Do not skip or manually mark a failed migration as applied.
+
+The application role must have only the runtime privileges required by the
+schema. Verify the actual grants before starting the API. Do not use the
+migration role as the runtime role.
+
+## 4. Start the API in staging
+
+Create a root-owned environment file with mode `0640`, readable only by the
+API service group. At minimum, configure:
+
+- `DATABASE_URL`: runtime application role connection string.
+- `APP_ENV=staging`.
+- `OPERATOR_ALLOWED_ORIGINS`: exact HTTPS operator-console origin(s).
+- `SUBSCRIBER_PORTAL_ALLOWED_ORIGINS`: exact HTTPS subscriber-portal origin(s).
+- `OPERATOR_MFA_ENFORCED=true`.
+- `OPERATOR_COOKIE_SECURE=true`.
+
+Also configure the required encryption/KMS and payment-provider settings only
+when those features are being tested. Never copy example keys into staging.
+Do not disable MFA or origin checks to make the first boot succeed.
+
+Start a single API process behind a TLS reverse proxy for the first staging
+test, using the project's ASGI application:
+
+```bash
+/opt/isp-radius/venv/bin/uvicorn isp_radius.api.app:app \
+  --host 127.0.0.1 --port 8000
+```
+
+Keep port 8000 bound to loopback. Expose only the TLS reverse proxy publicly.
+The API intentionally does not publish interactive OpenAPI documentation.
+Check service logs for startup errors without enabling request-body or credential
+logging.
+
+## 5. Validate database connectivity and API behavior
+
+Confirm that the runtime role can connect and execute a harmless query:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user;'
+```
+
+Confirm the reverse proxy reaches the API and returns a response. A request to
+an unconfigured protected endpoint may correctly return 401, 403 or 503. Do not
+treat that alone as a complete health check. Validate operator provisioning,
+MFA enrollment, tenant selection and session login using the documented
+provisioning workflow before testing privileged endpoints.
+
+## 6. Add FreeRADIUS only after the API test is stable
+
+Install the Ubuntu FreeRADIUS 3.2 packages, including `freeradius-rest`.
+Follow [FreeRADIUS deployment installer](FREERADIUS_DEPLOYMENT_INSTALLER.md)
+to prepare and review the REST module bundle. Keep the first NAS isolated and
+use a synthetic subscriber with a disposable password.
+
+The installer deliberately does not edit `clients.conf` or replace the active
+virtual server. Merge only the reviewed PAP policy sections, add the lab NAS
+with a unique secret, then run:
+
+```bash
+sudo freeradius -XC -d /etc/freeradius/3.0
+```
+
+Use the actual configuration directory if the host differs. Test PAP accept,
+PAP reject, unsupported-method rejection, accounting start/interim/stop, API
+outage fail-closed behavior, and TLS certificate failure. Do not test against a
+production NAS until the staging evidence has been reviewed.
+
+## 7. Current limitations
+
+This is a staging path, not a claim of production readiness. Full HA, target
+distribution validation, live NAS interoperability, load testing at the target
+subscriber scale, backup/restore drills, and an end-to-end production installer
+remain deployment gates. The FreeRADIUS installer still requires an operator
+to merge policy into the existing virtual server. Keep the first test narrow:
+API + PostgreSQL first, then one isolated FreeRADIUS/NAS integration.
