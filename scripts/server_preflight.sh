@@ -80,6 +80,20 @@ else
     fail "No numbered SQL migration files found"
 fi
 
+for required_file in \
+    scripts/install_api_service.sh \
+    scripts/migrate.py \
+    scripts/grant_runtime_privileges.sql \
+    scripts/server_smoke_test.sh \
+    deploy/systemd/isp-radius-api.service \
+    deploy/systemd/api.env.example; do
+    if [[ -f "$ROOT/$required_file" ]]; then
+        pass "Deployment file present: $required_file"
+    else
+        fail "Required deployment file missing: $required_file"
+    fi
+done
+
 if command -v df >/dev/null 2>&1; then
     available_kb="$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')"
     if [[ "$available_kb" =~ ^[0-9]+$ ]] && (( available_kb >= 5242880 )); then
