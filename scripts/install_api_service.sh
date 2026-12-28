@@ -52,9 +52,37 @@ fi
 COMMIT="$(git_repo rev-parse --short=12 HEAD)"
 RELEASE="$PREFIX/releases/$COMMIT"
 install -d -o root -g root -m 0755 "$PREFIX" "$PREFIX/releases"
+
+# Recover safely from an interrupted extraction instead of treating any
+# directory with this commit name as a complete release.
+if [[ -e "$RELEASE" || -L "$RELEASE" ]]; then
+    if [[ -L "$RELEASE" || ! -f "$RELEASE/pyproject.toml" || \
+        ! -f "$RELEASE/src/isp_radius/api/app.py" || \
+        ! -f "$RELEASE/deploy/systemd/isp-radius-api.service" ]]; then
+        printf 'Removing incomplete release directory: %s\\n' "$RELEASE"
+        rm -rf -- "$RELEASE"
+    fi
+fi
+
 if [[ ! -d "$RELEASE" ]]; then
-    install -d -o root -g root -m 0755 "$RELEASE"
-    git_repo archive --format=tar HEAD | tar -xf - -C "$RELEASE"
+    STAGING_RELEASE="$PREFIX/releases/.${COMMIT}.tmp.$"
+    cleanup_staging_release() {
+        if [[ -n "${STAGING_RELEASE:-}" && -d "$STAGING_RELEASE" ]]; then
+            rm -rf -- "$STAGING_RELEASE"
+        fi
+    }
+    trap cleanup_staging_release EXIT
+    install -d -o root -g root -m 0755 "$STAGING_RELEASE"
+    git_repo archive --format=tar HEAD | tar -xf - -C "$STAGING_RELEASE"
+    if [[ ! -f "$STAGING_RELEASE/pyproject.toml" || \
+        ! -f "$STAGING_RELEASE/src/isp_radius/api/app.py" || \
+        ! -f "$STAGING_RELEASE/deploy/systemd/isp-radius-api.service" ]]; then
+        printf 'ERROR: archived release is missing required application files.\\n' >&2
+        exit 1
+    fi
+    mv -- "$STAGING_RELEASE" "$RELEASE"
+    STAGING_RELEASE=""
+    trap - EXIT
 fi
 
 if [[ ! -x "$PREFIX/venv/bin/python" ]]; then
