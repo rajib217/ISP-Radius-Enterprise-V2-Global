@@ -141,9 +141,9 @@ def test_migration_runner_clean_postgres_lifecycle_and_failure_atomicity(
 
         # Applied migration files are immutable once their checksum is recorded.
         failed_migration.unlink()
-        first_migration = sorted(
+        first_migration = min(
             isolated_migrations.glob("[0-9][0-9][0-9][0-9]_*.sql")
-        )[0]
+        )
         first_migration.write_text(
             first_migration.read_text(encoding="utf-8") + "-- altered after apply\n",
             encoding="utf-8",
