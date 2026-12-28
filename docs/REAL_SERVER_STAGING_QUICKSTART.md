@@ -92,18 +92,22 @@ Also configure the required encryption/KMS and payment-provider settings only
 when those features are being tested. Never copy example keys into staging.
 Do not disable MFA or origin checks to make the first boot succeed.
 
-Start a single API process behind a TLS reverse proxy for the first staging
-test, using the project's ASGI application:
+Install the supplied API systemd unit and environment example:
 
 ```bash
-/opt/isp-radius/venv/bin/uvicorn isp_radius.api.app:app \
-  --host 127.0.0.1 --port 8000
+sudo install -d -o root -g isp-radius -m 0750 /etc/isp-radius
+sudo install -o root -g isp-radius -m 0640 deploy/systemd/api.env.example /etc/isp-radius/api.env
+sudoedit /etc/isp-radius/api.env
+sudo install -m 0644 deploy/systemd/isp-radius-api.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now isp-radius-api
+sudo systemctl status isp-radius-api
 ```
 
 Keep port 8000 bound to loopback. Expose only the TLS reverse proxy publicly.
 The API intentionally does not publish interactive OpenAPI documentation.
 Check service logs for startup errors without enabling request-body or credential
-logging.
+logging. The unit trusts forwarded headers only from the local reverse proxy.
 
 ## 5. Validate database connectivity and API behavior
 
