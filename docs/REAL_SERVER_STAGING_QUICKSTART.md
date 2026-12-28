@@ -49,8 +49,26 @@ development extras only on a dedicated test host if you need pytest/Ruff.
 
 ## 3. Prepare PostgreSQL
 
-Use PostgreSQL 16 or newer. Create separate roles for schema migrations and
-runtime application access. Keep the migration role's credentials out of the
+Use PostgreSQL 16 or newer. For PostgreSQL on the same Ubuntu host,
+install and start the distribution server:
+
+```bash
+sudo apt-get install -y postgresql postgresql-client
+sudo systemctl enable --now postgresql
+```
+
+Create separate non-superuser roles for schema migrations and runtime access.
+The following commands prompt for passwords instead of putting them in shell
+history:
+
+```bash
+sudo -u postgres createuser --no-superuser --no-createdb --no-createrole --pwprompt isp_radius_migrator
+sudo -u postgres createdb --owner=isp_radius_migrator isp_radius
+sudo -u postgres createuser --no-superuser --no-createdb --no-createrole --pwprompt isp_radius_app
+```
+
+If PostgreSQL is hosted elsewhere, create equivalent roles and a fresh database
+through that provider instead. Keep the migration role's credentials out of the
 API service environment. Do not expose PostgreSQL publicly; permit access only
 from the application host or private network.
 
@@ -68,6 +86,9 @@ export MIGRATOR_DATABASE_URL='postgresql://MIGRATOR_USER@127.0.0.1:5432/isp_radi
 python3 scripts/migrate.py --check
 python3 scripts/migrate.py
 python3 scripts/migrate.py --check
+psql "$MIGRATOR_DATABASE_URL" -v app_role=isp_radius_app \
+  -v migration_role=isp_radius_migrator -v ON_ERROR_STOP=1 \
+  -f scripts/grant_runtime_privileges.sql
 unset MIGRATOR_DATABASE_URL
 ```
 
