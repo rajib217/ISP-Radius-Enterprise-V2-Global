@@ -58,21 +58,24 @@ Before applying migrations to any non-empty database, take and verify a backup.
 For the first staging test, create a new empty database. Follow
 [migrations/README.md](../migrations/README.md) for schema and privilege rules.
 
-Apply every numbered SQL file in lexical filename order using the migration
-role's connection string:
+Apply migrations with the checksum-tracked runner. It takes a PostgreSQL
+advisory lock, applies each file and records its SHA-256 checksum in the same
+database transaction. A failed migration rolls back and stops the run. Re-running
+the command safely skips unchanged migrations and rejects checksum drift.
 
 ```bash
 export MIGRATOR_DATABASE_URL='postgresql://MIGRATOR_USER@127.0.0.1:5432/isp_radius'
-for migration in migrations/[0-9][0-9][0-9][0-9]_*.sql; do
-  printf 'Applying %s\n' "$migration"
-  psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
-done
+python3 scripts/migrate.py --check
+python3 scripts/migrate.py
+python3 scripts/migrate.py --check
 unset MIGRATOR_DATABASE_URL
 ```
 
-Do not paste a real password into shell history. Prefer a protected
-`.pgpass` file or another approved secret mechanism. Stop at the first error.
-Do not skip or manually mark a failed migration as applied.
+Use a protected `.pgpass` file or another approved secret mechanism. Do not
+put a real password in shell history. The runner is intended for a new empty
+staging database. Do not point it at a database previously migrated manually
+without first reconciling its schema history and checksums. Never edit an
+already-applied migration file; add a new numbered migration instead.
 
 The application role must have only the runtime privileges required by the
 schema. Verify the actual grants before starting the API. Do not use the
