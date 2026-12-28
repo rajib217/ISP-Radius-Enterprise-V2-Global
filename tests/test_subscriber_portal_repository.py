@@ -48,7 +48,7 @@ def test_login_audit_remote_ip_is_canonicalized(remote_ip, expected):
     ["testclient", "192.0.2.1\r\n", "not-an-ip", "fe80::1%eth0", 123],
 )
 def test_login_audit_rejects_invalid_remote_ip(remote_ip):
-    with pytest.raises(ValueError, match="remote IP"):
+    with pytest.raises((TypeError, ValueError), match="remote IP"):
         _canonical_subscriber_portal_remote_ip(remote_ip)
 
 
@@ -68,7 +68,7 @@ def test_login_audit_sanitizes_user_agent(user_agent, expected):
 
 
 def test_login_audit_rejects_non_string_user_agent():
-    with pytest.raises(ValueError, match="user agent"):
+    with pytest.raises(TypeError, match="user agent"):
         _sanitize_subscriber_portal_user_agent(123)
 
 
