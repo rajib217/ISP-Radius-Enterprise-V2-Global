@@ -92,13 +92,87 @@ def main() -> int:
             )
             connection.commit()
 
+            ledger_exists = connection.execute(
+                "SELECT to_regclass('public.isp_radius_schema_migrations') IS NOT NULL"
+            ).fetchone()[0]
+            connection.commit()
+            if args.check and not ledger_exists:
+                print("Applied: 0")
+                print(f"Pending: {len(prepared)}")
+                for path, _, _ in prepared:
+                    print(f"PENDING {path.name}")
+                return 0
+
             with connection.transaction():
                 connection.execute(
                     """
                     CREATE TABLE IF NOT EXISTS isp_radius_schema_migrations (
                         filename TEXT PRIMARY KEY,
                         sha256 CHAR(64) NOT NULL
-                            CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+                            CHECK (sha256 ~ '^[0-9a-f]{64}
+            known_names = {path.name for path, _, _ in prepared}
+            unknown = sorted(set(applied) - known_names)
+            if unknown:
+                print(
+                    "ERROR: database contains migration records absent from this release: "
+                    + ", ".join(unknown),
+                    file=sys.stderr,
+                )
+                return 1
+
+            pending: list[tuple[Path, str, str]] = []
+            for path, sql, checksum in prepared:
+                existing = applied.get(path.name)
+                if existing is None:
+                    pending.append((path, sql, checksum))
+                elif existing != checksum:
+                    print(
+                        f"ERROR: checksum drift detected for already-applied {path.name}",
+                        file=sys.stderr,
+                    )
+                    return 1
+
+            if args.check:
+                print(f"Applied: {len(applied)}")
+                print(f"Pending: {len(pending)}")
+                for path, _, _ in pending:
+                    print(f"PENDING {path.name}")
+                return 0
+
+            for path, sql, checksum in pending:
+                print(f"Applying {path.name} ...", flush=True)
+                try:
+                    with connection.transaction():
+                        connection.execute(sql)
+                        connection.execute(
+                            """
+                            INSERT INTO isp_radius_schema_migrations (filename, sha256)
+                            VALUES (%s, %s)
+                            """,
+                            (path.name, checksum),
+                        )
+                except Exception:
+                    print(
+                        f"ERROR: {path.name} failed; its transaction was rolled back. "
+                        "No later migrations were attempted.",
+                        file=sys.stderr,
+                    )
+                    raise
+                print(f"APPLIED {path.name}", flush=True)
+
+            print(
+                f"Migration check complete: {len(applied) + len(pending)} applied, "
+                "0 pending."
+            )
+            return 0
+    except psycopg.Error as exc:
+        print(f"ERROR: PostgreSQL migration failed: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+),
                         applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                     )
                     """
