@@ -35,15 +35,17 @@ the API or workers as root.
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y python3 python3-venv python3-pip postgresql-client
-sudo install -d -o root -g root -m 0755 /opt/isp-radius
-sudo python3 -m venv /opt/isp-radius/venv
-sudo /opt/isp-radius/venv/bin/pip install --upgrade pip
-sudo /opt/isp-radius/venv/bin/pip install .
+sudo apt-get install -y git python3 python3-venv python3-pip postgresql-client
+sudo bash scripts/install_api_service.sh
 ```
 
-Run these commands from the checked-out release directory. Install the project
-with development extras only on a dedicated test host if you need pytest/Ruff.
+Run the installer from the checked-out release directory. It creates the
+unprivileged `isp-radius` service account, installs an immutable release under
+`/opt/isp-radius/releases/`, creates the virtual environment, points
+`/opt/isp-radius/current` at that release, installs the systemd unit and
+creates the environment file only if one does not already exist. It does not
+start the service or overwrite an existing environment file. Install
+development extras only on a dedicated test host if you need pytest/Ruff.
 
 ## 3. Prepare PostgreSQL
 
@@ -92,14 +94,11 @@ Also configure the required encryption/KMS and payment-provider settings only
 when those features are being tested. Never copy example keys into staging.
 Do not disable MFA or origin checks to make the first boot succeed.
 
-Install the supplied API systemd unit and environment example:
+Edit the environment file created by the installer, then start the
+service only after the database and all required secrets are configured:
 
 ```bash
-sudo install -d -o root -g isp-radius -m 0750 /etc/isp-radius
-sudo install -o root -g isp-radius -m 0640 deploy/systemd/api.env.example /etc/isp-radius/api.env
 sudoedit /etc/isp-radius/api.env
-sudo install -m 0644 deploy/systemd/isp-radius-api.service /etc/systemd/system/
-sudo systemctl daemon-reload
 sudo systemctl enable --now isp-radius-api
 sudo systemctl status isp-radius-api
 ```
