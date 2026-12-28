@@ -45,7 +45,7 @@ def test_api_systemd_unit_is_loopback_only_and_unprivileged() -> None:
 
 def test_api_installer_recovers_incomplete_release_with_atomic_staging() -> None:
     installer = (ROOT / "scripts/install_api_service.sh").read_text()
-    assert 'STAGING_RELEASE="$PREFIX/releases/.${COMMIT}.tmp.$$"' in installer
+    assert 'STAGING_RELEASE="$PREFIX/releases/.${COMMIT}.tmp.${BASHPID}"' in installer
     assert 'mv -- "$STAGING_RELEASE" "$RELEASE"' in installer
     assert 'rm -rf -- "$RELEASE"' in installer
     assert 'trap cleanup_staging_release EXIT' in installer
