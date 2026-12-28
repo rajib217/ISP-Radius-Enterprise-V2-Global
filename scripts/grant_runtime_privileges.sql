@@ -27,6 +27,9 @@ GRANT USAGE
 GRANT EXECUTE
     ON ALL FUNCTIONS IN SCHEMA public TO :"app_role";
 
+-- Migration bookkeeping is private to the schema-migration role.
+REVOKE ALL ON TABLE isp_radius_schema_migrations FROM :"app_role";
+
 -- Future schema objects created by the migration role inherit the same
 -- runtime grants. Run this file while connected as the migration role.
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
