@@ -745,25 +745,8 @@ def record_subscriber_portal_document_access(
         or any(not (character.isalnum() or character in "._:-") for character in correlation_id)
     ):
         raise ValueError("subscriber portal audit correlation ID is invalid")
-    if remote_ip is not None:
-        if not isinstance(remote_ip, str):
-            raise ValueError("subscriber portal audit remote IP is invalid")
-        try:
-            parsed_remote_ip = ip_address(remote_ip)
-            if getattr(parsed_remote_ip, "scope_id", None) is not None:
-                raise ValueError
-            remote_ip = str(parsed_remote_ip)
-        except ValueError:
-            raise ValueError("subscriber portal audit remote IP is invalid") from None
-    if user_agent is not None:
-        if not isinstance(user_agent, str):
-            raise ValueError("subscriber portal audit user agent is invalid")
-        # User-Agent is untrusted header data. Keep printable ASCII only so
-        # control characters cannot forge or split audit-log entries.
-        user_agent = "".join(
-            character if " " <= character <= "~" else " "
-            for character in user_agent
-        ).strip()[:512] or None
+    remote_ip = _canonical_subscriber_portal_remote_ip(remote_ip)
+    user_agent = _sanitize_subscriber_portal_user_agent(user_agent)
     audit_metadata = {} if metadata is None else metadata
     if not isinstance(audit_metadata, dict):
         raise TypeError("subscriber portal audit metadata must be an object")
@@ -788,7 +771,7 @@ def record_subscriber_portal_document_access(
         (
             str(uuid4()), session["tenant_id"], session["subscriber_id"],
             session["identity_id"], action, remote_ip,
-            user_agent[:512] if user_agent else None,
+            user_agent,
             correlation_id[:128] if correlation_id else None,
             json.dumps(audit_metadata, separators=(",", ":"), sort_keys=True),
         ),
