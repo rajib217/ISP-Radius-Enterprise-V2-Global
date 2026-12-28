@@ -13,7 +13,7 @@ if [[ "$BASE_URL" == http://* ]]; then
             ;;
     esac
 elif [[ "$BASE_URL" != https://* ]]; then
-    printf 'ERROR: API smoke-test URL must use HTTPS or local HTTP.\\n' >&2
+    printf 'ERROR: API smoke-test URL must use HTTPS or local HTTP.\n' >&2
     exit 2
 fi
 
