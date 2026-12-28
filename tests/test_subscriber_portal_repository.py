@@ -220,7 +220,7 @@ def test_document_access_audit_sanitizes_user_agent_control_characters(user_agen
     assert connection.calls[0][1][6] == expected
 
 
-@pytest.mark.parametrize("remote_ip", ["not-an-ip", "fe80::1%eth0", 123])
+@pytest.mark.parametrize("remote_ip", ["testclient", "192.0.2.1\r\n", "not-an-ip", "fe80::1%eth0", 123])
 def test_document_access_audit_rejects_invalid_remote_ip_before_database_access(remote_ip):
     connection = FakeConnection([])
     session = {
@@ -282,28 +282,6 @@ def test_document_access_audit_rejects_non_string_user_agent_before_database_acc
             action="subscriber_portal.invoice.read",
             remote_ip=None,
             user_agent=123,
-            metadata={"outcome": "returned"},
-        )
-
-    assert connection.calls == []
-
-
-@pytest.mark.parametrize("remote_ip", ["testclient", "192.0.2.1\r\n", "not-an-ip", "fe80::1%eth0"])
-def test_document_access_audit_rejects_invalid_remote_ip_before_database_access(remote_ip):
-    connection = FakeConnection([])
-    session = {
-        "tenant_id": str(uuid4()),
-        "subscriber_id": str(uuid4()),
-        "identity_id": str(uuid4()),
-    }
-
-    with pytest.raises(ValueError, match="remote IP"):
-        record_subscriber_portal_document_access(
-            connection,
-            session=session,
-            action="subscriber_portal.invoice.read",
-            remote_ip=remote_ip,
-            user_agent=None,
             metadata={"outcome": "returned"},
         )
 
