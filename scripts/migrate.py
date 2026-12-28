@@ -107,6 +107,7 @@ def main() -> int:
             applied_rows = connection.execute(
                 "SELECT filename, sha256 FROM isp_radius_schema_migrations"
             ).fetchall()
+            connection.commit()
             applied = {filename: checksum.strip() for filename, checksum in applied_rows}
 
             known_names = {path.name for path, _, _ in prepared}
