@@ -117,6 +117,15 @@ Confirm that the runtime role can connect and execute a harmless query:
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user;'
 ```
 
+Run the API smoke test from the release directory:
+
+```bash
+bash scripts/server_smoke_test.sh
+```
+
+It checks liveness, database-backed readiness and the RADIUS capability
+response. It does not create subscribers or send RADIUS packets.
+
 Confirm the reverse proxy reaches the API and returns a response. A request to
 an unconfigured protected endpoint may correctly return 401, 403 or 503. Do not
 treat that alone as a complete health check. Validate operator provisioning,
