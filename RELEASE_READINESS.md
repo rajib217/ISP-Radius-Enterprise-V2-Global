@@ -24,9 +24,9 @@
   - Accept when: login, logout, expiry, MFA and permission denial work end-to-end; tenant context is derived server-side; cross-tenant access tests pass.
 - [ ] Implement the server-side BFF for operator browser traffic.
   - Accept when: browser calls same-origin BFF; BFF validates session/CSRF/origin and permissions; upstream service credentials remain server-side; errors and timeouts are safely mapped.
-- [ ] Complete subscriber session dashboard: KPI summaries, online/stale/offline filters, search, NAS filter, pagination, refresh and data freshness.
+- [ ] Complete subscriber session dashboard: KPI summaries, online/stale/offline filters, search, NAS filter, pagination, refresh and data freshness. The route and manual refresh control are implemented; CI and staging verification remain release gates.
   - Accept when: real API data is rendered with tenant scoping, bounded pagination and clear freshness timestamps.
-- [ ] Add loading, empty, error, permission-denied, stale-data and responsive states.
+- [ ] Wire overview subscriber and online-session metrics to tenant-scoped APIs, with independent partial-failure handling and explicit unavailable states. Implementation and static contract tests are present; verify the current CI run before closing this item.\n- [ ] Add loading, empty, error, permission-denied, stale-data and responsive states.
   - Accept when: each state has component/integration coverage and keyboard navigation works for core flows.
 - [ ] Complete WCAG 2.2 AA checks for core operator journeys.
   - Accept when: keyboard, focus, labels, contrast and screen-reader checks are documented and blocking issues fixed.
