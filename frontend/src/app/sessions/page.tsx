@@ -150,7 +150,7 @@ function SessionsWorkspace() {
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex min-h-[72px] items-center border-b border-default-200 bg-surface/95 px-5 backdrop-blur-xl sm:px-8">
           <div className="flex-1"><div className="text-[11px] font-semibold text-base-content/50">WORKSPACE / AAA &amp; SESSIONS</div><div className="mt-1 text-sm font-bold">Live subscriber sessions</div></div>
-          <div className="flex items-center gap-2 sm:gap-3"><Chip color="success" variant="soft" size="sm" className="hidden sm:inline-flex">READ ONLY</Chip><ThemeToggle /><OperatorAccountMenu /></div>
+          <div className="flex items-center gap-2 sm:gap-3"><Chip color="success" variant="soft" size="sm" className="hidden sm:inline-flex">READ ONLY</Chip><Button size="sm" variant="secondary" isDisabled={loading} onPress={() => void refresh()}>{loading ? "Refreshing…" : "Refresh"}</Button><ThemeToggle /><OperatorAccountMenu /></div>
         </header>
 
         <div className="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
