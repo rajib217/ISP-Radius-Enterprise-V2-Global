@@ -45,7 +45,7 @@ def test_login_audit_remote_ip_is_canonicalized(remote_ip, expected):
 
 @pytest.mark.parametrize(
     "remote_ip",
-    ["testclient", "192.0.2.1\\r\\n", "not-an-ip", "fe80::1%eth0", 123],
+    ["testclient", "192.0.2.1\r\n", "not-an-ip", "fe80::1%eth0", 123],
 )
 def test_login_audit_rejects_invalid_remote_ip(remote_ip):
     with pytest.raises(ValueError, match="remote IP"):
@@ -55,10 +55,10 @@ def test_login_audit_rejects_invalid_remote_ip(remote_ip):
 @pytest.mark.parametrize(
     "user_agent,expected",
     [
-        ("Mozilla/5.0\\r\\nX-Forged: yes", "Mozilla/5.0  X-Forged: yes"),
-        ("agent\\x00name", "agent name"),
-        ("\\t agent with tabs\\t", "agent with tabs"),
-        ("\\x01\\x7f", None),
+        ("Mozilla/5.0\r\nX-Forged: yes", "Mozilla/5.0  X-Forged: yes"),
+        ("agent\x00name", "agent name"),
+        ("\t agent with tabs\t", "agent with tabs"),
+        ("\x01\x7f", None),
         ("u" * 600, "u" * 512),
         (None, None),
     ],
@@ -70,6 +70,7 @@ def test_login_audit_sanitizes_user_agent(user_agent, expected):
 def test_login_audit_rejects_non_string_user_agent():
     with pytest.raises(ValueError, match="user agent"):
         _sanitize_subscriber_portal_user_agent(123)
+
 
 def test_session_resolution_rejects_invalid_token_hash_before_database_access():
     connection = FakeConnection([])
@@ -362,7 +363,7 @@ def test_document_access_audit_rejects_non_object_metadata(metadata):
     assert connection.calls == []
 
 
-@pytest.mark.parametrize("correlation_id", ["bad\\r\\nforged", "contains space", "x" * 129, "ñ"])
+@pytest.mark.parametrize("correlation_id", ["bad\r\nforged", "contains space", "x" * 129, "ñ"])
 def test_document_access_audit_rejects_invalid_correlation_id(correlation_id):
     connection = FakeConnection([])
     session = {
