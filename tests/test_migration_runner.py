@@ -84,14 +84,15 @@ def test_migration_runner_clean_postgres_lifecycle_and_failure_atomicity(
     monkeypatch.setattr(MIGRATOR, "MIGRATIONS_DIR", isolated_migrations)
     monkeypatch.setenv("MIGRATOR_DATABASE_URL", target_dsn)
 
-    def run_runner(*arguments: str) -> tuple[int, str]:
+    def run_runner(*arguments: str) -> tuple[int, str, str]:
         monkeypatch.setattr(sys, "argv", ["migrate.py", *arguments])
         result = MIGRATOR.main()
-        return result, capsys.readouterr().out
+        captured = capsys.readouterr()
+        return result, captured.out, captured.err
 
     try:
         # A read-only check on a pristine database must not create the ledger.
-        result, output = run_runner("--check")
+        result, output, error = run_runner("--check")
         assert result == 0
         assert "Applied: 0" in output
         assert "Pending:" in output
@@ -128,7 +129,7 @@ def test_migration_runner_clean_postgres_lifecycle_and_failure_atomicity(
         )
         result, output = run_runner()
         assert result == 1
-        assert "9999_failure_probe.sql failed" in capsys.readouterr().err
+        assert "9999_failure_probe.sql failed" in error
         with psycopg.connect(target_dsn) as connection:
             assert connection.execute(
                 "SELECT to_regclass('public.migration_rollback_probe')"
@@ -149,7 +150,7 @@ def test_migration_runner_clean_postgres_lifecycle_and_failure_atomicity(
         )
         result, output = run_runner("--check")
         assert result == 1
-        assert "checksum drift detected" in capsys.readouterr().err
+        assert "checksum drift detected" in error
     finally:
         with psycopg.connect(admin_dsn, autocommit=True) as admin:
             admin.execute(
