@@ -15,6 +15,32 @@ from isp_radius.security.subscriber_portal_auth import (
     verify_subscriber_portal_code,
 )
 
+def _canonical_subscriber_portal_remote_ip(remote_ip: str | None) -> str | None:
+    if remote_ip is None:
+        return None
+    if not isinstance(remote_ip, str):
+        raise ValueError("subscriber portal remote IP is invalid")
+    try:
+        parsed = ip_address(remote_ip)
+        if getattr(parsed, "scope_id", None) is not None:
+            raise ValueError
+    except ValueError:
+        raise ValueError("subscriber portal remote IP is invalid") from None
+    return str(parsed)
+
+
+def _sanitize_subscriber_portal_user_agent(user_agent: str | None) -> str | None:
+    if user_agent is None:
+        return None
+    if not isinstance(user_agent, str):
+        raise ValueError("subscriber portal user agent is invalid")
+    sanitized = "".join(
+        character if " " <= character <= "~" else " "
+        for character in user_agent
+    ).strip()[:512]
+    return sanitized or None
+
+
 
 def enroll_subscriber_portal_identity(
     connection: psycopg.Connection, *, tenant_id: str, subscriber_id: str,
@@ -359,6 +385,8 @@ def consume_subscriber_portal_login_challenge(
     connection: psycopg.Connection, *, challenge_id: str, code: str, pepper: bytes,
     tokens: SubscriberPortalTokens, remote_ip: str | None, user_agent: str | None,
 ) -> dict[str, object]:
+    remote_ip = _canonical_subscriber_portal_remote_ip(remote_ip)
+    user_agent = _sanitize_subscriber_portal_user_agent(user_agent)
     challenge = str(UUID(challenge_id))
     row = connection.execute(
         """
@@ -443,8 +471,7 @@ def consume_subscriber_portal_login_challenge(
         """,
         (
             session_id, tenant, subscriber, identity_id, tokens.session_hash,
-            tokens.csrf_hash, tokens.expires_at, remote_ip,
-            user_agent[:512] if user_agent else None,
+            tokens.csrf_hash, tokens.expires_at, remote_ip, user_agent,
         ),
     )
     connection.execute(
@@ -461,8 +488,7 @@ def consume_subscriber_portal_login_challenge(
             id, tenant_id, subscriber_id, identity_id, action, remote_ip, user_agent
         ) VALUES (%s, %s, %s, %s, 'subscriber_portal.login.succeeded', %s, %s)
         """,
-        (str(uuid4()), tenant, subscriber, identity_id, remote_ip,
-         user_agent[:512] if user_agent else None),
+        (str(uuid4()), tenant, subscriber, identity_id, remote_ip, user_agent),
     )
     return {
         "status": "authenticated", "session_id": session_id,
