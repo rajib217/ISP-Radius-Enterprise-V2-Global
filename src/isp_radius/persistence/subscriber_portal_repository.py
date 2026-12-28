@@ -15,11 +15,12 @@ from isp_radius.security.subscriber_portal_auth import (
     verify_subscriber_portal_code,
 )
 
+
 def _canonical_subscriber_portal_remote_ip(remote_ip: str | None) -> str | None:
     if remote_ip is None:
         return None
     if not isinstance(remote_ip, str):
-        raise ValueError("subscriber portal remote IP is invalid")
+        raise TypeError("subscriber portal remote IP must be a string")
     try:
         parsed = ip_address(remote_ip)
         if getattr(parsed, "scope_id", None) is not None:
@@ -33,7 +34,7 @@ def _sanitize_subscriber_portal_user_agent(user_agent: str | None) -> str | None
     if user_agent is None:
         return None
     if not isinstance(user_agent, str):
-        raise ValueError("subscriber portal user agent is invalid")
+        raise TypeError("subscriber portal user agent must be a string")
     sanitized = "".join(
         character if " " <= character <= "~" else " "
         for character in user_agent
