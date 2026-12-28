@@ -24,6 +24,13 @@ has been reconciled. Never edit an applied migration; create a new numbered
 migration instead. Keep the migration DSN separate from the runtime
 `DATABASE_URL` and unset it after use.
 
+After migrations, run `scripts/grant_runtime_privileges.sql` while connected
+as the migration role, passing the exact runtime and migration role names with
+psql variables. This grants runtime DML and function/type usage on existing
+objects and configures matching default privileges for future objects. The
+application role must remain a non-owner, non-superuser role without schema
+CREATE, role administration or BYPASSRLS privileges.
+
 ## Tenant isolation
 
 Every tenant-owned record includes tenant_id and application queries must include the authenticated tenant ID. Do not trust a tenant ID supplied by a browser/client. Operator sessions reference an active tenant membership through a composite foreign key.
@@ -67,7 +74,7 @@ The tenant-scoped outbox, fenced worker leases, retry policy and RFC 5176 UDP tr
 
 ## Important scope
 
-This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds invoice draft/issue, migration 0030 adds manual/gateway payment intake, and migration 0031 adds payment allocation and compensating allocation reversals. Refunds, receipts, tenant tax policy, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
+This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds invoice draft/issue, migration 0030 adds manual/gateway payment intake, and migration 0031 adds payment allocation and compensating allocation reversals. Refunds, receipts, tenant tax policy, fiscal-period close and a production RADIUS listener remain outside the completed production scope. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
 
 ## Operator MFA persistence foundation (migration 0015)
 
