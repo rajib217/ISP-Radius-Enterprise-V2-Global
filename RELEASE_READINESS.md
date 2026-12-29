@@ -19,7 +19,7 @@
 ## P0: Required for a usable staging release
 
 ### Operator console and browser security
-- [ ] Complete operator authentication and authorization integration for the frontend using server-side identity; no browser-held service/API credentials. Login, tenant selection, passkey/TOTP/recovery UI, session verification and CSRF-protected logout are implemented, with frontend contract tests. Real PostgreSQL-backed staging E2E validation, expiry/revocation and cross-tenant denial evidence remain open.
+- [ ] Complete operator authentication and authorization integration for the frontend using server-side identity; no browser-held service/API credentials. Login, tenant selection, passkey/TOTP/recovery UI, session verification and CSRF-protected logout are implemented, with frontend contract tests and mocked Playwright browser coverage for password login, TOTP, logout and fail-closed session handling. Real PostgreSQL-backed staging E2E validation, expiry/revocation and cross-tenant denial evidence remain open.
   - Depends on: API session contract and same-origin reverse-proxy deployment.
   - Accept when: login, logout, expiry, MFA and permission denial work end-to-end; tenant context is derived server-side; cross-tenant access tests pass.
 - [x] Implement the narrow server-side operator BFF endpoints in FastAPI for tenant-scoped monitoring and subscriber operations. Browser requests use same-origin `/operator/*` paths through the deployment reverse proxy; no separate Next.js catch-all proxy or browser-held upstream credential is required.
