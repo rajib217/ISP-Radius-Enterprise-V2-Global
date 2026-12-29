@@ -124,7 +124,7 @@ function PaymentGatewayAccountsWorkspace() {
               searchPlaceholder="Search provider or account alias"
               loading={loading}
               emptyTitle="No gateway accounts configured"
-              emptyDescription="No merchant account metadata is available for this tenant. Configurement actions are not exposed in this read-only slice."
+              emptyDescription="No merchant account metadata is available for this tenant. Credential management actions are not exposed in this read-only slice."
               initialPageSize={10}
             />
             <p className="mt-4 text-[11px] leading-5 text-base-content/50">Showing at most 100 accounts from the backend. Account status does not certify provider onboarding, sandbox validation or live payment readiness.</p>
