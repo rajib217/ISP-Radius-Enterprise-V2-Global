@@ -34,7 +34,8 @@ async function portalRequest<T>(path: string, init: RequestInit = {}): Promise<T
       cache: "no-store",
       headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers },
     });
-  } catch {
+  } catch (reason) {
+    if (reason instanceof DOMException && reason.name === "AbortError") throw reason;
     throw new SubscriberPortalError(0, "Unable to reach the subscriber portal. Check your connection and try again.");
   }
   if (!response.ok) {
@@ -63,8 +64,8 @@ export function verifyPortalCode(challenge_id: string, code: string) {
   );
 }
 
-export function getPortalSession() {
-  return portalRequest<{ authenticated: boolean }>("/subscriber-portal/session");
+export function getPortalSession(signal?: AbortSignal) {
+  return portalRequest<{ authenticated: boolean }>("/subscriber-portal/session", { signal });
 }
 
 function csrfCookie(): string {
@@ -80,15 +81,17 @@ export function logoutPortal() {
   });
 }
 
-export function listPortalInvoices(limit = 10, offset = 0) {
+export function listPortalInvoices(limit = 10, offset = 0, signal?: AbortSignal) {
   return portalRequest<{ items: PortalInvoice[]; total: number; limit: number; offset: number }>(
     "/subscriber-portal/invoices?limit=" + limit + "&offset=" + offset,
+    { signal },
   );
 }
 
-export function listPortalReceipts(limit = 10, offset = 0) {
+export function listPortalReceipts(limit = 10, offset = 0, signal?: AbortSignal) {
   return portalRequest<{ items: PortalReceipt[]; total: number; limit: number; offset: number }>(
     "/subscriber-portal/receipts?limit=" + limit + "&offset=" + offset,
+    { signal },
   );
 }
 

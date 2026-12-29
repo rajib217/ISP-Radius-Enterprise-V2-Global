@@ -47,3 +47,12 @@ test("subscriber portal list pages expose pagination and detail navigation", asy
   assert.match(receipts, /setOffset\(\(value\) => value \+ 10\)/);
   assert.match(receipts, /\/portal\/receipts\/\$\{encodeURIComponent\(item\.id\)\}/);
 });
+
+
+test("subscriber portal list requests forward abort signals and preserve cancellation", () => {
+  assert.match(api, /signal\?: AbortSignal/);
+  assert.ok(api.includes('"/subscriber-portal/invoices?limit=" + limit + "&offset=" + offset,\n    { signal },'));
+  assert.ok(api.includes('"/subscriber-portal/receipts?limit=" + limit + "&offset=" + offset,\n    { signal },'));
+  assert.match(api, /reason instanceof DOMException && reason\.name === "AbortError"\) throw reason/);
+  assert.match(api, /getPortalSession\(signal\?: AbortSignal\)/);
+});
