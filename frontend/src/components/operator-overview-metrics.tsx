@@ -45,30 +45,33 @@ function Metric({
 export function OperatorOverviewMetrics() {
   const [state, setState] = useState<MetricState>(initialState);
 
-  const loadMetrics = useCallback(async (signal?: AbortSignal) => {
+  const loadMetrics = useCallback(async (signal?: AbortSignal): Promise<Omit<MetricState, "loading"> | null> => {
     const [subscriberResult, sessionResult] = await Promise.allSettled([
       getSubscriberDirectory({ limit: 1, offset: 0 }, signal),
       getSessionSummary(signal),
     ]);
-    if (signal?.aborted) return;
-    setState({
+    if (signal?.aborted) return null;
+    return {
       subscribers: subscriberResult.status === "fulfilled" ? subscriberResult.value.total : null,
       online: sessionResult.status === "fulfilled" ? sessionResult.value.online : null,
       subscribersUnavailable: subscriberResult.status === "rejected",
       sessionsUnavailable: sessionResult.status === "rejected",
-      loading: false,
       updatedAt: new Date().toISOString(),
-    });
+    };
   }, []);
 
   const refresh = useCallback(() => {
     setState((current) => ({ ...current, loading: true }));
-    void loadMetrics();
+    void loadMetrics().then((result) => {
+      if (result) setState({ ...result, loading: false });
+    });
   }, [loadMetrics]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadMetrics(controller.signal);
+    void loadMetrics(controller.signal).then((result) => {
+      if (result) setState({ ...result, loading: false });
+    });
     return () => controller.abort();
   }, [loadMetrics]);
 
