@@ -34,7 +34,7 @@ export default function SubscriberPortalHome() {
     setInvoiceError("");
     setReceiptError("");
     try {
-      await getPortalSession();
+      await getPortalSession(signal);
       const [invoiceResult, receiptResult] = await Promise.allSettled([
         listPortalInvoices(10, 0, signal),
         listPortalReceipts(10, 0, signal),
