@@ -11,7 +11,7 @@ Status: implemented against the current FastAPI operator endpoints; deployment i
 - The readable `operator_csrf` cookie and the `csrf_token` returned by `GET /operator/session` are CSRF material, not authentication credentials.
 - Do not store passwords, session cookies, MFA challenges, authenticator codes, passkey assertions or recovery codes in localStorage, sessionStorage, URLs, analytics or logs.
 - Use `credentials: "include"` and `cache: "no-store"` for every operator request.
-- The server validates the exact Origin against `OPERATOR_ALLOWED_ORIGINS`. The deployment must route the frontend and operator API through the configured same-origin BFF/reverse proxy.
+- The server validates the exact Origin against `OPERATOR_ALLOWED_ORIGINS`. The browser calls same-origin `/operator/*` paths. In deployment, the reverse proxy routes these paths to the FastAPI operator API and serves the frontend on the same public origin. The FastAPI application implements the narrow BFF endpoints, derives tenant scope from the authenticated session and keeps service credentials server-side. Do not add an unrestricted Next.js catch-all proxy.
 
 ## Password and tenant selection
 
@@ -145,7 +145,7 @@ Never display raw stack traces or backend exception text.
 
 ## Frontend implementation notes
 
-- Sign-in and MFA screens are public routes; the operator overview is guarded by `GET /operator/session`.
+- Sign-in and MFA screens are public routes; the operator overview is guarded by `GET /operator/session`. The browser receives only the session-bound CSRF value required for logout; the HttpOnly session cookie remains inaccessible to JavaScript.
 - WebAuthn requires a secure context (HTTPS, or localhost during development) and a configured RP ID matching the browser origin.
 - TOTP encryption requires the backend's AWS KMS configuration. The browser never receives the TOTP secret during login.
 - The frontend does not implement first-factor provisioning, passkey enrollment, factor reset, invitation approval or administrative MFA recovery in this milestone. These are separate privileged workflows and require their own contract-backed screens.
