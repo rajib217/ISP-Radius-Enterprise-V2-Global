@@ -45,8 +45,7 @@ function Metric({
 export function OperatorOverviewMetrics() {
   const [state, setState] = useState<MetricState>(initialState);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    setState((current) => ({ ...current, loading: true }));
+  const loadMetrics = useCallback(async (signal?: AbortSignal) => {
     const [subscriberResult, sessionResult] = await Promise.allSettled([
       getSubscriberDirectory({ limit: 1, offset: 0 }, signal),
       getSessionSummary(signal),
@@ -62,11 +61,16 @@ export function OperatorOverviewMetrics() {
     });
   }, []);
 
+  const refresh = useCallback(() => {
+    setState((current) => ({ ...current, loading: true }));
+    void loadMetrics();
+  }, [loadMetrics]);
+
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal);
+    void loadMetrics(controller.signal);
     return () => controller.abort();
-  }, [refresh]);
+  }, [loadMetrics]);
 
   const anyUnavailable = state.subscribersUnavailable || state.sessionsUnavailable;
   return (
