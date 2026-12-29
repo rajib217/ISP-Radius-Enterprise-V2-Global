@@ -26,6 +26,8 @@
   - Accept when: protected endpoints derive tenant scope from the operator session, enforce explicit permissions, bound filters/pagination, and return browser-safe data. Remaining reverse-proxy/TLS staging validation is tracked below.
 - [ ] Complete subscriber session dashboard: KPI summaries, online/stale/offline filters, search, NAS filter, pagination, refresh and data freshness. The route and manual refresh control are implemented; CI and staging verification remain release gates.
   - Accept when: real API data is rendered with tenant scoping, bounded pagination and clear freshness timestamps.
+- [ ] Complete operator subscriber directory/detail read workflows. Tenant-scoped search, status filtering, pagination, contact/billing/audit views and manual refresh controls are implemented; verify CI, permission-denied states and staging behavior.
+  - Accept when: subscriber data is isolated by tenant, restricted contact/billing views fail closed, and the UI clearly distinguishes unavailable data from empty records.
 - [ ] Wire overview subscriber and online-session metrics to tenant-scoped APIs, with independent partial-failure handling and explicit unavailable states. Implementation and contract tests are present; CI and staging verification remain release gates.
 - [ ] Add loading, empty, error, permission-denied, stale-data and responsive states.
   - Accept when: each state has component/integration coverage and keyboard navigation works for core flows.
