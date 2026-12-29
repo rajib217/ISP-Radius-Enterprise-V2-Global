@@ -109,7 +109,7 @@ test("operator login rate-limit errors show a safe message without backend detai
   await page.getByLabel("Password").fill("test-only-password");
   await page.getByRole("button", { name: /sign in securely/i }).click();
 
-  await expect(page.getByRole("alert")).toContainText("Too many attempts. Please wait before trying again.");
-  await expect(page.getByRole("alert")).not.toContainText("internal database exception");
+  await expect(page.locator('[data-slot="alert-root"]')).toContainText("Too many attempts. Please wait before trying again.");
+  await expect(page.locator('[data-slot="alert-root"]')).not.toContainText("internal database exception");
   await expect(page).toHaveURL(/\/login$/);
 });
