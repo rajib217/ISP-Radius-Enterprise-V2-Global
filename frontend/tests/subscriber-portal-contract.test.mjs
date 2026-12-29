@@ -51,8 +51,8 @@ test("subscriber portal list pages expose pagination and detail navigation", asy
 
 test("subscriber portal list requests forward abort signals and preserve cancellation", () => {
   assert.match(api, /signal\?: AbortSignal/);
-  assert.match(api, /"\\/subscriber-portal\\/invoices\\?limit="[\\s\\S]*?\{ signal \}/);
-  assert.match(api, /"\\/subscriber-portal\\/receipts\\?limit="[\\s\\S]*?\{ signal \}/);
+  assert.ok(api.includes('"/subscriber-portal/invoices?limit=" + limit + "&offset=" + offset,\n    { signal },'));
+  assert.ok(api.includes('"/subscriber-portal/receipts?limit=" + limit + "&offset=" + offset,\n    { signal },'));
   assert.match(api, /reason instanceof DOMException && reason\.name === "AbortError"\) throw reason/);
   assert.match(api, /getPortalSession\(signal\?: AbortSignal\)/);
 });
