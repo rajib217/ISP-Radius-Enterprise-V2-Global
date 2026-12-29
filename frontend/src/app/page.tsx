@@ -14,6 +14,7 @@ const navigation = [
   { label: "Devices & OLTs", icon: "▦" },
   { label: "Billing & Finance", icon: "▤", section: "BUSINESS" },
   { label: "Payment gateways", icon: "↗", href: "/payment-gateways" },
+  { label: "Payments", icon: "৳", href: "/payments" },
   { label: "Support", icon: "◷" },
   { label: "Analytics", icon: "▥" },
 ];
