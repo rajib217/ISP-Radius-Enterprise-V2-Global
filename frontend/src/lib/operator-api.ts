@@ -424,3 +424,32 @@ export async function downloadReceiptPdf(receiptId: string, signal?: AbortSignal
   }
   return response.blob();
 }
+
+
+export type PaymentGatewayAccount = {
+  provider: string;
+  account_key: string;
+  credential_version: number | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PaymentGatewayAccountPage = {
+  items: PaymentGatewayAccount[];
+  limit: number;
+  offset: number;
+};
+
+export function getPaymentGatewayAccounts(
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<PaymentGatewayAccountPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 100),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<PaymentGatewayAccountPage>(
+    `/operator/payment-gateway-accounts?${params.toString()}`, signal,
+  );
+}
