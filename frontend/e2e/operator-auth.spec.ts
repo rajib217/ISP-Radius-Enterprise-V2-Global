@@ -98,3 +98,18 @@ test("operator console remains blocked when session verification is unavailable"
   await expect(page.getByRole("heading", { name: "Unable to verify your session" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Operational metrics" })).toHaveCount(0);
 });
+
+test("operator login rate-limit errors show a safe message without backend detail", async ({ page }) => {
+  await page.route("**/operator/login", (route) =>
+    route.fulfill({ status: 429, json: { detail: "internal database exception with sensitive details" } }),
+  );
+
+  await page.goto("/login");
+  await page.getByLabel("Work email").fill("operator@example.test");
+  await page.getByLabel("Password").fill("test-only-password");
+  await page.getByRole("button", { name: /sign in securely/i }).click();
+
+  await expect(page.getByRole("alert")).toContainText("Too many attempts. Please wait before trying again.");
+  await expect(page.getByRole("alert")).not.toContainText("internal database exception");
+  await expect(page).toHaveURL(/\/login$/);
+});
