@@ -80,13 +80,13 @@ export function logoutPortal() {
   });
 }
 
-export function listPortalInvoices(limit = 10, offset = 0) {
+export function listPortalInvoices(limit = 10, offset = 0, signal?: AbortSignal) {
   return portalRequest<{ items: PortalInvoice[]; total: number; limit: number; offset: number }>(
     "/subscriber-portal/invoices?limit=" + limit + "&offset=" + offset,
   );
 }
 
-export function listPortalReceipts(limit = 10, offset = 0) {
+export function listPortalReceipts(limit = 10, offset = 0, signal?: AbortSignal) {
   return portalRequest<{ items: PortalReceipt[]; total: number; limit: number; offset: number }>(
     "/subscriber-portal/receipts?limit=" + limit + "&offset=" + offset,
   );
