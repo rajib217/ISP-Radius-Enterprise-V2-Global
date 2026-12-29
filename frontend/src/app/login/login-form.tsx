@@ -33,17 +33,23 @@ function encodeBase64Url(value: ArrayBuffer): string {
 }
 
 async function readError(response: Response): Promise<string> {
-  try {
-    const body = await response.json() as { detail?: unknown };
-    if (typeof body.detail === "string") return body.detail;
-    if (body.detail && typeof body.detail === "object" && "message" in body.detail) {
-      const message = (body.detail as { message?: unknown }).message;
-      if (typeof message === "string") return message;
-    }
-  } catch { /* Use the safe generic message below. */ }
-  return response.status === 429
-    ? "Too many attempts. Please wait before trying again."
-    : "We could not complete sign-in. Check your details and try again.";
+  switch (response.status) {
+    case 400:
+    case 422:
+      return "Some sign-in information is invalid. Review the fields and try again.";
+    case 401:
+      return "The sign-in details or verification code were not accepted.";
+    case 403:
+      return "Additional security verification is required or this sign-in is not permitted.";
+    case 409:
+      return "The sign-in request conflicts with the current account state. Restart sign-in.";
+    case 429:
+      return "Too many attempts. Please wait before trying again.";
+    case 503:
+      return "The authentication service is temporarily unavailable. Please try again later.";
+    default:
+      return "We could not complete sign-in. Check your details and try again.";
+  }
 }
 
 async function postJson<T>(path: string, payload: unknown): Promise<{ response: Response; data: T | null }> {
