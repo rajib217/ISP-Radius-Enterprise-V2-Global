@@ -49,3 +49,11 @@ test("operator session and account UI never persist authentication material in b
     assert.doesNotMatch(source, /localStorage|sessionStorage/);
   }
 });
+
+test("operator login errors are mapped to safe messages instead of rendering backend detail text", async () => {
+  const login = await read("../src/app/login/login-form.tsx");
+  assert.match(login, /case 401:[\s\S]*The sign-in details or verification code were not accepted/);
+  assert.match(login, /case 429:[\s\S]*Too many attempts/);
+  assert.match(login, /case 503:[\s\S]*authentication service is temporarily unavailable/);
+  assert.doesNotMatch(login, /body\.detail/);
+});
