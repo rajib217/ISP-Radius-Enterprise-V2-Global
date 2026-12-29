@@ -90,7 +90,14 @@ function SubscriberDetailWorkspace() {
           <Link href="/subscribers" className="text-xs font-semibold text-primary hover:underline">← Subscriber directory</Link>
           <div className="mt-1 text-sm font-bold">Subscriber workspace</div>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3"><Chip size="sm" variant="soft">READ ONLY</Chip><ThemeToggle /><OperatorAccountMenu /></div>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Chip size="sm" variant="soft">READ ONLY</Chip>
+          <Button size="sm" variant="secondary" isDisabled={loading} onPress={() => void load()}>
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+          <ThemeToggle />
+          <OperatorAccountMenu />
+        </div>
       </header>
       <main className="mx-auto w-full max-w-[1440px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
         {error && <Alert className="mb-5" status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>Subscriber unavailable</Alert.Title><Alert.Description>{error}</Alert.Description></Alert.Content></Alert>}
