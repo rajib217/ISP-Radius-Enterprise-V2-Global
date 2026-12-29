@@ -13,7 +13,7 @@ const navigation = [
   { label: "Network", icon: "⌘", section: "NETWORK" },
   { label: "Devices & OLTs", icon: "▦" },
   { label: "Billing & Finance", icon: "▤", section: "BUSINESS" },
-  { label: "Payments & Reconciliation", icon: "↗" },
+  { label: "Payment gateways", icon: "↗", href: "/payment-gateways" },
   { label: "Support", icon: "◷" },
   { label: "Analytics", icon: "▥" },
 ];
