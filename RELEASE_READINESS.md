@@ -130,7 +130,7 @@ For every release-bound feature:
 ## Current verified baseline
 
 - Active implementation branch: `feature/frontend-foundation`.
-- PR #136 is open and draft; do not merge without explicit approval.
+- PR #136 is open and draft. Merge is authorized by the project owner once the exact latest PR head has all required CI checks green and the PR is mergeable.
 - Previously verified commit `3b9d2f5a` had successful PR and push workflow runs, each with the four required jobs: test, Ubuntu 24.04 RADIUS packages, frontend quality and FreeRADIUS REST integration.
 - Re-check the exact PR head and CI after every new commit. The above is historical evidence, not a claim about a later commit.
 - Existing backend, finance and deployment capabilities are tracked in [ROADMAP.md](docs/ROADMAP.md); this tracker deliberately leaves real-host, real-device and provider certification gates open until evidence exists.
