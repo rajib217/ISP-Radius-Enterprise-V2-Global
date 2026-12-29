@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@theme inline {
+  --color-base-100: var(--app-surface);
+  --color-base-200: var(--app-canvas);
+  --color-base-300: var(--app-border);
+  --color-base-content: var(--app-foreground);
+  --color-surface: var(--app-surface);
+  --color-foreground: var(--app-foreground);
+  --color-default-200: var(--app-border);
+  --color-default-300: color-mix(in oklab, var(--app-border), var(--app-foreground) 8%);
+  --color-default-500: color-mix(in oklab, var(--app-foreground), transparent 42%);
+}
+
+:root,
+[data-theme="radiuslight"] {
+  color-scheme: light;
+  --app-surface: oklch(99% 0.003 250);
+  --app-canvas: oklch(96.5% 0.006 250);
+  --app-border: oklch(91.5% 0.012 250);
+  --app-foreground: oklch(24% 0.025 255);
+  font-feature-settings: "ss01" on, "cv11" on;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+[data-theme="radiusdark"] {
+  color-scheme: dark;
+  --app-surface: oklch(22% 0.025 255);
+  --app-canvas: oklch(19% 0.025 255);
+  --app-border: oklch(32% 0.03 255);
+  --app-foreground: oklch(92% 0.012 255);
+}
+
+html, body { min-height: 100%; }
+body { margin: 0; background: var(--app-canvas); color: var(--app-foreground); }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid color-mix(in oklab, var(--color-primary), white 28%); outline-offset: 3px; }
+::selection { background: color-mix(in oklab, var(--color-primary), white 82%); }
+
+.app-shell { min-height: 100vh; }
+.sidebar-gradient {
+  background: linear-gradient(180deg, #111d34 0%, #172640 58%, #132039 100%);
+}
+.sidebar-link {
+  display: flex; align-items: center; gap: .8rem; min-height: 2.7rem;
+  border-radius: .7rem; padding: .65rem .8rem; color: #aebbd0;
+  font-size: .82rem; font-weight: 600; transition: background .18s ease, color .18s ease;
+}
+.sidebar-link:hover { background: rgb(255 255 255 / 7%); color: #fff; }
+.sidebar-link[aria-current="page"] {
+  color: white; background: linear-gradient(100deg, rgb(53 104 220 / 32%), rgb(53 104 220 / 12%));
+  box-shadow: inset 3px 0 #6c9bff;
+}
+.sidebar-icon {
+  display: grid; width: 1.5rem; height: 1.5rem; place-items: center;
+  border-radius: .45rem; background: rgb(255 255 255 / 7%); color: #c5d3e9; font-size: .9rem;
+}
+.metric-card { position: relative; overflow: hidden; }
+.metric-card::after {
+  content: ""; position: absolute; right: -1.6rem; top: -2.3rem; width: 7rem; height: 7rem;
+  border-radius: 999px; background: color-mix(in oklab, var(--color-primary), transparent 93%);
+}
+.metric-value { font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+.soft-grid {
+  background-image: linear-gradient(to right, color-mix(in oklab, var(--app-foreground), transparent 96%) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--app-foreground), transparent 96%) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+@media (max-width: 1023px) { .desktop-sidebar { display: none; } }
+
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  html, body {
+    min-height: auto !important;
+    background: #fff !important;
+    color: #111827 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body * {
+    visibility: visible;
+  }
+
+  .document-workspace {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #111827 !important;
+  }
+
+  .document-workspace .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .document-workspace table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+
+  .document-workspace tr,
+  .document-workspace section,
+  .document-workspace article {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .document-workspace p,
+  .document-workspace dd,
+  .document-workspace td {
+    overflow-wrap: anywhere;
+  }
+
+  .document-workspace a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+
+  .document-workspace button,
+  .document-workspace [role="alert"] {
+    display: none !important;
+  }
+
+}

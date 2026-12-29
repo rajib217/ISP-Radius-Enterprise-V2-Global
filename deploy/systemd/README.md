@@ -1,5 +1,47 @@
 # Linux systemd deployment
 
+## Private REST API
+
+The API unit listens on `127.0.0.1:8000` and is intended to sit behind a
+TLS-terminating reverse proxy. It runs as the unprivileged `isp-radius` user,
+loads a root-owned environment file and restarts on failure.
+
+Install the API environment and service after the release and virtual
+environment exist:
+
+```sh
+sudo install -d -o root -g isp-radius -m 0750 /etc/isp-radius
+sudo install -o root -g isp-radius -m 0640 deploy/systemd/api.env.example /etc/isp-radius/api.env
+sudoedit /etc/isp-radius/api.env
+sudo chmod 0640 /etc/isp-radius/api.env
+sudo install -m 0644 deploy/systemd/isp-radius-api.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now isp-radius-api
+sudo systemctl status isp-radius-api
+```
+
+Replace all example values. Set the exact operator and subscriber portal
+origins, use the runtime-only PostgreSQL role, and keep MFA enforcement enabled.
+The reverse proxy should forward only the required headers and be the only
+network path to the loopback API listener. The service trusts forwarded headers
+only from `127.0.0.1`; do not expose port 8000 directly.
+
+Verify liveness and database-backed readiness locally:
+
+```sh
+curl --fail http://127.0.0.1:8000/health/live
+curl --fail http://127.0.0.1:8000/health/ready
+sudo journalctl -u isp-radius-api -f
+```
+
+Liveness confirms the process responds. Readiness additionally confirms that
+the API can acquire a database connection and execute `SELECT 1`. Neither
+endpoint proves operator provisioning, RADIUS authentication or NAS
+interoperability. Keep the health endpoints behind localhost or the trusted
+reverse proxy and do not publish metrics or internal diagnostics publicly.
+
+## Dynamic authorization worker
+
 This is the baseline deployment for the RADIUS dynamic-authorization worker.
 Apply PostgreSQL migrations through `0011_dynamic_authorization_worker_leases.sql`
 before starting the service.

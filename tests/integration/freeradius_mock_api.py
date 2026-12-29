@@ -7,6 +7,13 @@ from urllib.parse import parse_qs
 
 
 class Handler(BaseHTTPRequestHandler):
+    def unauthorized(self) -> None:
+        # FreeRADIUS rlm_rest interprets the HTTP status. Do not send the
+        # BaseHTTPRequestHandler HTML error page as an invalid REST payload.
+        self.send_response(401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def log_message(self, message: str, *args: object) -> None:
         # The request line is safe; request bodies are deliberately never logged.
         print(message % args, flush=True)
@@ -38,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
                     b'{"Reply-Message":{"op":":=","value":["integration-authorized"]}}'
                 )
                 return
-            self.send_error(401)
+            self.unauthorized()
             return
 
         if self.path == "/radius/authenticate":
@@ -70,5 +77,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    server = HTTPServer(("0.0.0.0", 18080), Handler)
+    # HTTPServer binds its socket during construction. Announce readiness only
+    # after that bind succeeds so the integration harness cannot start
+    # FreeRADIUS against a not-yet-listening mock service.
     print("Mock REST API ready", flush=True)
-    HTTPServer(("0.0.0.0", 18080), Handler).serve_forever()
+    server.serve_forever()

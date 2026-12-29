@@ -3,11 +3,33 @@
 ## Baseline
 
 - Target: PostgreSQL 16 or newer.
-- Apply every numbered migration from 0001 through 0055 in filename order.
+- Apply every numbered SQL migration file in lexical filename order. The current baseline ends at 0057 and includes two distinct `0007_*.sql` files; both must be applied.
 - These migrations assume an empty database for the baseline. Later migrations are additive and must be tested against a verified backup before deployment.
 - Take and verify a backup before applying migrations to any non-empty environment.
 - Apply each migration once, in filename order, using a database role limited to schema changes.
 - The application role should not own tables or have permission to bypass tenant-scoped service access.
+
+## Migration runner
+
+Use `python3 scripts/migrate.py` with `MIGRATOR_DATABASE_URL` set to the
+schema-migration role. The runner applies numbered SQL files in lexical filename
+order, including both distinct `0007_*.sql` files. It takes a PostgreSQL
+advisory lock and records each migration's SHA-256 checksum in the same
+transaction as the migration SQL. Failed migrations roll back without recording
+success. Repeated runs skip unchanged migrations and reject checksum drift.
+
+The runner is for a new empty database. Do not use it against a schema that was
+previously migrated without this ledger until the existing migration history
+has been reconciled. Never edit an applied migration; create a new numbered
+migration instead. Keep the migration DSN separate from the runtime
+`DATABASE_URL` and unset it after use.
+
+After migrations, run `scripts/grant_runtime_privileges.sql` while connected
+as the migration role, passing the exact runtime and migration role names with
+psql variables. This grants runtime DML and function/type usage on existing
+objects and configures matching default privileges for future objects. The
+application role must remain a non-owner, non-superuser role without schema
+CREATE, role administration or BYPASSRLS privileges.
 
 ## Tenant isolation
 
@@ -52,7 +74,7 @@ The tenant-scoped outbox, fenced worker leases, retry policy and RFC 5176 UDP tr
 
 ## Important scope
 
-This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds invoice draft/issue, migration 0030 adds manual/gateway payment intake, and migration 0031 adds payment allocation and compensating allocation reversals. Refunds, receipts, tenant tax policy, fiscal-period close, a production RADIUS listener and a migration runner are not yet implemented. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
+This is a foundational schema, not a complete billing or statutory accounting implementation. Migration 0029 adds invoice draft/issue, migration 0030 adds manual/gateway payment intake, and migration 0031 adds payment allocation and compensating allocation reversals. Refunds, receipts, tenant tax policy, fiscal-period close and a production RADIUS listener remain outside the completed production scope. Financial workflow design and implementation boundaries are documented in `docs/BILLING_FINANCIAL_WORKFLOWS.md`. Validate SQL, locking behavior, concurrent event ingestion, and privilege boundaries against the exact PostgreSQL version in staging before production use.
 
 ## Operator MFA persistence foundation (migration 0015)
 
@@ -328,3 +350,12 @@ Adds a terminal `void` state for issued invoices and append-only void evidence. 
 - PostgreSQL advisory locks serialize token grant/refresh across API workers without holding a database transaction during provider calls. UUID-fenced leases protect token cache updates and can be reclaimed after worker loss.
 - Credential rotation creates a separate cache identity; only the active credential version may refresh or use tokens.
 - The token cache is operational state, not payment evidence. Token fields must never appear in logs, audit metadata, API responses or browser code. Official merchant sandbox certification remains a separate gate.
+
+
+## 0057: Subscriber portal login delivery
+
+- Adds a separate durable delivery queue to subscriber portal login challenges. OTP delivery material is encrypted with the existing subscriber-contact KMS envelope-encryption primitive; plaintext codes are never stored.
+- Delivery claims use `FOR UPDATE SKIP LOCKED`, UUID-fenced leases, bounded attempts and retry timestamps. Delivery acknowledgements must match the current lease token.
+- Challenge evidence, including the digest and encrypted payload, is immutable. Delivery terminal states cannot be reopened and delivery-attempt counters cannot move backwards.
+- Login challenge consumption is gated on successful delivery. A challenge that has not been delivered cannot create a browser session.
+- The dedicated `isp-radius-subscriber-portal-login-worker` consumes this queue using the existing encrypted contact-code transport. Public challenge/verify endpoints apply generic anti-enumeration responses and a separate IP rate-limit namespace. Session inspection/logout and a reusable authenticated subscriber-session dependency are implemented. Subscriber invoice/receipt list, detail and PDF routes now bind both tenant and subscriber IDs from the session and append document-access audit events; production exposure remains gated on full integration and security validation.

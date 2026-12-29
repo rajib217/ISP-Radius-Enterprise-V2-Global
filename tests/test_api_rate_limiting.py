@@ -1,3 +1,6 @@
+from starlette.requests import Request
+
+from isp_radius.api.app import _rate_limit_source_ip
 from isp_radius.persistence.operator_repository import (
     consume_api_rate_limit,
     prune_expired_api_rate_limits,
@@ -77,3 +80,32 @@ def test_expired_rate_limit_cleanup_is_bounded_and_concurrency_safe():
     assert "LIMIT %s" in cursor.query
     assert cursor.params == (25,)
     assert cursor.closed
+
+
+
+def _request_with_peer(client, headers=()):
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": b"",
+        "headers": [(key.lower().encode(), value.encode()) for key, value in headers],
+        "client": client,
+        "server": ("testserver", 80),
+    })
+
+
+def test_rate_limit_source_uses_canonical_direct_peer_and_ignores_forwarded_headers():
+    request = _request_with_peer(
+        ("2001:0db8:0000:0000:0000:0000:0000:0001", 1234),
+        (("x-forwarded-for", "198.51.100.77"),),
+    )
+    assert _rate_limit_source_ip(request) == "2001:db8::1"
+
+
+def test_rate_limit_source_falls_back_for_missing_or_non_ip_peer():
+    assert _rate_limit_source_ip(_request_with_peer(("testclient", 1234))) == "unknown"
+    assert _rate_limit_source_ip(_request_with_peer(None)) == "unknown"

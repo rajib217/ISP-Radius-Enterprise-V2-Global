@@ -165,6 +165,68 @@ class ContactVerificationSender:
                 self._smtp_authenticate(client)
                 client.send_message(message)
 
+    def send_portal_login_email(self, recipient: str, code: str, *, challenge_id: str) -> None:
+        if not self.config.smtp_host or not self.config.smtp_from:
+            raise PermanentDeliveryError("email_delivery_not_configured")
+        message = EmailMessage()
+        message["From"] = self.config.smtp_from
+        message["To"] = recipient
+        message["Subject"] = "Your subscriber portal sign-in code"
+        message["Message-ID"] = f"<{challenge_id}@isp-radius.local>"
+        message.set_content(
+            f"Your subscriber portal sign-in code is {code}.\\n\\n"
+            "It expires in five minutes. If you did not request this code, ignore this message.\\n"
+            "Do not share this code with anyone."
+        )
+        context = ssl.create_default_context()
+        if self.config.smtp_ssl:
+            with smtplib.SMTP_SSL(
+                self.config.smtp_host, self.config.smtp_port, timeout=10, context=context,
+            ) as client:
+                self._smtp_authenticate(client)
+                client.send_message(message)
+        else:
+            with smtplib.SMTP(self.config.smtp_host, self.config.smtp_port, timeout=10) as client:
+                client.ehlo()
+                client.starttls(context=context)
+                client.ehlo()
+                self._smtp_authenticate(client)
+                client.send_message(message)
+
+    def send_portal_login_sms(self, recipient: str, code: str, *, challenge_id: str) -> None:
+        if not self.config.sms_url or not self.config.sms_token:
+            raise PermanentDeliveryError("sms_delivery_not_configured")
+        body = json.dumps(
+            {
+                "to": recipient,
+                "message": (
+                    f"Your subscriber portal sign-in code is {code}. "
+                    "It expires in five minutes. Do not share it."
+                ),
+                "reference": challenge_id,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        request = Request(
+            self.config.sms_url, data=body,
+            headers={
+                "Authorization": f"Bearer {self.config.sms_token}",
+                "Content-Type": "application/json", "Accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with self._sms_opener.open(request, timeout=10) as response:
+                response.read(4096)
+                if not 200 <= response.status < 300:
+                    raise RuntimeError("sms_provider_rejected_delivery")
+        except HTTPError as exc:
+            if 400 <= exc.code < 500 and exc.code != 429:
+                raise PermanentDeliveryError("sms_provider_rejected_delivery") from None
+            raise RuntimeError("sms_provider_temporarily_unavailable") from None
+        except (URLError, TimeoutError, OSError):
+            raise RuntimeError("sms_provider_temporarily_unavailable") from None
+
     def _smtp_authenticate(self, client: smtplib.SMTP) -> None:
         if self.config.smtp_username:
             client.login(self.config.smtp_username, self.config.smtp_password or "")
