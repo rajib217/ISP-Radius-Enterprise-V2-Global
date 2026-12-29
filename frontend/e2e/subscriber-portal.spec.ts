@@ -275,3 +275,27 @@ test("a rejected logout keeps the subscriber on the portal and shows a safe erro
   await expect(page).toHaveURL(/\/portal$/);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
 });
+
+test("dashboard keeps receipts available when invoice loading fails and can retry", async ({ page }) => {
+  await mockDashboard(page);
+  let invoiceAttempts = 0;
+  await page.route("**/subscriber-portal/invoices?*", async (route) => {
+    invoiceAttempts += 1;
+    if (invoiceAttempts === 1) {
+      return route.fulfill({ status: 503, json: { detail: "Internal failure" } });
+    }
+    return route.fulfill({ json: { items: [invoice], total: 1, limit: 10, offset: 0 } });
+  });
+
+  await page.goto("/portal");
+  await expect(page.getByRole("heading", { name: "Your service at a glance" })).toBeVisible();
+  await expect(page.getByText("The portal is temporarily unavailable. Please try again.")).toBeVisible();
+  await expect(page.getByText("RCT-TEST-001")).toBeVisible();
+  await expect(page.getByText("INV-TEST-001")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByText("INV-TEST-001")).toBeVisible();
+  await expect(page.getByText("RCT-TEST-001")).toBeVisible();
+  expect(invoiceAttempts).toBe(2);
+});
+
