@@ -173,7 +173,7 @@ test("OTP verification rate limits show a safe retry message", async ({ page }) 
 test("invoice pagination requests the next page and preserves the server total", async ({ page }) => {
   await mockDashboard(page);
   const requestedOffsets: string[] = [];
-  await page.route("**/subscriber-portal/invoices?*", async (route) => {
+  await page.route("**/subscriber-portal/invoices**", async (route) => {
     const url = new URL(route.request().url());
     requestedOffsets.push(url.searchParams.get("offset") || "0");
     const offset = Number(url.searchParams.get("offset") || 0);
