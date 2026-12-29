@@ -97,7 +97,12 @@ function SubscribersWorkspace() {
             <form onSubmit={applySearch} className="my-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
               <label className="text-xs font-semibold text-base-content/65">Search subscribers<input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} maxLength={128} placeholder="Username or full name prefix" className="mt-1 h-10 w-full rounded-xl border border-default-200 bg-surface px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" /></label>
               <label className="text-xs font-semibold text-base-content/65">Service status<select value={status} onChange={(event) => { setStatus(event.target.value as SubscriberStatus | "all"); setOffset(0); }} className="mt-1 h-10 w-full rounded-xl border border-default-200 bg-surface px-3 text-sm text-foreground"><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option><option value="terminated">Terminated</option></select></label>
-              <div className="flex items-end"><Button type="submit" className="w-full sm:w-auto">Search</Button></div>
+              <div className="flex items-end gap-2">
+                <Button type="submit" className="w-full sm:w-auto">Search</Button>
+                <Button type="button" variant="secondary" isDisabled={loading} onPress={() => void load()} className="w-full sm:w-auto">
+                  {loading ? "Refreshing…" : "Refresh"}
+                </Button>
+              </div>
             </form>
             <OperatorDataTable rows={rows} columns={columns} getRowId={(row) => row.id} getSearchText={(row) => row.username + " " + row.full_name + " " + row.plan_name + " " + row.plan_code} initialPageSize={PAGE_SIZE} pageSizeOptions={[PAGE_SIZE]} loading={loading} error={error} emptyTitle="No subscribers found" emptyDescription="No subscriber records match these filters for the current tenant." />
             <div className="mt-4 flex items-center justify-between border-t border-base-300 pt-4">
