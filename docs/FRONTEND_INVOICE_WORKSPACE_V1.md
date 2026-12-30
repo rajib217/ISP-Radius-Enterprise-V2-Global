@@ -34,3 +34,16 @@ See [Invoice API V1](INVOICE_API_V1.md) for the backend contract and document-ge
 
 - The workspace offers a browser print action for quick paper copies. The print stylesheet targets A4, removes operator navigation and export controls, expands the invoice table to the printable width and avoids splitting common document sections across pages where possible.
 - The server-rendered PDF remains the canonical downloadable document. Browser printing is a convenience rendering of the read-only screen and does not change invoice data or claim statutory fiscal compliance.
+
+
+## Operator invoice register
+
+The operator register is available at `/invoices`.
+
+- Uses `GET /operator/invoices?status=&limit=50&offset=0` with the existing authenticated same-origin operator API client.
+- Supports all, draft, issued and void status filters, text search, sortable columns and bounded server pagination.
+- Displays invoice number, subscriber snapshot identity, server-provided total and currency, status, issue/due dates and creation timestamp.
+- Links each row to the existing `/invoices/{invoiceId}` read-only detail workspace.
+- The overview navigation exposes the register.
+- The UI does not create drafts, issue or void invoices, change invoice lines, allocate payments or mutate accounting records.
+- Tenant scope and `invoices:read` authorization remain enforced by the backend. No tenant identifier is accepted from the browser.
