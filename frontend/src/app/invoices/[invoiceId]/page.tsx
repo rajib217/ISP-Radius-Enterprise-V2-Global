@@ -9,7 +9,9 @@ import { OperatorAccountMenu } from "../../../components/operator-account-menu";
 import { ThemeToggle } from "../../../components/operator-theme-toggle";
 import { PageHeading, SectionPanel } from "../../../components/operator-design-system";
 import {
-  downloadInvoicePdf, getInvoice, OperatorApiError, type InvoiceDetail,
+  downloadInvoicePdf, getInvoice, getInvoiceOutstandingBalance, getInvoiceCreditNotes,
+  getInvoiceDebitNotes, OperatorApiError, type InvoiceDetail,
+  type InvoiceOutstandingBalance, type InvoiceAdjustmentNotePage,
 } from "../../../lib/operator-api";
 
 function amount(value: string, currency: string): string {
@@ -24,6 +26,11 @@ function InvoiceWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [balance, setBalance] = useState<InvoiceOutstandingBalance | null>(null);
+  const [creditNotes, setCreditNotes] = useState<InvoiceAdjustmentNotePage | null>(null);
+  const [debitNotes, setDebitNotes] = useState<InvoiceAdjustmentNotePage | null>(null);
+  const [financialLoading, setFinancialLoading] = useState(false);
+  const [financialError, setFinancialError] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -43,6 +50,35 @@ function InvoiceWorkspace() {
     void Promise.resolve().then(() => load(controller.signal));
     return () => controller.abort();
   }, [load]);
+
+  useEffect(() => {
+    if (!invoice || invoice.status !== "issued") {
+      setBalance(null);
+      setCreditNotes(null);
+      setDebitNotes(null);
+      setFinancialError(null);
+      return;
+    }
+    const controller = new AbortController();
+    setFinancialLoading(true);
+    setFinancialError(null);
+    void Promise.allSettled([
+      getInvoiceOutstandingBalance(invoiceId, controller.signal),
+      getInvoiceCreditNotes(invoiceId, controller.signal),
+      getInvoiceDebitNotes(invoiceId, controller.signal),
+    ]).then(([balanceResult, creditResult, debitResult]) => {
+      if (controller.signal.aborted) return;
+      if (balanceResult.status === "fulfilled") setBalance(balanceResult.value);
+      else setFinancialError("Outstanding balance is currently unavailable.");
+      if (creditResult.status === "fulfilled") setCreditNotes(creditResult.value);
+      else setFinancialError("Credit note history is currently unavailable.");
+      if (debitResult.status === "fulfilled") setDebitNotes(debitResult.value);
+      else setFinancialError("Debit note history is currently unavailable.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setFinancialLoading(false);
+    });
+    return () => controller.abort();
+  }, [invoice, invoiceId]);
 
   async function exportPdf() {
     setPdfLoading(true);
@@ -144,6 +180,29 @@ function InvoiceWorkspace() {
             <div className="text-sm"><span className="text-base-content/55">Voided at: </span><span className="font-semibold">{invoice.voided_at ?? "Not provided"}</span></div>
             <div className="mt-2 text-sm"><span className="text-base-content/55">Reason: </span>{invoice.void_reason ?? "Not provided"}</div>
           </SectionPanel></div>}
+          {invoice.status === "issued" && <div className="mt-5">
+            <SectionPanel title="Financial position" description="Server-calculated outstanding balance and posted invoice adjustments. Values are read-only and are not recalculated in the browser.">
+              {financialLoading && <p className="text-sm text-base-content/55">Loading financial position…</p>}
+              {financialError && <Alert className="mb-4" status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>Some financial data is unavailable</Alert.Title><Alert.Description>{financialError}</Alert.Description></Alert.Content></Alert>}
+              {balance && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl border border-default-200 p-4"><div className="text-xs text-base-content/55">Invoice total</div><div className="mt-2 text-lg font-bold tabular-nums">{amount(balance.invoice_total, balance.currency)}</div></div>
+                <div className="rounded-xl border border-default-200 p-4"><div className="text-xs text-base-content/55">Allocated payments</div><div className="mt-2 text-lg font-bold tabular-nums">{amount(balance.allocated_amount, balance.currency)}</div></div>
+                <div className="rounded-xl border border-default-200 p-4"><div className="text-xs text-base-content/55">Credit notes</div><div className="mt-2 text-lg font-bold tabular-nums">{amount(balance.credited_amount, balance.currency)}</div></div>
+                <div className="rounded-xl border border-default-200 p-4"><div className="text-xs text-base-content/55">Outstanding</div><div className="mt-2 text-lg font-extrabold tabular-nums">{amount(balance.outstanding_amount, balance.currency)}</div></div>
+              </div>}
+              {balance && Number(balance.debited_amount) > 0 && <p className="mt-3 text-xs text-base-content/55">Debit notes added: {amount(balance.debited_amount, balance.currency)}. Outstanding balance includes debit notes.</p>}
+              <div className="mt-6 grid gap-5 lg:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-bold">Credit notes <span className="ml-1 text-xs font-normal text-base-content/50">({creditNotes?.total ?? 0})</span></h3>
+                  {!creditNotes?.items.length ? <p className="mt-2 text-sm text-base-content/55">{financialLoading ? "Loading…" : "No credit notes recorded."}</p> : <ul className="mt-3 divide-y divide-default-100">{creditNotes.items.map((note) => <li key={note.id} className="py-3"><div className="flex justify-between gap-3 text-sm"><span className="font-semibold">{note.credit_note_number ?? "Credit note"}</span><span className="font-semibold tabular-nums">{amount(note.amount, note.currency)}</span></div><p className="mt-1 text-xs text-base-content/55">{note.issued_at} · {note.reason}</p></li>)}</ul>}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold">Debit notes <span className="ml-1 text-xs font-normal text-base-content/50">({debitNotes?.total ?? 0})</span></h3>
+                  {!debitNotes?.items.length ? <p className="mt-2 text-sm text-base-content/55">{financialLoading ? "Loading…" : "No debit notes recorded."}</p> : <ul className="mt-3 divide-y divide-default-100">{debitNotes.items.map((note) => <li key={note.id} className="py-3"><div className="flex justify-between gap-3 text-sm"><span className="font-semibold">{note.debit_note_number ?? "Debit note"}</span><span className="font-semibold tabular-nums">{amount(note.amount, note.currency)}</span></div><p className="mt-1 text-xs text-base-content/55">{note.issued_at} · {note.reason}</p></li>)}</ul>}
+                </div>
+              </div>
+            </SectionPanel>
+          </div>}
           <p className="mt-5 text-xs text-base-content/50 print:mt-8">Read-only financial document. Payment status, allocations, credit/debit notes and refunds remain in the subscriber billing history. This view does not create or modify financial records.</p>
         </>}
       </main>
