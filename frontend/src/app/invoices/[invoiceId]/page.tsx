@@ -52,13 +52,7 @@ function InvoiceWorkspace() {
   }, [load]);
 
   useEffect(() => {
-    if (!invoice || invoice.status !== "issued") {
-      setBalance(null);
-      setCreditNotes(null);
-      setDebitNotes(null);
-      setFinancialError(null);
-      return;
-    }
+    if (!invoice || invoice.status !== "issued") return;
     const controller = new AbortController();
     setFinancialLoading(true);
     setFinancialError(null);
