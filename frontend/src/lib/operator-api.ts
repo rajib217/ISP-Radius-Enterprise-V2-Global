@@ -487,3 +487,42 @@ export function getOperatorPayments(
   if (filters.channel && filters.channel !== "all") params.set("channel", filters.channel);
   return operatorGet<OperatorPaymentPage>(`/operator/payments?${params.toString()}`, signal);
 }
+
+
+export type RefundApprovalRequest = {
+  id: string;
+  payment_id: string;
+  requester_user_id: string;
+  amount: string;
+  currency: string;
+  refund_channel: string;
+  external_reference: string | null;
+  reason: string;
+  refunded_at: string;
+  status: "pending" | "approved" | "rejected" | "expired" | "recorded" | string;
+  requested_at: string;
+  expires_at: string;
+  approver_user_id: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  recorded_at: string | null;
+};
+
+export type RefundApprovalRequestPage = {
+  items: RefundApprovalRequest[];
+  total: number;
+};
+
+export function getRefundApprovalRequests(
+  filters: { status?: string; limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<RefundApprovalRequestPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 50),
+    offset: String(filters.offset ?? 0),
+  });
+  if (filters.status && filters.status !== "all") params.set("status", filters.status);
+  return operatorGet<RefundApprovalRequestPage>(
+    `/operator/refund-approval-requests?${params.toString()}`, signal,
+  );
+}
