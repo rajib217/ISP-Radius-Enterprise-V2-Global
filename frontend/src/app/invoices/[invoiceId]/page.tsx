@@ -29,7 +29,7 @@ function InvoiceWorkspace() {
   const [balance, setBalance] = useState<InvoiceOutstandingBalance | null>(null);
   const [creditNotes, setCreditNotes] = useState<InvoiceAdjustmentNotePage | null>(null);
   const [debitNotes, setDebitNotes] = useState<InvoiceAdjustmentNotePage | null>(null);
-  const [financialLoading, setFinancialLoading] = useState(false);
+  const [financialLoading, setFinancialLoading] = useState(true);
   const [financialError, setFinancialError] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -54,8 +54,6 @@ function InvoiceWorkspace() {
   useEffect(() => {
     if (!invoice || invoice.status !== "issued") return;
     const controller = new AbortController();
-    setFinancialLoading(true);
-    setFinancialError(null);
     void Promise.allSettled([
       getInvoiceOutstandingBalance(invoiceId, controller.signal),
       getInvoiceCreditNotes(invoiceId, controller.signal),
