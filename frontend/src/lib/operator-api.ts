@@ -526,3 +526,40 @@ export function getRefundApprovalRequests(
     `/operator/refund-approval-requests?${params.toString()}`, signal,
   );
 }
+
+
+export type OperatorInvoiceSummary = {
+  id: string;
+  subscriber_id: string;
+  invoice_number: string | null;
+  status: "draft" | "issued" | "void";
+  currency: string;
+  customer_name: string;
+  customer_username: string;
+  issue_date: string | null;
+  due_date: string;
+  subtotal: string;
+  discount_total: string;
+  tax_total: string;
+  total: string;
+  created_at: string;
+};
+
+export type OperatorInvoicePage = {
+  items: OperatorInvoiceSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getOperatorInvoices(
+  filters: { status?: string; limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<OperatorInvoicePage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 50),
+    offset: String(filters.offset ?? 0),
+  });
+  if (filters.status && filters.status !== "all") params.set("status", filters.status);
+  return operatorGet<OperatorInvoicePage>(`/operator/invoices?${params.toString()}`, signal);
+}
