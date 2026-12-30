@@ -47,3 +47,14 @@ The operator register is available at `/invoices`.
 - The overview navigation exposes the register.
 - The UI does not create drafts, issue or void invoices, change invoice lines, allocate payments or mutate accounting records.
 - Tenant scope and `invoices:read` authorization remain enforced by the backend. No tenant identifier is accepted from the browser.
+
+## Invoice financial position
+
+For issued invoices, the detail workspace also reads:
+
+- `GET /operator/invoices/{invoice_id}/balance` for the authoritative invoice total, net payment allocations, credit-note total, debit-note total and outstanding amount.
+- `GET /operator/invoices/{invoice_id}/credit-notes` and `GET /operator/invoices/{invoice_id}/debit-notes` for the immutable adjustment-note history.
+
+All three endpoints are tenant-scoped by the authenticated operator principal. The frontend displays the returned decimal strings and does not calculate the outstanding balance. Requests are independent, so a failure in one read does not hide successful results from the others. Draft and void invoices do not request an outstanding balance because the backend balance contract is limited to issued invoices.
+
+The panel is strictly read-only. It does not create adjustment notes, allocate payments, reverse allocations or otherwise post accounting entries. Payment allocation detail remains available through the payment workspace and subscriber billing history.
