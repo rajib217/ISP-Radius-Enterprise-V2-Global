@@ -622,3 +622,81 @@ export function getInvoiceDebitNotes(
     `/operator/invoices/${encodeURIComponent(invoiceId)}/debit-notes?limit=50&offset=0`, signal,
   );
 }
+
+
+export type SubscriberAccountStatementItem = {
+  occurred_at: string;
+  transaction_type: string;
+  reference: string;
+  description: string | null;
+  currency: string;
+  debit_amount: string;
+  credit_amount: string;
+  running_balance: string;
+  source_type: string;
+  source_id: string;
+};
+
+export type SubscriberAccountStatement = {
+  subscriber: { subscriber_id: string; full_name: string; username: string };
+  date_from: string;
+  date_to: string;
+  timezone: string;
+  items: SubscriberAccountStatementItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  currency_totals: Array<{
+    currency: string;
+    opening_balance: string;
+    period_debits: string;
+    period_credits: string;
+    closing_balance: string;
+    transaction_count: number;
+  }>;
+};
+
+export function getSubscriberAccountStatement(
+  subscriberId: string,
+  filters: { dateFrom: string; dateTo: string; limit?: number; offset?: number },
+  signal?: AbortSignal,
+): Promise<SubscriberAccountStatement> {
+  const params = new URLSearchParams({
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    limit: String(filters.limit ?? 100),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<SubscriberAccountStatement>(
+    `/operator/reports/billing/subscribers/${encodeURIComponent(subscriberId)}/account-statement?${params.toString()}`,
+    signal,
+  );
+}
+
+export async function downloadSubscriberAccountStatementPdf(
+  subscriberId: string,
+  dateFrom: string,
+  dateTo: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  let response: Response;
+  try {
+    const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+    response = await fetch(
+      `/operator/reports/billing/subscribers/${encodeURIComponent(subscriberId)}/account-statement/pdf?${params.toString()}`,
+      { credentials: "include", cache: "no-store", headers: { Accept: "application/pdf" }, signal },
+    );
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new OperatorApiError(0, "The account statement PDF could not be reached.");
+  }
+  if (!response.ok) {
+    const message = response.status === 401 ? "Your operator session has expired."
+      : response.status === 403 ? "Your role does not have permission to export account statements."
+      : response.status === 404 ? "Subscriber not found in the active tenant."
+      : response.status === 422 ? "The statement contains more than 500 transactions. Narrow the date range."
+      : "The account statement PDF could not be generated.";
+    throw new OperatorApiError(response.status, message, response.headers.get("Retry-After"));
+  }
+  return response.blob();
+}

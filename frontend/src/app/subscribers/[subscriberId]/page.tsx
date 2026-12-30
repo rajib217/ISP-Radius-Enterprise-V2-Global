@@ -104,6 +104,7 @@ function SubscriberDetailWorkspace() {
         {loading && !detail && <div className="rounded-2xl border border-default-200 p-8 text-sm text-base-content/60">Loading subscriber details…</div>}
         {subscriber && plan && <>
           <PageHeading eyebrow="CUSTOMER OPERATIONS / SUBSCRIBER" title={subscriber.full_name} description={subscriber.username} aside={"Created " + formatTimestamp(subscriber.created_at)} />
+          <div className="mb-4"><Link href={`/subscribers/${encodeURIComponent(subscriberId)}/statement`} className="inline-flex rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-content hover:opacity-90">Open account statement →</Link></div>
           <div className="mb-6 flex flex-wrap items-center gap-2">
             <Chip size="sm" color={subscriber.status === "active" ? "success" : subscriber.status === "suspended" ? "warning" : "default"} variant="soft">{subscriber.status.toUpperCase()}</Chip>
             <Chip size="sm" variant="soft">Plan: {plan.code}</Chip>
