@@ -15,6 +15,7 @@ const navigation = [
   { label: "Billing & Finance", icon: "▤", section: "BUSINESS" },
   { label: "Payment gateways", icon: "↗", href: "/payment-gateways" },
   { label: "Payments", icon: "৳", href: "/payments" },
+  { label: "Refund approvals", icon: "↩", href: "/refund-approvals" },
   { label: "Support", icon: "◷" },
   { label: "Analytics", icon: "▥" },
 ];
