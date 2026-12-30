@@ -563,3 +563,62 @@ export function getOperatorInvoices(
   if (filters.status && filters.status !== "all") params.set("status", filters.status);
   return operatorGet<OperatorInvoicePage>(`/operator/invoices?${params.toString()}`, signal);
 }
+
+export type InvoiceOutstandingBalance = {
+  invoice_id: string;
+  currency: string;
+  status: "issued";
+  invoice_total: string;
+  allocated_amount: string;
+  credited_amount: string;
+  debited_amount: string;
+  outstanding_amount: string;
+};
+
+export type InvoiceAdjustmentNote = {
+  id: string;
+  invoice_id: string;
+  credit_note_number?: string;
+  debit_note_number?: string;
+  amount: string;
+  currency: string;
+  reason: string;
+  created_by: string;
+  issued_at: string;
+  journal_entry_id: string;
+  created_at: string;
+};
+
+export type InvoiceAdjustmentNotePage = {
+  items: InvoiceAdjustmentNote[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getInvoiceOutstandingBalance(
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<InvoiceOutstandingBalance> {
+  return operatorGet<InvoiceOutstandingBalance>(
+    `/operator/invoices/${encodeURIComponent(invoiceId)}/balance`, signal,
+  );
+}
+
+export function getInvoiceCreditNotes(
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<InvoiceAdjustmentNotePage> {
+  return operatorGet<InvoiceAdjustmentNotePage>(
+    `/operator/invoices/${encodeURIComponent(invoiceId)}/credit-notes?limit=50&offset=0`, signal,
+  );
+}
+
+export function getInvoiceDebitNotes(
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<InvoiceAdjustmentNotePage> {
+  return operatorGet<InvoiceAdjustmentNotePage>(
+    `/operator/invoices/${encodeURIComponent(invoiceId)}/debit-notes?limit=50&offset=0`, signal,
+  );
+}

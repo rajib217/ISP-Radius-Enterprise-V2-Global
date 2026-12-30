@@ -29,3 +29,20 @@ test("invoice register supports bounded server pagination and all invoice status
   assert.match(page, /value="void"/);
   assert.match(page, /offset \+ pageSize >= total/);
 });
+
+test("invoice detail reads server-owned balance and adjustment histories", async () => {
+  const api = await read("../src/lib/operator-api.ts");
+  const page = await read("../src/app/invoices/[invoiceId]/page.tsx");
+  assert.match(api, /getInvoiceOutstandingBalance\(/);
+  assert.match(api, /\/operator\/invoices\/\$\{encodeURIComponent\(invoiceId\)\}\/balance/);
+  assert.match(api, /getInvoiceCreditNotes\(/);
+  assert.match(api, /\/credit-notes\?limit=50&offset=0/);
+  assert.match(api, /getInvoiceDebitNotes\(/);
+  assert.match(api, /\/debit-notes\?limit=50&offset=0/);
+  assert.match(page, /Financial position/);
+  assert.match(page, /balance\.outstanding_amount/);
+  assert.match(page, /creditNotes\.items\.map/);
+  assert.match(page, /debitNotes\.items\.map/);
+  assert.match(page, /Promise\.allSettled/);
+  assert.doesNotMatch(page, /method:\s*["']POST|method:\s*["']PATCH|method:\s*["']DELETE/);
+});
