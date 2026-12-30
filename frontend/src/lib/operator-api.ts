@@ -453,3 +453,37 @@ export function getPaymentGatewayAccounts(
     `/operator/payment-gateway-accounts?${params.toString()}`, signal,
   );
 }
+
+
+export type OperatorPayment = {
+  id: string;
+  subscriber_id: string;
+  payment_number: string;
+  amount: string;
+  currency: string;
+  channel: string;
+  source_kind: string;
+  gateway_account_key: string | null;
+  reference: string | null;
+  received_at: string | null;
+  confirmed_at: string;
+};
+
+export type OperatorPaymentPage = {
+  items: OperatorPayment[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getOperatorPayments(
+  filters: { channel?: string; limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<OperatorPaymentPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 50),
+    offset: String(filters.offset ?? 0),
+  });
+  if (filters.channel && filters.channel !== "all") params.set("channel", filters.channel);
+  return operatorGet<OperatorPaymentPage>(`/operator/payments?${params.toString()}`, signal);
+}
