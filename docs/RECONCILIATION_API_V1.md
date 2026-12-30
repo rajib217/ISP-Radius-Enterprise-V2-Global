@@ -83,3 +83,11 @@ Unmatched lines block batch close in v1. These exclusions are separate workflows
 ## Production scale gate
 
 The v1 import limit is 10,000 rows per batch. Before production rollout for large ISP tenants, benchmark import, exact auto-match, report and close against representative PostgreSQL data, and add chunked/bulk processing for statement periods that exceed this bound. The current row-by-row matching path is not a claim of 100,000-line statement throughput.
+
+
+## Batch inventory endpoint
+
+- `GET /operator/reconciliation/statements?limit=50&offset=0`: lists recent imported statement batches for the authenticated tenant, ordered by import time descending.
+- `limit` is bounded to 1–100; `offset` is bounded to 0–1,000,000.
+- Returns batch ID, settlement account ID, safe source filename, currency, statement period, line count, credit/debit totals, status and import/reconciliation timestamps.
+- Requires `billing:read`. Tenant scope is always derived from the authenticated operator session. Raw CSV bytes and file digests are not included in the inventory response.
