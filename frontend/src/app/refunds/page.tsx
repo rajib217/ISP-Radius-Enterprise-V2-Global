@@ -71,16 +71,21 @@ function RefundLedgerWorkspace() {
     setBalance(null);
     setRefunds([]);
     setRefundTotal(0);
-    Promise.all([
+    Promise.allSettled([
       getPaymentCreditBalance(selectedId, controller.signal),
       getPaymentRefunds(selectedId, { limit: 100, offset: 0 }, controller.signal),
-    ]).then(([nextBalance, nextRefunds]) => {
-      setBalance(nextBalance);
-      setRefunds(nextRefunds.items);
-      setRefundTotal(nextRefunds.total);
-    }).catch((reason: unknown) => {
-      if (reason instanceof DOMException && reason.name === "AbortError") return;
-      setDetailError(reason instanceof OperatorApiError ? reason.message : "Refund history could not be loaded.");
+    ]).then(([balanceResult, refundResult]) => {
+      if (controller.signal.aborted) return;
+      const messages: string[] = [];
+      if (balanceResult.status === "fulfilled") setBalance(balanceResult.value);
+      else messages.push("The authoritative refunded balance is unavailable.");
+      if (refundResult.status === "fulfilled") {
+        setRefunds(refundResult.value.items);
+        setRefundTotal(refundResult.value.total);
+      } else {
+        messages.push("Refund history could not be loaded.");
+      }
+      if (messages.length) setDetailError(messages.join(" "));
     }).finally(() => {
       if (!controller.signal.aborted) setDetailLoading(false);
     });
