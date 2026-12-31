@@ -24,6 +24,7 @@ function ReconciliationWorkspace() {
   const [lineTotal, setLineTotal] = useState(0);
   const [matchEvents, setMatchEvents] = useState<ReconciliationMatchEvent[]>([]);
   const [matchEventTotal, setMatchEventTotal] = useState(0);
+  const [matchEventError, setMatchEventError] = useState("");
   const [lineOffset, setLineOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -54,19 +55,27 @@ function ReconciliationWorkspace() {
   }, [loadBatches]);
 
   const loadDetail = useCallback(async (signal?: AbortSignal) => {
-    if (!selectedId) { setReport(null); setLines([]); setMatchEvents([]); setMatchEventTotal(0); return; }
+    if (!selectedId) { setReport(null); setLines([]); setMatchEvents([]); setMatchEventTotal(0); setMatchEventError(""); return; }
     setDetailLoading(true);
+    setMatchEvents([]);
+    setMatchEventTotal(0);
+    setMatchEventError("");
     try {
-      const [summary, linePage, eventPage] = await Promise.all([
+      const [summary, linePage] = await Promise.all([
         getReconciliationReport(selectedId, signal),
         getReconciliationLines(selectedId, { limit: 100, offset: lineOffset }, signal),
-        getReconciliationMatchEvents(selectedId, { limit: 100, offset: 0 }, signal),
       ]);
       setReport(summary);
       setLines(linePage.items);
       setLineTotal(linePage.total);
-      setMatchEvents(eventPage.items);
-      setMatchEventTotal(eventPage.total);
+      try {
+        const eventPage = await getReconciliationMatchEvents(selectedId, { limit: 100, offset: 0 }, signal);
+        setMatchEvents(eventPage.items);
+        setMatchEventTotal(eventPage.total);
+      } catch (reason) {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        setMatchEventError(reason instanceof OperatorApiError ? reason.message : "Matching activity could not be loaded.");
+      }
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
       setError(reason instanceof OperatorApiError ? reason.message : "Reconciliation details could not be loaded.");
@@ -117,7 +126,7 @@ function ReconciliationWorkspace() {
             </SectionPanel></div>
             <div className="mt-5">
               <SectionPanel title="Matching activity history" description="Append-only record of manual matches, automatic matches and reversals for this statement batch.">
-                {matchEvents.length ? <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-default-200 text-xs text-base-content/55"><th className="px-3 py-3">Recorded</th><th className="px-3 py-3">Event</th><th className="px-3 py-3">Statement line</th><th className="px-3 py-3">Source</th><th className="px-3 py-3">Operator</th><th className="px-3 py-3">Reason</th></tr></thead><tbody>{matchEvents.map(event => <tr key={event.id} className="border-b border-default-100"><td className="px-3 py-3 whitespace-nowrap">{formatTimestamp(event.created_at)}</td><td className="px-3 py-3"><Chip size="sm" color={event.event_type.toLowerCase().includes("unmatch") ? "warning" : "success"} variant="soft">{event.event_type.replaceAll("_", " ").toUpperCase()}</Chip></td><td className="px-3 py-3 font-mono text-xs">{event.statement_line_id}</td><td className="px-3 py-3 text-xs"><span className="capitalize">{event.source_type ?? "—"}</span><div className="font-mono text-[10px] text-base-content/50">{event.payment_id ?? event.refund_id ?? "—"}</div></td><td className="px-3 py-3 font-mono text-xs">{event.actor_user_id ?? "System"}</td><td className="px-3 py-3 text-xs">{event.reason ?? "—"}</td></tr>)}</tbody></table></div> : <p className="py-6 text-sm text-base-content/55">{detailLoading ? "Loading matching activity…" : "No matching activity has been recorded for this batch."}</p>}
+                {matchEventError ? <p className="py-6 text-sm text-base-content/55">{matchEventError}</p> : matchEvents.length ? <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-default-200 text-xs text-base-content/55"><th className="px-3 py-3">Recorded</th><th className="px-3 py-3">Event</th><th className="px-3 py-3">Statement line</th><th className="px-3 py-3">Source</th><th className="px-3 py-3">Operator</th><th className="px-3 py-3">Reason</th></tr></thead><tbody>{matchEvents.map(event => <tr key={event.id} className="border-b border-default-100"><td className="px-3 py-3 whitespace-nowrap">{formatTimestamp(event.created_at)}</td><td className="px-3 py-3"><Chip size="sm" color={event.event_type.toLowerCase().includes("unmatch") ? "warning" : "success"} variant="soft">{event.event_type.replaceAll("_", " ").toUpperCase()}</Chip></td><td className="px-3 py-3 font-mono text-xs">{event.statement_line_id}</td><td className="px-3 py-3 text-xs"><span className="capitalize">{event.source_type ?? "—"}</span><div className="font-mono text-[10px] text-base-content/50">{event.payment_id ?? event.refund_id ?? "—"}</div></td><td className="px-3 py-3 font-mono text-xs">{event.actor_user_id ?? "System"}</td><td className="px-3 py-3 text-xs">{event.reason ?? "—"}</td></tr>)}</tbody></table></div> : <p className="py-6 text-sm text-base-content/55">{detailLoading ? "Loading matching activity…" : "No matching activity has been recorded for this batch."}</p>}
                 <div className="mt-3 border-t border-default-200 pt-3 text-xs text-base-content/55">Showing {matchEvents.length} of {matchEventTotal} recorded events{matchEventTotal > matchEvents.length ? ". The latest 100 events are shown." : "."}</div>
               </SectionPanel>
             </div>
