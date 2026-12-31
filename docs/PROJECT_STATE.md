@@ -611,3 +611,11 @@ Last updated: 2026-12-21
 - Migration 0055 stores access/refresh tokens only as KMS envelope-encrypted data, with PostgreSQL advisory-lock coordination and fenced refresh leases.
 - Browser return parameters are untrusted hints. Settlement requires server-side Execute/Query reconciliation against the exact payment ID, transaction ID, invoice/order reference, amount, BDT currency and merchant account.
 - Official merchant sandbox certification, lost-response/Execute-Query recovery evidence and explicit production approval remain outstanding. BKASH_LIVE_ENABLED remains false.
+
+
+## Reconciliation match activity history workspace
+- Branch `feature/reconciliation-match-event-history` adds the read-only matching activity history to `/reconciliation`.
+- The UI reads the existing tenant-scoped `GET /operator/reconciliation/statements/{batch_id}/match-events` endpoint and shows the latest 100 append-only events with timestamp, event type, statement line, payment/refund source, actor and reason.
+- The API client has typed match-event models; detail loading is cancelled when the selected batch changes. No match, unmatch, auto-match or close controls were added.
+- Contract documentation: `docs/FRONTEND_RECONCILIATION_MATCH_HISTORY_V1.md`; automated frontend contract test: `frontend/tests/operator-reconciliation-history.test.mjs`.
+- This feature does not change backend accounting or reconciliation state.
