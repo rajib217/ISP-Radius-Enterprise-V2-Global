@@ -793,3 +793,69 @@ export function getReconciliationLines(
     `/operator/reconciliation/statements/${encodeURIComponent(batchId)}/lines?${params.toString()}`, signal,
   );
 }
+
+
+export type PaymentAllocationReversal = {
+  id: string;
+  amount: string;
+  reason: string;
+  created_by: string;
+  created_at: string;
+  journal_entry_id: string;
+};
+
+export type PaymentAllocation = {
+  id: string;
+  payment_id: string;
+  invoice_id: string;
+  amount: string;
+  currency: string;
+  reason: string;
+  created_by: string;
+  created_at: string;
+  journal_entry_id: string;
+  reversals: PaymentAllocationReversal[];
+  reversed_amount: string;
+  remaining_amount: string;
+};
+
+export type PaymentAllocationPage = {
+  items: PaymentAllocation[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type PaymentCreditBalance = {
+  payment_id: string;
+  currency: string;
+  payment_amount: string;
+  allocated_amount: string;
+  refunded_amount: string;
+  available_credit: string;
+};
+
+export function getPaymentAllocations(
+  paymentId: string,
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<PaymentAllocationPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 50),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<PaymentAllocationPage>(
+    `/operator/payments/${encodeURIComponent(paymentId)}/allocations?${params.toString()}`,
+    signal,
+  );
+}
+
+export function getPaymentCreditBalance(
+  paymentId: string,
+  signal?: AbortSignal,
+): Promise<PaymentCreditBalance> {
+  return operatorGet<PaymentCreditBalance>(
+    `/operator/payments/${encodeURIComponent(paymentId)}/credit-balance`,
+    signal,
+  );
+}
