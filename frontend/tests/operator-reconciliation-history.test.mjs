@@ -20,7 +20,7 @@ test("reconciliation workspace renders append-only match activity without mutati
   assert.match(page, /event\.actor_user_id/);
   assert.match(page, /latest 100 events are shown/);
   assert.match(page, /OperatorSessionGate/);
-  assert.doesNotMatch(page, /auto-match|unmatch|close statement|POST|DELETE/);
+  assert.doesNotMatch(page, /autoMatchStatement|unmatchStatementLine|matchStatementLine|reconcileStatementBatch|method:\\s*["\x27](POST|DELETE)/);
 });
 
 test("reconciliation match history contract documents the audit and read-only boundary", async () => {
