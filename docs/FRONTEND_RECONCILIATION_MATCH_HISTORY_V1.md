@@ -10,7 +10,7 @@
 - Shows the latest 100 append-only match events for the selected statement batch.
 - Displays event timestamp and type, statement-line identifier, matched payment/refund source, actor identifier and reason.
 - Reports the total event count and clearly labels the 100-event display limit.
-- Loads match activity alongside the selected batch report and statement lines.
+- Loads match activity alongside the selected batch report and statement lines, but isolates history failures so a history API outage does not hide the primary reconciliation report or statement lines.
 - Cancels all detail requests when the selected batch changes or the workspace unmounts.
 - Uses the existing same-origin operator API client, session cookies and `no-store` caching.
 
