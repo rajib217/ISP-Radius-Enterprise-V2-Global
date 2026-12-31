@@ -795,6 +795,42 @@ export function getReconciliationLines(
 }
 
 
+export type ReconciliationMatchEvent = {
+  id: string;
+  statement_line_id: string;
+  match_id: string | null;
+  event_type: string;
+  source_type: "payment" | "refund" | null;
+  payment_id: string | null;
+  refund_id: string | null;
+  actor_user_id: string | null;
+  reason: string | null;
+  created_at: string;
+};
+
+export type ReconciliationMatchEventPage = {
+  items: ReconciliationMatchEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getReconciliationMatchEvents(
+  batchId: string,
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<ReconciliationMatchEventPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 100),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<ReconciliationMatchEventPage>(
+    `/operator/reconciliation/statements/${encodeURIComponent(batchId)}/match-events?${params.toString()}`,
+    signal,
+  );
+}
+
+
 export type PaymentAllocationReversal = {
   id: string;
   amount: string;
