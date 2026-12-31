@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable react-hooks/set-state-in-effect -- Effects below synchronize async API reads and clear stale detail state when selection changes. */
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Alert, Button, Chip } from "@heroui/react";
@@ -49,16 +51,12 @@ function AllocationWorkspace() {
     }
   }, []);
 
-  // The initial fetch is an intentional effect-driven external synchronization.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const controller = new AbortController();
     void loadPayments(controller.signal);
     return () => controller.abort();
   }, [loadPayments]);
 
-  // Fetch and reset detail state when the selected payment changes.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!selectedId) { setBalance(null); setAllocations([]); return; }
     const controller = new AbortController();
