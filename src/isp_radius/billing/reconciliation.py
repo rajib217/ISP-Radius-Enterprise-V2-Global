@@ -702,3 +702,43 @@ def list_statement_match_events(
         "limit": limit,
         "offset": offset,
     }
+
+
+def list_statement_batches(
+    connection: psycopg.Connection,
+    *,
+    tenant_id: str,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict[str, object]:
+    """List recent tenant-scoped bank statement batches for operator review."""
+    tenant_id = _uuid(tenant_id)
+    if not 1 <= limit <= 100 or not 0 <= offset <= 1_000_000:
+        raise ValueError("statement batch pagination is outside the supported range")
+    total = connection.execute(
+        "SELECT COUNT(*) FROM bank_statement_batches WHERE tenant_id = %s",
+        (tenant_id,),
+    ).fetchone()[0]
+    rows = connection.execute(
+        """
+        SELECT id, account_id, source_file_name, currency, period_start, period_end,
+               line_count, credit_total, debit_total, status, imported_at, reconciled_at
+          FROM bank_statement_batches
+         WHERE tenant_id = %s
+         ORDER BY imported_at DESC, id DESC
+         LIMIT %s OFFSET %s
+        """,
+        (tenant_id, limit, offset),
+    ).fetchall()
+    keys = (
+        "id", "account_id", "source_file_name", "currency", "period_start",
+        "period_end", "line_count", "credit_total", "debit_total", "status",
+        "imported_at", "reconciled_at",
+    )
+    return {
+        "items": [dict(zip(keys, row, strict=True)) for row in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+

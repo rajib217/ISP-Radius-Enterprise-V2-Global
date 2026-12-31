@@ -14,6 +14,7 @@ from isp_radius.billing.reconciliation import (
     get_reconciliation_report,
     get_statement_batch,
     import_statement_csv,
+    list_statement_batches,
     list_statement_lines,
     list_statement_match_events,
     match_statement_line,
@@ -137,6 +138,23 @@ def create_reconciliation_router(
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from None
         return _response(batch, status_code=201 if batch["created"] else 200)
+
+
+    @router.get("/operator/reconciliation/statements")
+    def read_statement_batches(
+        connection: psycopg.Connection = database_injection,
+        principal: OperatorPrincipal = billing_read_injection,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+    ):
+        try:
+            return _response(
+                list_statement_batches(
+                    connection, tenant_id=principal.tenant_id, limit=limit, offset=offset
+                )
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid statement batch pagination") from None
 
     @router.get("/operator/reconciliation/statements/{batch_id}")
     def read_statement(

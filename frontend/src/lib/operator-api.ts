@@ -700,3 +700,96 @@ export async function downloadSubscriberAccountStatementPdf(
   }
   return response.blob();
 }
+
+
+export type ReconciliationBatch = {
+  id: string;
+  account_id: string;
+  source_file_name: string;
+  currency: string;
+  period_start: string;
+  period_end: string;
+  line_count: number;
+  credit_total: string;
+  debit_total: string;
+  status: "open" | "reconciled" | string;
+  imported_at: string;
+  reconciled_at: string | null;
+};
+
+export type ReconciliationBatchPage = {
+  items: ReconciliationBatch[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type ReconciliationReport = {
+  batch: ReconciliationBatch & { file_digest: string; imported_by: string; reconciled_by: string | null };
+  summary: {
+    line_count: number;
+    matched_count: number;
+    unmatched_count: number;
+    credit_total: string;
+    debit_total: string;
+    matched_credit_total: string;
+    matched_debit_total: string;
+    unmatched_credit_total: string;
+    unmatched_debit_total: string;
+  };
+};
+
+export type ReconciliationLine = {
+  id: string;
+  line_number: number;
+  transaction_date: string;
+  direction: "credit" | "debit";
+  amount: string;
+  currency: string;
+  reference: string | null;
+  external_transaction_id: string | null;
+  description: string | null;
+  match_id: string | null;
+  source_type: "payment" | "refund" | null;
+  payment_id: string | null;
+  refund_id: string | null;
+  match_method: string | null;
+  match_reason: string | null;
+  match_status: string | null;
+};
+
+export type ReconciliationLinePage = {
+  items: ReconciliationLine[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getReconciliationBatches(
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<ReconciliationBatchPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 50),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<ReconciliationBatchPage>(`/operator/reconciliation/statements?${params.toString()}`, signal);
+}
+
+export function getReconciliationReport(batchId: string, signal?: AbortSignal): Promise<ReconciliationReport> {
+  return operatorGet<ReconciliationReport>(`/operator/reconciliation/statements/${encodeURIComponent(batchId)}/report`, signal);
+}
+
+export function getReconciliationLines(
+  batchId: string,
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<ReconciliationLinePage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 100),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<ReconciliationLinePage>(
+    `/operator/reconciliation/statements/${encodeURIComponent(batchId)}/lines?${params.toString()}`, signal,
+  );
+}
