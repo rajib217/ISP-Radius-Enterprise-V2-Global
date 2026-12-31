@@ -623,3 +623,11 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [ ] Run official SSLCommerz sandbox timeout/lost-IPN recovery scenarios and record redacted provider-side evidence.
 - [ ] Keep `SSLCOMMERZ_LIVE_ENABLED=false` until certification and explicit production approval.
 - See `docs/SSLCOMMERZ_RECONCILIATION_V1.md`.
+
+
+### Frontend reconciliation match history
+- [x] Reuse the existing tenant-scoped append-only match-event API for operator review.
+- [x] Add typed frontend models and bounded latest-100 event retrieval.
+- [x] Show match, unmatch and automatic-match activity with actor, source and reason in the read-only reconciliation workspace.
+- [x] Add frontend contract tests and document the audit boundary.
+- [ ] Pass frontend lint, typecheck, tests and the full required GitHub Actions matrix on the final PR head.
