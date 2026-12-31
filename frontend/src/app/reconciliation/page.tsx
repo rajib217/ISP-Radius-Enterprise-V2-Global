@@ -9,8 +9,9 @@ import { ThemeToggle } from "../../components/operator-theme-toggle";
 import { PageHeading, SectionPanel } from "../../components/operator-design-system";
 import {
   formatMoney, formatTimestamp, getReconciliationBatches, getReconciliationLines,
-  getReconciliationReport, OperatorApiError, type ReconciliationBatch,
-  type ReconciliationLine, type ReconciliationReport,
+  getReconciliationReport, getReconciliationMatchEvents, OperatorApiError,
+  type ReconciliationBatch, type ReconciliationLine, type ReconciliationMatchEvent,
+  type ReconciliationReport,
 } from "../../lib/operator-api";
 
 function ReconciliationWorkspace() {
@@ -21,6 +22,8 @@ function ReconciliationWorkspace() {
   const [report, setReport] = useState<ReconciliationReport | null>(null);
   const [lines, setLines] = useState<ReconciliationLine[]>([]);
   const [lineTotal, setLineTotal] = useState(0);
+  const [matchEvents, setMatchEvents] = useState<ReconciliationMatchEvent[]>([]);
+  const [matchEventTotal, setMatchEventTotal] = useState(0);
   const [lineOffset, setLineOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -51,16 +54,19 @@ function ReconciliationWorkspace() {
   }, [loadBatches]);
 
   const loadDetail = useCallback(async (signal?: AbortSignal) => {
-    if (!selectedId) { setReport(null); setLines([]); return; }
+    if (!selectedId) { setReport(null); setLines([]); setMatchEvents([]); setMatchEventTotal(0); return; }
     setDetailLoading(true);
     try {
-      const [summary, linePage] = await Promise.all([
+      const [summary, linePage, eventPage] = await Promise.all([
         getReconciliationReport(selectedId, signal),
         getReconciliationLines(selectedId, { limit: 100, offset: lineOffset }, signal),
+        getReconciliationMatchEvents(selectedId, { limit: 100, offset: 0 }, signal),
       ]);
       setReport(summary);
       setLines(linePage.items);
       setLineTotal(linePage.total);
+      setMatchEvents(eventPage.items);
+      setMatchEventTotal(eventPage.total);
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
       setError(reason instanceof OperatorApiError ? reason.message : "Reconciliation details could not be loaded.");
@@ -109,6 +115,12 @@ function ReconciliationWorkspace() {
               {lines.length ? <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm"><thead><tr className="border-b border-default-200 text-xs text-base-content/55"><th className="px-3 py-3">Line</th><th className="px-3 py-3">Date / reference</th><th className="px-3 py-3">Direction</th><th className="px-3 py-3 text-right">Amount</th><th className="px-3 py-3">Match</th><th className="px-3 py-3">Source</th></tr></thead><tbody>{lines.map(line => <tr key={line.id} className="border-b border-default-100"><td className="px-3 py-3 tabular-nums">{line.line_number}</td><td className="px-3 py-3"><div>{line.transaction_date}</div><div className="font-mono text-xs text-base-content/50">{line.reference ?? line.external_transaction_id ?? "No reference"}</div>{line.description && <div className="text-xs text-base-content/50">{line.description}</div>}</td><td className="px-3 py-3 capitalize">{line.direction}</td><td className="px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(line.amount, line.currency)}</td><td className="px-3 py-3"><Chip size="sm" color={line.match_status === "matched" ? "success" : "warning"} variant="soft">{line.match_status ?? "UNMATCHED"}</Chip></td><td className="px-3 py-3 text-xs">{line.source_type ?? "—"}<div className="font-mono text-[10px] text-base-content/50">{line.payment_id ?? line.refund_id ?? "—"}</div></td></tr>)}</tbody></table></div> : <p className="py-6 text-sm text-base-content/55">{detailLoading ? "Loading statement lines…" : "No statement lines."}</p>}
               <div className="mt-4 flex items-center justify-between border-t border-default-200 pt-4 text-xs text-base-content/55"><span>Showing {lines.length} of {lineTotal}</span><div className="flex gap-2"><Button size="sm" variant="secondary" isDisabled={lineOffset === 0 || detailLoading} onPress={() => setLineOffset(v => Math.max(0, v - 100))}>Previous</Button><Button size="sm" variant="secondary" isDisabled={lineOffset + lines.length >= lineTotal || detailLoading} onPress={() => setLineOffset(v => v + 100)}>Next</Button></div></div>
             </SectionPanel></div>
+            <div className="mt-5">
+              <SectionPanel title="Matching activity history" description="Append-only record of manual matches, automatic matches and reversals for this statement batch.">
+                {matchEvents.length ? <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-default-200 text-xs text-base-content/55"><th className="px-3 py-3">Recorded</th><th className="px-3 py-3">Event</th><th className="px-3 py-3">Statement line</th><th className="px-3 py-3">Source</th><th className="px-3 py-3">Operator</th><th className="px-3 py-3">Reason</th></tr></thead><tbody>{matchEvents.map(event => <tr key={event.id} className="border-b border-default-100"><td className="px-3 py-3 whitespace-nowrap">{formatTimestamp(event.created_at)}</td><td className="px-3 py-3"><Chip size="sm" color={event.event_type.toLowerCase().includes("unmatch") ? "warning" : "success"} variant="soft">{event.event_type.replaceAll("_", " ").toUpperCase()}</Chip></td><td className="px-3 py-3 font-mono text-xs">{event.statement_line_id}</td><td className="px-3 py-3 text-xs"><span className="capitalize">{event.source_type ?? "—"}</span><div className="font-mono text-[10px] text-base-content/50">{event.payment_id ?? event.refund_id ?? "—"}</div></td><td className="px-3 py-3 font-mono text-xs">{event.actor_user_id ?? "System"}</td><td className="px-3 py-3 text-xs">{event.reason ?? "—"}</td></tr>)}</tbody></table></div> : <p className="py-6 text-sm text-base-content/55">{detailLoading ? "Loading matching activity…" : "No matching activity has been recorded for this batch."}</p>}
+                <div className="mt-3 border-t border-default-200 pt-3 text-xs text-base-content/55">Showing {matchEvents.length} of {matchEventTotal} recorded events{matchEventTotal > matchEvents.length ? ". The latest 100 events are shown." : "."}</div>
+              </SectionPanel>
+            </div>
           </div>}
         </div>
       </main>
