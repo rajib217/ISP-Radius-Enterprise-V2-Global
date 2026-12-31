@@ -24,7 +24,7 @@ test("refund ledger is a read-only authenticated workspace", async () => {
 });
 
 test("refund ledger documentation separates posted refunds from approval requests", async () => {
-  const doc = await read(new URL("../../docs/FRONTEND_OPERATOR_REFUND_LEDGER_V1.md", import.meta.url).pathname);
+  const doc = await read("../../docs/FRONTEND_OPERATOR_REFUND_LEDGER_V1.md");
   assert.match(doc, /Read-only/);
   assert.match(doc, /Refund approvals/);
   assert.match(doc, /billing:read/);
