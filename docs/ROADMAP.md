@@ -631,3 +631,11 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Show match, unmatch and automatic-match activity with actor, source and reason in the read-only reconciliation workspace.
 - [x] Add frontend contract tests and document the audit boundary.
 - [ ] Pass frontend lint, typecheck, tests and the full required GitHub Actions matrix on the final PR head.
+
+
+### Operator refund ledger workspace
+- [x] Add typed client access to the existing tenant-scoped posted refund history endpoint.
+- [x] Add a read-only payment selector and immutable refund history view with authoritative refunded balance.
+- [x] Keep approval requests separate from posted refund records and expose no financial mutation controls.
+- [x] Add frontend contract tests and workspace documentation.
+- [ ] Pass frontend lint, typecheck, tests and the full required GitHub Actions matrix on the final PR head.

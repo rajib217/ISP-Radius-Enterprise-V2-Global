@@ -619,3 +619,11 @@ Last updated: 2026-12-21
 - The API client has typed match-event models; detail loading is cancelled when the selected batch changes. No match, unmatch, auto-match or close controls were added.
 - Contract documentation: `docs/FRONTEND_RECONCILIATION_MATCH_HISTORY_V1.md`; automated frontend contract test: `frontend/tests/operator-reconciliation-history.test.mjs`.
 - This feature does not change backend accounting or reconciliation state.
+
+
+## Operator refund ledger workspace
+- Branch `feature/operator-refund-ledger-workspace` adds the read-only `/refunds` workspace.
+- The page selects a confirmed payment, then reads its server-authoritative credit balance and existing tenant-scoped posted refund history endpoint.
+- Refund records display timestamp, amount, channel, external reference, reason, operator identifier and compensating journal identifier. Approval requests remain in the separate Refund approvals workspace.
+- Typed API models, frontend contract tests and `docs/FRONTEND_OPERATOR_REFUND_LEDGER_V1.md` document the read-only boundary.
+- No backend accounting or refund lifecycle behavior is changed.

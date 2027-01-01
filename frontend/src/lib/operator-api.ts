@@ -831,6 +831,43 @@ export function getReconciliationMatchEvents(
 }
 
 
+export type PaymentRefund = {
+  id: string;
+  amount: string;
+  currency: string;
+  refund_channel: string;
+  external_reference: string | null;
+  reason: string;
+  refunded_at: string;
+  created_by: string;
+  journal_entry_id: string;
+  created_at: string;
+  approval_request_id: string | null;
+};
+
+export type PaymentRefundPage = {
+  items: PaymentRefund[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getPaymentRefunds(
+  paymentId: string,
+  filters: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<PaymentRefundPage> {
+  const params = new URLSearchParams({
+    limit: String(filters.limit ?? 100),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<PaymentRefundPage>(
+    `/operator/payments/${encodeURIComponent(paymentId)}/refunds?${params.toString()}`,
+    signal,
+  );
+}
+
+
 export type PaymentAllocationReversal = {
   id: string;
   amount: string;
