@@ -15,7 +15,7 @@ Selected first lab authority: **Samba Active Directory Domain Controller**. The 
 
 ## 2. Lab topology
 
-Use two disposable VMs, preferably on a host-only/private virtual network:
+Use **three disposable VMs**, preferably on a host-only/private virtual network. The two directory controllers must be independent and have no trust relationship. A separate RADIUS node is required so package and helper experiments cannot alter either authority:
 
 | Component | Suggested lab identity | Purpose |
 |---|---|---|
@@ -62,12 +62,14 @@ Before writing an adapter or changing FreeRADIUS configuration:
 3. Determine exactly how the module supplies username, domain, challenge and response to the helper.
 4. Determine whether the native module can consume a server-resolved canonical principal independently of packet-derived realm/username parsing.
 5. Inspect the exact helper invocation transport. Reject a command-line design that exposes `--challenge` or `--nt-response` in process arguments. Prefer a proven stdio `ntlm-server-1` flow with strict Base64 framing for user-controlled fields; do not assume the native module supports it without a package-matched test.
-6. Capture a sanitized process-visibility test showing that challenge/response values do not appear in `/proc/<pid>/cmdline`, process listings, logs or artifacts.
-7. Verify the helper's exit status, output format, timeout behavior, domain-unavailable behavior, locked/disabled-user behavior and concurrency limits.
-8. Use RFC 2759 known-answer vectors to validate the cryptographic test harness independently of the directory integration.
-9. Prove the required MPPE key behavior only if the intended RADIUS use case requires it; do not infer it from a successful password check.
+7. Capture a sanitized process-visibility test showing that challenge/response values do not appear in `/proc/<pid>/cmdline`, process listings, logs or artifacts.
+8. Verify the helper's exit status, output format, timeout behavior, domain-unavailable behavior, locked/disabled-user behavior and concurrency limits.
+9. Use RFC 2759 known-answer vectors to validate the cryptographic test harness independently of the directory integration. Use a reviewed implementation or published vectors; do not create a custom production cryptographic implementation for this test.
+10. Prove the required MPPE key behavior only if the intended RADIUS use case requires it; do not infer it from a successful password check.
 
 No shell command may be constructed from packet attributes. Do not interpolate `User-Name`, realm, NAS metadata or any packet field into a shell command. If native `rlm_mschap` cannot accept the server-resolved identity safely, stop. Design and review a narrowly scoped adapter with fixed executable path, argument separation, strict input validation, bounded output and process limits before implementation.
+
+Do not treat the public/current FreeRADIUS module documentation as proof of behavior in Ubuntu's packaged 3.2.5 build. Record the exact source package version, source diff/patch set, module configuration and sanitized test output. The conventional command template is a security warning, not an approved integration.
 
 ## 6. Tenant-isolation acceptance sequence
 
