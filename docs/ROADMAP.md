@@ -639,3 +639,12 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Keep approval requests separate from posted refund records and expose no financial mutation controls.
 - [x] Add frontend contract tests and workspace documentation.
 - [ ] Pass frontend lint, typecheck, tests and the full required GitHub Actions matrix on the final PR head.
+
+
+### Operator general ledger workspace
+- [x] Add typed client models for trial balance accounts, account ledger activity and immutable journal detail.
+- [x] Add account search, inclusive date filters, server-calculated opening/running/closing balances and paginated journal activity.
+- [x] Add bounded PDF, CSV and XLSX export actions using existing backend endpoints.
+- [x] Add authenticated journal detail route with immutable debit/credit lines and reversal metadata.
+- [x] Add frontend contract tests and workspace documentation.
+- [ ] Pass frontend lint, typecheck, tests and the full required GitHub Actions matrix on the final PR head.
