@@ -657,3 +657,11 @@ Last updated: 2027-01-01
 - Manual review of the exact package artifact shows the normal `AUTH_NTLMAUTH_EXEC` authentication path calls `radius_exec_program` and expects `NT_KEY:`; it does not use `ntlm-server-1` stdio. A separate `ntlm-change-password-1` pipe path is for password changes only. The exact matching `src/main/exec.c` source parses command templates into `argv[]` and launches with `execve(argv[0], argv, envp)`. Thus challenge/response values expanded into configured helper arguments are visible in the child argument vector and process inspection. The command-line helper template is not acceptable for this project.
 - Native `ntlm-server-1` MS-CHAP authentication support is not established. Runtime process-visibility, server-resolved principal handoff and isolated Samba domain tests remain separate gates.
 - No production authentication behavior is changed.
+
+
+## Test-only Samba helper framing contract (PR #158 in progress)
+
+- Added `tests/test_ntlm_server_1_protocol_contract.py` as a test-only framing harness for the documented `ntlm-server-1` stdio request shape.
+- The harness uses Base64 for every dynamic field, enforces an 8-byte MS-CHAPv2 LANMAN challenge and 24-byte NT response, bounds the request, terminates with the protocol period, and tests newline-injection resistance.
+- A mock child-process test verifies that only the fixed helper-protocol selector is passed in argv while request data is delivered on stdin. It does not execute Samba, contact winbind, implement cryptography or enable any production authentication path.
+- Real Samba helper interoperability, exact output/exit semantics, timeout behavior and tenant-safe principal handoff remain isolated-lab gates. PAP/Argon2id remains the only production-enabled method.
