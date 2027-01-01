@@ -7,8 +7,8 @@ request envelope and a mock child's stdin/argv separation.
 
 import base64
 import json
-import sys
 import subprocess
+import sys
 
 
 MAX_REQUEST_BYTES = 4096
