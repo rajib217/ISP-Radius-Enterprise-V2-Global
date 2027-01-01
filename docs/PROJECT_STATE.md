@@ -638,10 +638,19 @@ Last updated: 2027-01-01
 - Frontend contract tests and `docs/FRONTEND_OPERATOR_GENERAL_LEDGER_V1.md` document the permission, tenant, accounting and read-only boundaries.
 
 
-## MS-CHAPv2 verifier investigation update (PR #152 in progress)
+## MS-CHAPv2 verifier investigation update (PR #152 merged; PR #153 in progress)
 
 - Samba AD remains the selected first non-production authority. The isolated topology is three disposable VMs: two independent Samba AD DCs for synthetic tenants A and B, plus a separate Ubuntu Server 24.04 LTS amd64 RADIUS node. The two domains must have no trust relationship.
 - Corrected the lab runbook's VM count so it matches its three-node topology.
 - Public FreeRADIUS module documentation describes a conventional `ntlm_auth` command template that places username, challenge and NT response in command arguments. This is a security warning, not approval for use. Public/current documentation does not prove the exact Ubuntu Noble package's behavior or native support for Samba's `ntlm-server-1` stdio protocol.
-- The next evidence gate is exact source-package inspection plus process-visibility and identity-handoff tests against the installed package. Stdio remains an adapter candidate only; do not claim native `rlm_mschap` support without package-matched proof.
+- PR #152 merged the corrected lab topology and transport security gate. The next PR adds a CI step that retrieves the exact FreeRADIUS source package matching the installed Ubuntu binary, records source archive checksums and Debian patch series, and indexes relevant `rlm_mschap` source references for review. This report does not prove native stdio support or approve a helper invocation.
+- Exact package source review must still be followed by process-visibility and server-resolved identity-handoff tests against the installed package. Stdio remains an adapter candidate only; do not claim native `rlm_mschap` support without package-matched proof.
 - No runtime authentication code, schema, FreeRADIUS production policy or credentials were changed. PAP/Argon2id remains the only production-enabled method; CHAP, MS-CHAPv2 and EAP methods remain disabled.
+
+
+## Exact FreeRADIUS source evidence collection (PR #153 in progress)
+
+- CI now runs `scripts/inspect_freeradius_source_transport.sh` on Ubuntu 24.04 amd64 after installing the distribution package.
+- The script enables source repositories only on the ephemeral runner, downloads the exact source version matching the installed `freeradius` binary, verifies the source changelog version, and records the Debian patch series and archive SHA-256 checksums.
+- It emits a bounded source-reference index for manual review and uploads it as a CI artifact. The report explicitly does not claim native `ntlm-server-1` stdio support and does not approve a helper invocation.
+- Runtime process-visibility, principal handoff and isolated Samba domain tests remain separate gates. No production auth behavior is changed.
