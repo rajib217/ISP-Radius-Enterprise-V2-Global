@@ -117,3 +117,13 @@ The lab plan is not complete until all of the following are evidenced:
 - Production PAP-only behavior remains unchanged and its integration suite stays green.
 
 Passing this lab is evidence for a non-production Samba AD POC only. It is not production approval and does not establish Windows AD compatibility.
+
+
+## 9. Package-source evidence and transport interpretation
+
+The successful Ubuntu 24.04 amd64 CI inspection recorded FreeRADIUS binary/source package version `3.2.5+dfsg-3~ubuntu24.04.4`. Review of the exact source distinguishes two different code paths:
+
+- Normal MS-CHAP authentication configured with `ntlm_auth` uses `radius_exec_program`; the shared executor expands the configured command to `argv[]` and launches it with `execve`. Challenge/response interpolation into this command therefore exposes those values in the child argument vector and is not acceptable for this project.
+- The stdin/stdout exchange in `rlm_mschap.c` is specifically the MS-CHAPv2 password-change helper path (`ntlm-change-password-1`). It does not establish support for `ntlm-server-1` in the normal authentication path.
+
+Do not treat the mock `ntlm-server-1` framing tests as proof that the packaged `rlm_mschap` can speak that protocol. The lab must evaluate a separate fixed-protocol adapter or another integration design, including process visibility, principal handoff, timeout and output validation. No command-line challenge/response invocation is approved.

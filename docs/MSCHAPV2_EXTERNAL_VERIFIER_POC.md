@@ -225,3 +225,19 @@ The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only
 
 
 The mock process boundary tests also verify that helper denial, unexpected exit status and timeout all fail closed. Child stdout/stderr are captured and discarded by the test harness; no helper diagnostic text is returned to the caller. This remains a test-only model, not a production helper runner.
+
+
+## 11. Exact Ubuntu 24.04 FreeRADIUS 3.2.5 source review
+
+The CI source-inspection artifact for the Ubuntu 24.04 amd64 package set records binary and source version `3.2.5+dfsg-3~ubuntu24.04.4`. The report and Debian patch-series inventory are retained as the workflow artifact `ubuntu-24.04-freeradius-source-transport-inspection` from the successful PR #159 workflow.
+
+The manual source review establishes the following distinctions:
+
+1. The normal `AUTH_NTLMAUTH_EXEC` authentication path in `src/modules/rlm_mschap/rlm_mschap.c` calls `radius_exec_program(..., inst->ntlm_auth, ...)` and expects an `NT_KEY: ` response. It does not use the stdio helper exchange.
+2. The `radius_exec_program` / `radius_start_program` path in `src/main/exec.c` expands the configured command into `argv[]` and calls `execve(argv[0], argv, envp)`. Consequently, any challenge/response values expanded into the configured command arguments are exposed in the child argument vector. This route is rejected for this project's security requirements.
+3. The source does contain a stdin/stdout helper exchange, but the inspected call is explicitly the MS-CHAPv2 **password-change** path using `ntlm-change-password-1`. It is not evidence that `rlm_mschap` supports Samba's `ntlm-server-1` protocol for normal MS-CHAPv2 authentication.
+4. The module's `ntlm_auth_timeout` bounds the normal external-command path, but does not alter the argv exposure or establish a safe stdio authentication adapter.
+
+**Conclusion:** exact Ubuntu 24.04 package source confirms the existing command-based authentication path is unsuitable when dynamic challenge/response values are interpolated into command arguments. The stdio password-change implementation cannot be repurposed or described as native `ntlm-server-1` authentication support. A separate fixed-protocol adapter or another supported integration design must be evaluated in the isolated lab. No adapter is approved or implemented by this source review.
+
+This is source-level evidence for the package version above, not a runtime Samba interoperability result. Repeat the inspection for every supported package build and retain its source checksum report.
