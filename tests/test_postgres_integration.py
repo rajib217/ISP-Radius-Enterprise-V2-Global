@@ -3099,7 +3099,9 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 event=second_account_event,
             )
             assert second_account_result["outcome"] == "confirmed"
-            assert second_account_result["payment"]["payment_number"] == "PAY-2026-000003"
+            assert second_account_result["payment"]["payment_number"] == (
+                f"PAY-{event_time.astimezone(ZoneInfo('Asia/Dhaka')).year}-000003"
+            )
             assert second_account_result["payment"]["gateway_account_key"] == "integration-merchant-two"
 
             confirmed_intent = get_payment_intent(
