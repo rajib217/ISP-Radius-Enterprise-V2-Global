@@ -144,3 +144,8 @@ Samba's parser accepts an NT response of at least 24 bytes; our MS-CHAPv2 bounda
 
 
 The wire encoding is two-stage for binary protocol values: encode the challenge and NT response as ASCII hex first, then Base64-encode that text for the `Parameter:: Base64` form. Base64-encoding the raw binary challenge/response directly is incompatible with the exact Samba parser. The test harness now asserts this exact representation and rejects malformed hex strings.
+
+
+## 12. Static source gate completed, runtime lab still required
+
+The static source gate is complete for the CI package versions recorded in PRs #161 and #162: FreeRADIUS `3.2.5+dfsg-3~ubuntu24.04.4` and Samba `2:4.19.5+dfsg-4ubuntu9.12`. PRs #163 and #164 add test-only response validation and the exact Base64-of-ASCII-hex request encoding. This does not satisfy the runtime exit criteria in Section 8. The next gate still requires a clean isolated three-VM topology and proof of helper process behavior, output handling, principal mapping, tenant isolation, timeout and MPPE requirements if applicable.
