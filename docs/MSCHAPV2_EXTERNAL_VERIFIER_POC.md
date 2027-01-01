@@ -258,3 +258,8 @@ The exact `manage_ntlm_server_1_request` implementation confirms:
 The test-only response contract accepts only one explicit `Authenticated: Yes` status, a final period, known response fields and correctly shaped optional key values. It returns a boolean only and never returns diagnostic strings or key bytes. Process exit status is tested separately as a lifecycle result, not as an authentication verdict. This parser is not a production helper client and does not prove runtime interoperability.
 
 Official protocol reference: https://www.samba.org/samba/docs/current/man-html/ntlm_auth.1.html
+
+
+## 13. Wire encoding clarification
+
+The exact Samba 4.19.5 source review shows that the helper Base64-decodes each `::` value first, then parses `LANMAN-Challenge` and `NT-Response` as hexadecimal text. Therefore the wire value for those fields must be Base64 of the ASCII hexadecimal representation, not Base64 of the raw binary challenge/response. The test-only request builder and parser now enforce this two-stage encoding and the strict MS-CHAPv2 lengths. This correction is test-contract only; no production adapter exists.
