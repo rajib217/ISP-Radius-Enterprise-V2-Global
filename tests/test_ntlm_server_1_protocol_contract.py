@@ -7,10 +7,12 @@ request envelope and a mock child's stdin/argv separation.
 
 import base64
 import json
+import re
 import subprocess
 import sys
 
 MAX_REQUEST_BYTES = 4096
+MAX_RESPONSE_BYTES = 1024
 EXPECTED_FIELDS = (
     b"Username",
     b"NT-Domain",
@@ -65,6 +67,50 @@ def parse_request(payload: bytes) -> dict[bytes, bytes]:
         decoded[expected] = base64.b64decode(line[len(prefix) :], validate=True)
     return decoded
 
+
+
+def parse_response(payload: bytes) -> bool:
+    """Return only a boolean verdict; discard helper diagnostics and key bytes."""
+    if not isinstance(payload, bytes) or len(payload) > MAX_RESPONSE_BYTES:
+        return False
+    if not payload.endswith(b".\n"):
+        return False
+    try:
+        lines = payload.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        return False
+    if not lines or lines[-1] != ".":
+        return False
+
+    allowed = {
+        "Authenticated",
+        "Authentication-Error",
+        "Error",
+        "User-Session-Key",
+        "LANMAN-Session-Key",
+    }
+    fields = {}
+    for line in lines[:-1]:
+        if ": " not in line:
+            return False
+        name, value = line.split(": ", 1)
+        if name not in allowed or name in fields:
+            return False
+        fields[name] = value
+
+    verdict = fields.get("Authenticated")
+    if verdict == "No":
+        return "User-Session-Key" not in fields and "LANMAN-Session-Key" not in fields
+    if verdict != "Yes" or "Error" in fields or "Authentication-Error" in fields:
+        return False
+
+    user_key = fields.get("User-Session-Key")
+    if user_key is not None and re.fullmatch(r"[0-9A-Fa-f]{32}", user_key) is None:
+        return False
+    lanman_key = fields.get("LANMAN-Session-Key")
+    if lanman_key is not None and re.fullmatch(r"[0-9A-Fa-f]{16}", lanman_key) is None:
+        return False
+    return True
 
 def test_request_uses_exact_fields_and_base64_for_every_dynamic_value():
     values = {
@@ -133,8 +179,8 @@ def test_invalid_field_values_fail_closed():
 
 
 
-def run_mock_helper(script, payload: bytes, *, timeout_seconds: float = 5) -> bool:
-    """Return only success/failure; never surface helper stdout or stderr."""
+def run_mock_process(script, payload: bytes, *, timeout_seconds: float = 5) -> bool:
+    """Return process-lifecycle success only; not a per-request authentication verdict."""
     try:
         completed = subprocess.run(
             [
@@ -154,7 +200,7 @@ def run_mock_helper(script, payload: bytes, *, timeout_seconds: float = 5) -> bo
 
 
 
-def test_mock_helper_zero_exit_is_success(tmp_path):
+def test_mock_process_clean_exit_is_transport_success_only(tmp_path):
     helper = tmp_path / "success_helper.py"
     helper.write_text(
         "import sys\n"
@@ -168,10 +214,10 @@ def test_mock_helper_zero_exit_is_success(tmp_path):
         nt_response=b"R" * 24,
     )
 
-    assert run_mock_helper(helper, payload) is True
+    assert run_mock_process(helper, payload) is True
 
 
-def test_mock_helper_nonzero_exit_fails_closed_without_exposing_stderr(tmp_path):
+def test_mock_process_nonzero_exit_fails_closed_without_exposing_stderr(tmp_path):
     helper = tmp_path / "denied_helper.py"
     helper.write_text(
         "import sys\n"
@@ -193,7 +239,7 @@ def test_mock_helper_nonzero_exit_fails_closed_without_exposing_stderr(tmp_path)
     assert "SENSITIVE-MOCK-ERROR" not in repr(result)
 
 
-def test_mock_helper_unexpected_exit_fails_closed(tmp_path):
+def test_mock_process_unexpected_exit_fails_closed(tmp_path):
     helper = tmp_path / "error_helper.py"
     helper.write_text(
         "import sys\n"
@@ -211,7 +257,7 @@ def test_mock_helper_unexpected_exit_fails_closed(tmp_path):
     assert run_mock_helper(helper, payload) is False
 
 
-def test_mock_helper_timeout_fails_closed(tmp_path):
+def test_mock_process_timeout_fails_closed(tmp_path):
     helper = tmp_path / "slow_helper.py"
     helper.write_text(
         "import sys, time\n"
@@ -268,3 +314,37 @@ def test_mock_child_receives_protocol_on_stdin_not_in_process_arguments(tmp_path
     child_argv = " ".join(observed["argv"])
     assert challenge.hex() not in child_argv
     assert nt_response.hex() not in child_argv
+
+
+def test_response_requires_explicit_authenticated_yes_and_terminator():
+    assert parse_response(b"Authenticated: Yes\n.\n") is True
+    assert parse_response(b"Authenticated: No\nAuthentication-Error: denied\n.\n") is False
+    assert parse_response(b"Error: No username supplied!\n.\n") is False
+    assert parse_response(b"Authenticated: Yes\n") is False
+
+
+def test_response_rejects_duplicate_or_ambiguous_verdicts():
+    assert parse_response(b"Authenticated: Yes\nAuthenticated: No\n.\n") is False
+    assert parse_response(b"Authenticated: Yes\nError: helper error\n.\n") is False
+    assert parse_response(b"Authenticated: Yes\nAuthentication-Error: failed\n.\n") is False
+    assert parse_response(b"Authenticated: Maybe\n.\n") is False
+
+
+def test_response_validates_optional_session_key_shapes_without_returning_key_material():
+    assert (
+        parse_response(
+            b"Authenticated: Yes\n"
+            b"User-Session-Key: " + b"A" * 32 + b"\n"
+            b"LANMAN-Session-Key: " + b"B" * 16 + b"\n.\n"
+        )
+        is True
+    )
+    assert parse_response(b"Authenticated: Yes\nUser-Session-Key: short\n.\n") is False
+    assert parse_response(b"Authenticated: No\nUser-Session-Key: " + b"A" * 32 + b"\n.\n") is False
+
+
+def test_response_rejects_unknown_duplicate_and_oversized_fields():
+    assert parse_response(b"Authenticated: Yes\nUnexpected: value\n.\n") is False
+    assert parse_response(b"Authenticated: Yes\nUser-Session-Key: " + b"A" * 32 + b"\nUser-Session-Key: " + b"B" * 32 + b"\n.\n") is False
+    assert parse_response(b"Authenticated: Yes\n" + b"x" * (MAX_RESPONSE_BYTES + 1)) is False
+    assert parse_response(b"Authenticated: Yes\n\xff\n.\n") is False
