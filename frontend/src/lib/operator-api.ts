@@ -723,6 +723,36 @@ export const downloadGeneralLedgerXlsx = (accountId: string, dateFrom: string, d
   downloadGeneralLedgerFile(accountId, dateFrom, dateTo, "xlsx");
 
 
+export type JournalEntryDetail = {
+  journal_id: string;
+  reference: string;
+  description: string;
+  effective_at: string;
+  created_at: string;
+  status: "posted" | "reversed";
+  reversal_of: string | null;
+  lines: Array<{
+    line_id: string;
+    line_number: number;
+    side: "debit" | "credit";
+    amount: string;
+    currency: string;
+    memo: string | null;
+    account_id: string;
+    account_code: string;
+    account_name: string;
+    account_type: string;
+  }>;
+  debit_total: string;
+  credit_total: string;
+  is_balanced: boolean;
+};
+
+export function getJournalEntry(journalId: string, signal?: AbortSignal): Promise<JournalEntryDetail> {
+  return operatorGet<JournalEntryDetail>(`/operator/ledger/journals/${encodeURIComponent(journalId)}`, signal);
+}
+
+
 export type SubscriberAccountStatementItem = {
   occurred_at: string;
   transaction_type: string;
