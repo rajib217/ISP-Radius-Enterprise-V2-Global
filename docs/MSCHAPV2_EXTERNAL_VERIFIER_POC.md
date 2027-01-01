@@ -222,3 +222,6 @@ The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only
 ## Test-only stdio framing harness
 
 `tests/test_ntlm_server_1_protocol_contract.py` validates the request envelope described by Samba's `ntlm-server-1` helper documentation. It Base64-encodes all dynamic fields, rejects malformed challenge/response lengths, tests newline injection and verifies that a mock child receives request data on stdin rather than command-line arguments. The harness is deliberately test-only: it does not implement RFC 2759 cryptography, parse real Samba authentication results, invoke winbind or enable a verifier. A successful unit test is not evidence of compatibility with the installed Samba package. The isolated three-VM lab remains mandatory.
+
+
+The mock process boundary tests also verify that helper denial, unexpected exit status and timeout all fail closed. Child stdout/stderr are captured and discarded by the test harness; no helper diagnostic text is returned to the caller. This remains a test-only model, not a production helper runner.
