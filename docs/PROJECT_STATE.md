@@ -667,7 +667,15 @@ Last updated: 2027-01-01
 - Real Samba helper interoperability, exact output/exit semantics, timeout behavior and tenant-safe principal handoff remain isolated-lab gates. PAP/Argon2id remains the only production-enabled method.
 
 
-## Test-only helper failure-boundary coverage (PR #159 in progress)
+## Test-only helper failure-boundary coverage (PR #159 merged)
 
 - Extends the mock harness to cover helper denial, unexpected exit codes and timeout behavior. The test runner returns only a boolean outcome and does not expose child stdout/stderr.
 - These are mock-process boundary tests only. They do not prove real Samba/winbind behavior or change production authentication.
+
+
+## PR #159 verification result
+
+- PR #159 merged after all four CI jobs passed: Python/PostgreSQL tests, frontend quality, FreeRADIUS REST/PAP integration, and Ubuntu 24.04 package/source inspection.
+- Python suite: 995 passed, 5 warnings. Ruff: all checks passed.
+- The source-inspection script now scopes contextual grep output to the exact `rlm_mschap.c` and `src/main/exec.c` execution paths plus documentation and Debian packaging patches, avoiding an unbounded scan of the entire source tree.
+- The test-only helper harness covers success, explicit denial, unexpected exit status, timeout, Base64 request framing, newline injection, and stdin/argv separation. No production authentication capability was enabled.
