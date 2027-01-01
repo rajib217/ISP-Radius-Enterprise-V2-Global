@@ -681,10 +681,17 @@ Last updated: 2027-01-01
 - The test-only helper harness covers success, explicit denial, unexpected exit status, timeout, Base64 request framing, newline injection, and stdin/argv separation. No production authentication capability was enabled.
 
 
-## Exact Ubuntu 24.04 FreeRADIUS source review (PR #161 in progress)
+## Exact Ubuntu 24.04 FreeRADIUS source review (PR #161 merged)
 
 - CI source artifact identifies the package as `3.2.5+dfsg-3~ubuntu24.04.4` (binary and source versions match).
 - In the exact source, normal `AUTH_NTLMAUTH_EXEC` authentication calls `radius_exec_program`; the shared executor expands the command to `argv[]` and launches with `execve`. Dynamic challenge/response arguments are therefore process-argument-visible and this invocation design is rejected.
 - The stdin/stdout helper exchange found in `rlm_mschap.c` is for MS-CHAPv2 password change via `ntlm-change-password-1`, not normal MS-CHAPv2 authentication via `ntlm-server-1`.
 - The existing test-only `ntlm-server-1` framing harness is not evidence of native FreeRADIUS compatibility. A separately reviewed fixed-protocol adapter or alternate integration design remains a lab gate.
 - No production auth changes, helper runtime, schema changes or FreeRADIUS policy changes were made.
+
+
+## Exact Samba helper source inspection (PR #162 in progress)
+
+- CI retrieves the exact Ubuntu 24.04 amd64 Samba source matching installed `samba-common-bin` and `winbind` packages.
+- The report indexes both `manage_ntlm_server_1_request` and `manage_ntlm_change_password_1_request` from `source3/utils/ntlm_auth.c`, including response fields, helper termination, session-key requests and privileged winbind requirements.
+- Static source review is not runtime compatibility evidence. No adapter or production authentication path is implemented or enabled.
