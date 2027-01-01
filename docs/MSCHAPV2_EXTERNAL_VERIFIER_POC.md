@@ -107,6 +107,21 @@ Only the trusted NAS-to-tenant resolution and server-owned subscriber mapping ma
 
 The preferred first experiment is the native `rlm_mschap` `ntlm_auth` integration documented by FreeRADIUS. Do not build a custom verifier process or custom parser for Samba's `ntlm-server-1` protocol unless the native integration demonstrably cannot meet the identity-binding and security requirements.
 
+### Security review finding: verifier input transport
+
+The first helper review identifies a security gate that must be resolved before selecting the native `rlm_mschap` integration:
+
+- The Samba 4.19 `ntlm_auth` manual documents the `ntlm-server-1` stdio protocol specifically for RADIUS MS-CHAP/MS-CHAPv2 integrations. It carries username, domain, challenge and response fields over the helper's standard input. User-controlled values that can contain newlines must be Base64 encoded using the protocol's encoded-value form.
+- The conventional `rlm_mschap` `ntlm_auth` command template supplies `--username`, `--challenge` and `--nt-response` as command-line arguments. Until verified otherwise against the exact Ubuntu FreeRADIUS 3.2.5 build, this risks exposing challenge/response values through process argument inspection and does not satisfy this project's strict process-inspection secrecy requirement.
+- Therefore, do not approve a command-line `--challenge` / `--nt-response` invocation for this project. The lab must determine whether the exact packaged `rlm_mschap` can use the stdio protocol safely. If it cannot, stop and design a small, fixed-protocol adapter that uses stdin/stdout, strict field framing, Base64 for untrusted text, bounded input/output and a fixed helper path. Do not build a shell command from request data.
+- The server-resolved canonical username/domain must be injected from trusted mapping state, never parsed as the authority selector from packet `User-Name`. Prove this with both synthetic domains and forged realm tests.
+
+This is a documented design gate, not a claim that the native module supports the stdio protocol. Current upstream FreeRADIUS documentation is useful for understanding the module's username expansion behavior, but the exact installed 3.2.5 package source/configuration is authoritative for the POC.
+
+Sources:
+- Samba 4.19 `ntlm_auth(1)`: https://www.samba.org/samba/samba/docs/4.19/man-html/ntlm_auth.1.html
+- FreeRADIUS MS-CHAP module guide: https://github.com/FreeRADIUS/freeradius-server/blob/master/doc/antora/modules/howto/pages/modules/mschap/index.adoc
+
 The POC must verify against the exact selected FreeRADIUS package:
 
 - supported `mschap` module configuration fields and expansion syntax;
