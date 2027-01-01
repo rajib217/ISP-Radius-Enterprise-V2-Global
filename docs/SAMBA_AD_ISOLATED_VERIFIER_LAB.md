@@ -61,9 +61,11 @@ Before writing an adapter or changing FreeRADIUS configuration:
 2. Inspect the installed FreeRADIUS 3.2.5 `rlm_mschap` module documentation and packaged configuration examples.
 3. Determine exactly how the module supplies username, domain, challenge and response to the helper.
 4. Determine whether the native module can consume a server-resolved canonical principal independently of packet-derived realm/username parsing.
-5. Verify the helper's exit status, output format, timeout behavior, domain-unavailable behavior, locked/disabled-user behavior and concurrency limits.
-6. Use RFC 2759 known-answer vectors to validate the cryptographic test harness independently of the directory integration.
-7. Prove the required MPPE key behavior only if the intended RADIUS use case requires it; do not infer it from a successful password check.
+5. Inspect the exact helper invocation transport. Reject a command-line design that exposes `--challenge` or `--nt-response` in process arguments. Prefer a proven stdio `ntlm-server-1` flow with strict Base64 framing for user-controlled fields; do not assume the native module supports it without a package-matched test.
+6. Capture a sanitized process-visibility test showing that challenge/response values do not appear in `/proc/<pid>/cmdline`, process listings, logs or artifacts.
+7. Verify the helper's exit status, output format, timeout behavior, domain-unavailable behavior, locked/disabled-user behavior and concurrency limits.
+8. Use RFC 2759 known-answer vectors to validate the cryptographic test harness independently of the directory integration.
+9. Prove the required MPPE key behavior only if the intended RADIUS use case requires it; do not infer it from a successful password check.
 
 No shell command may be constructed from packet attributes. Do not interpolate `User-Name`, realm, NAS metadata or any packet field into a shell command. If native `rlm_mschap` cannot accept the server-resolved identity safely, stop. Design and review a narrowly scoped adapter with fixed executable path, argument separation, strict input validation, bounded output and process limits before implementation.
 
