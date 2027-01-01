@@ -132,3 +132,12 @@ Do not treat the mock `ntlm-server-1` framing tests as proof that the packaged `
 ## 10. Exact Samba source inspection (PR #162 in progress)
 
 The Ubuntu 24.04 CI package job now retrieves the exact source package matching installed `samba-common-bin` and `winbind` binaries. It records binary/source versions, Debian patch series, source archive SHA-256 checksums, and focused excerpts from `source3/utils/ntlm_auth.c` for both `manage_ntlm_server_1_request` and `manage_ntlm_change_password_1_request`. This is static package evidence only. Review accepted input fields, output framing, success/denial semantics, session-key behavior and privileged winbind access before accepting any adapter design.
+
+
+## 11. Exact Samba 4.19.5 helper protocol findings
+
+The Ubuntu 24.04 amd64 CI source package matched `samba-common-bin` and `winbind` version `2:4.19.5+dfsg-4ubuntu9.12`. In its `source3/utils/ntlm_auth.c`, the protocol table maps `ntlm-server-1` and `ntlm-change-password-1` to separate handlers.
+
+The normal `ntlm-server-1` handler accepts identity fields, the 8-byte LANMAN challenge and the NT response, and also supports a legacy plaintext `Password` input. Never send `Password`. It emits `Authenticated: Yes/No`, optional error text, optional session-key fields when explicitly requested, and a period terminator. The caller must treat diagnostics as untrusted sensitive output and discard them. Session keys must not be requested unless MPPE requirements are separately approved.
+
+Samba's parser accepts an NT response of at least 24 bytes; our MS-CHAPv2 boundary deliberately requires exactly 24 bytes. Requests must use Base64 for dynamic fields, use only server-resolved tenant/domain/principal metadata, and be serialized per helper process. The test-only response parser requires an explicit success verdict, validates optional key field shapes without returning their contents, and rejects malformed or ambiguous output. It is not a production adapter or runtime compatibility test.
