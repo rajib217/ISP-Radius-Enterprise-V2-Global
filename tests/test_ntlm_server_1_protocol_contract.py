@@ -108,9 +108,7 @@ def parse_response(payload: bytes) -> bool:
     if user_key is not None and re.fullmatch(r"[0-9A-Fa-f]{32}", user_key) is None:
         return False
     lanman_key = fields.get("LANMAN-Session-Key")
-    if lanman_key is not None and re.fullmatch(r"[0-9A-Fa-f]{16}", lanman_key) is None:
-        return False
-    return True
+    return lanman_key is None or re.fullmatch(r"[0-9A-Fa-f]{16}", lanman_key) is not None
 
 
 def test_request_uses_exact_fields_and_base64_for_every_dynamic_value():
