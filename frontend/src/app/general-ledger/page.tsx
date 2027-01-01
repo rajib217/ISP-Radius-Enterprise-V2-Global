@@ -146,7 +146,7 @@ function GeneralLedgerWorkspace() {
                 <label htmlFor="ledger-account-search" className="mb-2 block text-xs font-semibold text-base-content/65">Find account</label>
                 <Input id="ledger-account-search" aria-label="Find chart of accounts" placeholder="Search code, name, type or currency" value={search} onValueChange={setSearch} />
                 <label htmlFor="ledger-account" className="mb-2 mt-3 block text-xs font-semibold text-base-content/65">Chart of accounts</label>
-                <Select id="ledger-account" aria-label="Chart of accounts" selectedKeys={selectedId ? [selectedId] : []} onSelectionChange={(keys) => setSelectedId(Array.from(keys)[0]?.toString() ?? "")} isLoading={accountLoading} placeholder="Select an account">
+                <Select id="ledger-account" aria-label="Chart of accounts" selectedKey={selectedId || null} onSelectionChange={(key) => setSelectedId(key?.toString() ?? "")} isLoading={accountLoading} placeholder="Select an account">
                   {filteredAccounts.map((account) => <SelectItem key={account.account_id} textValue={account.code + " · " + account.name}>{account.code} · {account.name} ({account.currency})</SelectItem>)}
                 </Select>
               </div>
@@ -169,9 +169,9 @@ function GeneralLedgerWorkspace() {
               {report && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-default-200 pt-4">
                 <p className="text-xs text-base-content/55">Timezone: {report.timezone}. Journal status basis: posted and reversed entries.</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="secondary" isDisabled={Boolean(exporting) || report.total > 500} isLoading={exporting === "PDF"} onPress={() => void exportReport("PDF")}>PDF</Button>
-                  <Button size="sm" variant="secondary" isDisabled={Boolean(exporting) || report.total > 500} isLoading={exporting === "CSV"} onPress={() => void exportReport("CSV")}>CSV</Button>
-                  <Button size="sm" variant="secondary" isDisabled={Boolean(exporting) || report.total > 500} isLoading={exporting === "XLSX"} onPress={() => void exportReport("XLSX")}>Excel</Button>
+                  <Button size="sm" variant="secondary" isDisabled={Boolean(exporting) || report.total > 500} onPress={() => void exportReport("PDF")}>{exporting === "PDF" ? "Preparing PDF…" : "PDF"}</Button>
+                  <Button size="sm" variant="secondary" isDisabled={Boolean(exporting) || report.total > 500} onPress={() => void exportReport("CSV")}>{exporting === "CSV" ? "Preparing CSV…" : "CSV"}</Button>
+                  <Button size="sm" variant="secondary" isDisabled={Boolean(exporting) || report.total > 500} onPress={() => void exportReport("XLSX")}>{exporting === "XLSX" ? "Preparing Excel…" : "Excel"}</Button>
                 </div>
               </div>}
               {report && report.total > 500 && <p className="mt-3 text-xs text-warning">Exports are limited to 500 journal lines. Narrow the date range to export PDF, CSV or Excel.</p>}
