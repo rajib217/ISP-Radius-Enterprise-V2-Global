@@ -100,7 +100,7 @@ def parse_response(payload: bytes) -> bool:
 
     verdict = fields.get("Authenticated")
     if verdict == "No":
-        return "User-Session-Key" not in fields and "LANMAN-Session-Key" not in fields
+        return False
     if verdict != "Yes" or "Error" in fields or "Authentication-Error" in fields:
         return False
 
