@@ -153,6 +153,23 @@ def run_mock_helper(script, payload: bytes, *, timeout_seconds: float = 5) -> bo
     return completed.returncode == 0
 
 
+
+def test_mock_helper_zero_exit_is_success(tmp_path):
+    helper = tmp_path / "success_helper.py"
+    helper.write_text(
+        "import sys\\n"
+        "sys.stdin.buffer.read()\\n",
+        encoding="utf-8",
+    )
+    payload = build_request(
+        username=b"alice",
+        domain=b"A.LAB",
+        challenge=b"12345678",
+        nt_response=b"R" * 24,
+    )
+
+    assert run_mock_helper(helper, payload) is True
+
 def test_mock_helper_nonzero_exit_fails_closed_without_exposing_stderr(tmp_path):
     helper = tmp_path / "denied_helper.py"
     helper.write_text(
