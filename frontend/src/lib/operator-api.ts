@@ -624,6 +624,105 @@ export function getInvoiceDebitNotes(
 }
 
 
+export type TrialBalanceAccount = {
+  account_id: string;
+  code: string;
+  name: string;
+  account_type: string;
+  currency: string;
+  is_active: boolean;
+  debit_total: string;
+  credit_total: string;
+  normal_balance: string;
+};
+
+export type TrialBalanceReport = {
+  as_of: string;
+  timezone: string;
+  accounts: TrialBalanceAccount[];
+  currency_totals: Array<{ currency: string; debit_total: string; credit_total: string; difference: string }>;
+};
+
+export type GeneralLedgerItem = {
+  journal_entry_id: string;
+  reference: string;
+  description: string;
+  effective_at: string;
+  journal_line_id: string;
+  line_number: number;
+  side: "debit" | "credit";
+  amount: string;
+  memo: string | null;
+  running_balance: string;
+};
+
+export type GeneralLedgerReport = {
+  account: { account_id: string; code: string; name: string; account_type: string; currency: string };
+  date_from: string;
+  date_to: string;
+  timezone: string;
+  opening_balance: string;
+  closing_balance: string;
+  items: GeneralLedgerItem[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export function getTrialBalance(asOf: string, signal?: AbortSignal): Promise<TrialBalanceReport> {
+  const params = new URLSearchParams({ as_of: asOf });
+  return operatorGet<TrialBalanceReport>(`/operator/reports/accounting/trial-balance?${params.toString()}`, signal);
+}
+
+export function getGeneralLedger(
+  accountId: string,
+  filters: { dateFrom: string; dateTo: string; limit?: number; offset?: number },
+  signal?: AbortSignal,
+): Promise<GeneralLedgerReport> {
+  const params = new URLSearchParams({
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    limit: String(filters.limit ?? 100),
+    offset: String(filters.offset ?? 0),
+  });
+  return operatorGet<GeneralLedgerReport>(
+    `/operator/reports/accounting/accounts/${encodeURIComponent(accountId)}/ledger?${params.toString()}`,
+    signal,
+  );
+}
+
+async function downloadGeneralLedgerFile(
+  accountId: string, dateFrom: string, dateTo: string, format: "pdf" | "csv" | "xlsx",
+): Promise<Blob> {
+  let response: Response;
+  try {
+    const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+    response = await fetch(
+      `/operator/reports/accounting/accounts/${encodeURIComponent(accountId)}/ledger.${format}?${params.toString()}`,
+      { credentials: "include", cache: "no-store", headers: { Accept: format === "pdf" ? "application/pdf" : format === "csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } },
+    );
+  } catch {
+    throw new OperatorApiError(0, "The general ledger export could not be reached.");
+  }
+  if (!response.ok) {
+    const message = response.status === 401 ? "Your operator session has expired."
+      : response.status === 403 ? "Your role does not have permission to export general ledger reports."
+      : response.status === 404 ? "Account not found in the active tenant."
+      : response.status === 422 ? "The report exceeds the 500-line export limit. Narrow the date range."
+      : "The general ledger export could not be generated.";
+    throw new OperatorApiError(response.status, message, response.headers.get("Retry-After"));
+  }
+  return response.blob();
+}
+
+export const downloadGeneralLedgerPdf = (accountId: string, dateFrom: string, dateTo: string) =>
+  downloadGeneralLedgerFile(accountId, dateFrom, dateTo, "pdf");
+export const downloadGeneralLedgerCsv = (accountId: string, dateFrom: string, dateTo: string) =>
+  downloadGeneralLedgerFile(accountId, dateFrom, dateTo, "csv");
+export const downloadGeneralLedgerXlsx = (accountId: string, dateFrom: string, dateTo: string) =>
+  downloadGeneralLedgerFile(accountId, dateFrom, dateTo, "xlsx");
+
+
 export type SubscriberAccountStatementItem = {
   occurred_at: string;
   transaction_type: string;
