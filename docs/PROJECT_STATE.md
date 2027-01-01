@@ -1,6 +1,6 @@
 # Project State
 
-Last updated: 2026-12-21
+Last updated: 2027-01-01
 - bKash Tokenized Checkout is merged in PR #130 with migrations 0054 (checkout sessions) and 0055 (encrypted token cache). The flow treats browser returns as untrusted signals and requires server-side Execute/Query reconciliation before canonical payment processing. Official merchant sandbox certification and production approval remain outstanding; BKASH_LIVE_ENABLED remains false.
 - Stripe Checkout and signed webhook integration is merged in PR #129 with migration 0053 (after reconciliation migration 0052). It validates raw-body signatures, merchant account, provider object, tenant/intent/order/amount/currency and canonical event idempotency. Stripe live mode remains disabled; direct Stripe onboarding is not available to Bangladesh-registered businesses, so only an eligible authorized merchant may certify test mode.
 
@@ -613,26 +613,25 @@ Last updated: 2026-12-21
 - Official merchant sandbox certification, lost-response/Execute-Query recovery evidence and explicit production approval remain outstanding. BKASH_LIVE_ENABLED remains false.
 
 
-## Reconciliation match activity history workspace
-- Branch `feature/reconciliation-match-event-history` adds the read-only matching activity history to `/reconciliation`.
+## Reconciliation match activity history workspace (merged PR #146)
+- PR #146 merged the read-only matching activity history to `/reconciliation`.
 - The UI reads the existing tenant-scoped `GET /operator/reconciliation/statements/{batch_id}/match-events` endpoint and shows the latest 100 append-only events with timestamp, event type, statement line, payment/refund source, actor and reason.
 - The API client has typed match-event models; detail loading is cancelled when the selected batch changes. No match, unmatch, auto-match or close controls were added.
 - Contract documentation: `docs/FRONTEND_RECONCILIATION_MATCH_HISTORY_V1.md`; automated frontend contract test: `frontend/tests/operator-reconciliation-history.test.mjs`.
 - This feature does not change backend accounting or reconciliation state.
 
 
-## Operator refund ledger workspace
-- Branch `feature/operator-refund-ledger-workspace` adds the read-only `/refunds` workspace.
+## Operator refund ledger workspace (merged PR #147)
+- PR #147 merged the read-only `/refunds` workspace.
 - The page selects a confirmed payment, then reads its server-authoritative credit balance and existing tenant-scoped posted refund history endpoint.
 - Refund records display timestamp, amount, channel, external reference, reason, operator identifier and compensating journal identifier. Approval requests remain in the separate Refund approvals workspace.
 - Typed API models, frontend contract tests and `docs/FRONTEND_OPERATOR_REFUND_LEDGER_V1.md` document the read-only boundary.
 - No backend accounting or refund lifecycle behavior is changed.
 
 
-## Operator general ledger workspace
+## Operator general ledger workspace (merged PR #148)
 
-- PR #147 merged the read-only operator refund ledger workspace.
-- Branch `feature/operator-general-ledger-workspace` adds the read-only `/general-ledger` account activity workspace and `/ledger/journals/{journal_id}` detail route.
+- PR #148 merged the read-only `/general-ledger` account activity workspace and `/ledger/journals/{journal_id}` detail route.
 - The workspace loads chart-of-accounts entries from the tenant-scoped trial-balance report, then reads the selected account's paginated journal activity and server-calculated opening, running and closing balances.
 - PDF, CSV and XLSX exports use the existing 500-line bounded backend endpoints. Journal references open immutable journal detail with all debit/credit lines and reversal metadata.
 - Frontend contract tests and `docs/FRONTEND_OPERATOR_GENERAL_LEDGER_V1.md` document the permission, tenant, accounting and read-only boundaries.
