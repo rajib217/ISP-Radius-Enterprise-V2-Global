@@ -175,7 +175,7 @@ def test_request_parser_rejects_non_hex_or_wrong_length_wire_challenge_values():
     )
     lines = valid.splitlines()
     lines[2] = b"LANMAN-Challenge:: " + base64.b64encode(b"not-hex")
-    malformed_challenge = b"\\n".join(lines) + b"\\n"
+    malformed_challenge = b"\n".join(lines) + b"\n"
     try:
         parse_request(malformed_challenge)
     except ValueError:
@@ -185,13 +185,14 @@ def test_request_parser_rejects_non_hex_or_wrong_length_wire_challenge_values():
 
     lines = valid.splitlines()
     lines[3] = b"NT-Response:: " + base64.b64encode(b"AA")
-    malformed_response = b"\\n".join(lines) + b"\\n"
+    malformed_response = b"\n".join(lines) + b"\n"
     try:
         parse_request(malformed_response)
     except ValueError:
         pass
     else:
         raise AssertionError("malformed NT response hex must fail closed")
+
 
 def test_newline_and_protocol_delimiter_in_identity_values_cannot_inject_fields():
     username = b"alice\nNT-Domain: B.LAB\nPassword: forbidden"
