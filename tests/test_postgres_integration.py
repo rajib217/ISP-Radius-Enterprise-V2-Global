@@ -2022,8 +2022,8 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 connection,
                 tenant_id=tenant_id,
                 subscriber_id=subscriber_id,
-                date_from=date(2026, 12, 1),
-                date_to=date(2026, 12, 31),
+                date_from=date.today() - timedelta(days=1),
+                date_to=date.today() + timedelta(days=1),
                 limit=1,
                 offset=1,
             )
@@ -3025,7 +3025,9 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 gateway_account_key="integration-merchant", event=event
             )
             assert result["outcome"] == "confirmed"
-            assert result["payment"]["payment_number"] == "PAY-2026-000002"
+            assert result["payment"]["payment_number"] == (
+                f"PAY-{event_time.astimezone(ZoneInfo('Asia/Dhaka')).year}-000002"
+            )
             duplicate = process_verified_gateway_event(
                 connection, tenant_id=tenant_id, provider="testgateway",
                 gateway_account_key="integration-merchant", event=event
@@ -4732,16 +4734,19 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
                 as_of=date(2026, 12, 6),
             )
             assert historical_aging["total"] == 0
+            aging_as_of = date.today() + timedelta(days=1)
             aging = get_ar_aging_report(
                 connection,
                 tenant_id=tenant_id,
-                as_of=date.today() + timedelta(days=1),
+                as_of=aging_as_of,
                 limit=10,
             )
             assert aging["total"] == 1
             assert str(aging["items"][0]["invoice_id"]) == first_invoice_id
             assert aging["items"][0]["outstanding_amount"] == Decimal("30.0000")
-            assert aging["items"][0]["days_overdue"] == 11
+            assert aging["items"][0]["days_overdue"] == (
+                aging_as_of - date(2026, 12, 20)
+            ).days
             assert aging["items"][0]["aging_bucket"] == "days_1_30"
             assert aging["currency_totals"] == [
                 {
