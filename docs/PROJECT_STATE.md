@@ -697,7 +697,7 @@ Last updated: 2027-01-01
 - Static source review is not runtime compatibility evidence. No adapter or production authentication path is implemented or enabled.
 
 
-## Exact Samba helper response contract (PR #163 in progress)
+## Exact Samba helper response contract (PR #163 merged)
 
 - PR #162's Ubuntu 24.04 amd64 source artifact matched Samba binary/source version `2:4.19.5+dfsg-4ubuntu9.12`.
 - The exact source maps `ntlm-server-1` to a handler separate from `ntlm-change-password-1`. The normal handler accepts the documented challenge/response and identity fields, but also accepts a legacy plaintext `Password` field that this project must never send.
@@ -706,8 +706,16 @@ Last updated: 2027-01-01
 - No production helper client, credentials, schema, or authentication policy is implemented.
 
 
-## Samba ntlm-server-1 wire encoding correction (PR #164 in progress)
+## Samba ntlm-server-1 wire encoding correction (PR #164 merged)
 
 - Exact Samba source shows `::` fields are Base64-decoded before `LANMAN-Challenge` and `NT-Response` are parsed as hexadecimal text.
 - The test-only request builder now sends Base64(ASCII-hex(challenge/response)), not Base64(raw binary). The strict parser verifies 8-byte challenge and 24-byte MS-CHAPv2 response after both decoding steps.
 - Added malformed hex and wrong-length tests. This corrects the mock protocol contract only; no production helper or authentication path is enabled.
+
+
+## PR #163 and #164 verification result
+
+- PR #163 added strict test-only response framing and clarified that child process exit status is not a per-request authentication verdict. The exact Samba handler is now included in the source inspection artifact.
+- PR #164 corrected the request wire format: challenge and NT response are ASCII hex strings, then Base64-encoded for the `::` protocol fields. The test parser decodes Base64 then hex and enforces exactly 8 challenge bytes and 24 MS-CHAPv2 response bytes.
+- Latest CI after PR #164: 1001 Python tests passed, 5 warnings; Ruff passed; frontend quality, FreeRADIUS REST/PAP integration, and Ubuntu 24.04 package/source inspection all passed.
+- Source-level package evidence is complete for the inspected Ubuntu package versions. Runtime Samba/winbind interoperability, process visibility, session-key/MPPE requirements and tenant-safe principal handoff remain unverified lab gates. No production authentication changes have been made.
