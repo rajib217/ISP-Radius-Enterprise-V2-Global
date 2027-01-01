@@ -679,3 +679,12 @@ Last updated: 2027-01-01
 - Python suite: 995 passed, 5 warnings. Ruff: all checks passed.
 - The source-inspection script now scopes contextual grep output to the exact `rlm_mschap.c` and `src/main/exec.c` execution paths plus documentation and Debian packaging patches, avoiding an unbounded scan of the entire source tree.
 - The test-only helper harness covers success, explicit denial, unexpected exit status, timeout, Base64 request framing, newline injection, and stdin/argv separation. No production authentication capability was enabled.
+
+
+## Exact Ubuntu 24.04 FreeRADIUS source review (PR #161 in progress)
+
+- CI source artifact identifies the package as `3.2.5+dfsg-3~ubuntu24.04.4` (binary and source versions match).
+- In the exact source, normal `AUTH_NTLMAUTH_EXEC` authentication calls `radius_exec_program`; the shared executor expands the command to `argv[]` and launches with `execve`. Dynamic challenge/response arguments are therefore process-argument-visible and this invocation design is rejected.
+- The stdin/stdout helper exchange found in `rlm_mschap.c` is for MS-CHAPv2 password change via `ntlm-change-password-1`, not normal MS-CHAPv2 authentication via `ntlm-server-1`.
+- The existing test-only `ntlm-server-1` framing harness is not evidence of native FreeRADIUS compatibility. A separately reviewed fixed-protocol adapter or alternate integration design remains a lab gate.
+- No production auth changes, helper runtime, schema changes or FreeRADIUS policy changes were made.
