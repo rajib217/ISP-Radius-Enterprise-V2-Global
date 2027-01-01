@@ -234,7 +234,7 @@ def test_mock_process_nonzero_exit_fails_closed_without_exposing_stderr(tmp_path
         nt_response=b"R" * 24,
     )
 
-    result = run_mock_helper(helper, payload)
+    result = run_mock_process(helper, payload)
 
     assert result is False
     assert "SENSITIVE-MOCK-ERROR" not in repr(result)
@@ -255,7 +255,7 @@ def test_mock_process_unexpected_exit_fails_closed(tmp_path):
         nt_response=b"R" * 24,
     )
 
-    assert run_mock_helper(helper, payload) is False
+    assert run_mock_process(helper, payload) is False
 
 
 def test_mock_process_timeout_fails_closed(tmp_path):
@@ -273,7 +273,7 @@ def test_mock_process_timeout_fails_closed(tmp_path):
         nt_response=b"R" * 24,
     )
 
-    assert run_mock_helper(helper, payload, timeout_seconds=0.01) is False
+    assert run_mock_process(helper, payload, timeout_seconds=0.01) is False
 
 
 def test_mock_child_receives_protocol_on_stdin_not_in_process_arguments(tmp_path):
