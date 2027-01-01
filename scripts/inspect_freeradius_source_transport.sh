@@ -38,6 +38,26 @@ SOURCE_DIR="$(find "$WORK_DIR" -mindepth 1 -maxdepth 1 -type d -name 'freeradius
     echo "ERROR: exact FreeRADIUS source tree was not unpacked." >&2
     exit 1
 }
+MSCHAP_SOURCE="$SOURCE_DIR/src/modules/rlm_mschap/rlm_mschap.c"
+EXEC_SOURCE="$SOURCE_DIR/src/main/exec.c"
+for evidence in \
+    "AUTH_NTLMAUTH_EXEC" \
+    "radius_exec_program" \
+    "ntlm-change-password-1"; do
+    grep -Fq "$evidence" "$MSCHAP_SOURCE" || {
+        echo "ERROR: expected package-matched MS-CHAP source evidence missing: $evidence" >&2
+        exit 1
+    }
+done
+grep -Fq 'parsed into argv[] parts' "$EXEC_SOURCE" || {
+    echo "ERROR: expected command-to-argv parsing evidence missing." >&2
+    exit 1
+}
+grep -Fq 'execve(argv[0], argv, envp);' "$EXEC_SOURCE" || {
+    echo "ERROR: expected execve argv handoff evidence missing." >&2
+    exit 1
+}
+
 SOURCE_VERSION="$(dpkg-parsechangelog -l "$SOURCE_DIR/debian/changelog" -S Version)"
 [[ "$SOURCE_VERSION" == "$BINARY_VERSION" ]] || {
     echo "ERROR: source version $SOURCE_VERSION does not match binary $BINARY_VERSION." >&2
@@ -63,6 +83,8 @@ SOURCE_VERSION="$(dpkg-parsechangelog -l "$SOURCE_DIR/debian/changelog" -S Versi
     grep -R -n -I -C 6 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1|radius_exec_program|radius_start_program|execvp|execve|execv|popen|fork|argv' \
         "$SOURCE_DIR/src" "$SOURCE_DIR/doc" "$SOURCE_DIR/debian/patches" \
         2>/dev/null || true
+    printf '\nSource-level transport observations (verify against the excerpts above):\n'
+    printf 'Normal rlm_mschap AUTH_NTLMAUTH_EXEC verification calls radius_exec_program and expects NT_KEY output; the process executor parses the configured command into argv and launches it with execve. If a configured command template expands challenge/response values into arguments, those values are present in child argv. The separate ntlm-change-password-1 pipe path is for password changes, not ntlm-server-1 MS-CHAP verification.\n'
     printf '\nInterpretation boundary:\n'
     printf 'This report indexes exact-version source evidence. It does not prove that rlm_mschap natively supports Samba ntlm-server-1 stdio, nor does it approve a helper invocation. Review source and package patches manually, then require runtime process-visibility and identity-handoff tests.\n'
 } | tee "$OUTPUT_FILE"
