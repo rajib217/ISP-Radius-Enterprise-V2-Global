@@ -654,5 +654,6 @@ Last updated: 2027-01-01
 - CI runs `scripts/inspect_freeradius_source_transport.sh` on Ubuntu 24.04 amd64 after installing the distribution package.
 - The script enables source repositories only on the ephemeral runner, downloads the exact source version matching the installed `freeradius` binary, verifies the source changelog version, and records the Debian patch series and archive SHA-256 checksums.
 - The successful PR #153 run confirmed binary/source version `3.2.5+dfsg-3~ubuntu24.04.4`; the source artifact is retained by the workflow for manual review. The next update adds contextual excerpts around helper execution and transport references, including Debian packaging patches.
-- The report does not prove native `ntlm-server-1` stdio support and does not approve a helper invocation. Runtime process-visibility, principal handoff and isolated Samba domain tests remain separate gates.
+- Manual review of the exact package artifact shows the normal `AUTH_NTLMAUTH_EXEC` authentication path calls `radius_exec_program` and expects `NT_KEY:`; it does not use `ntlm-server-1` stdio. A separate `ntlm-change-password-1` pipe path is for password changes only. The process utility implementation still needs review before concluding how challenge/response values are exposed to child processes.
+- Native `ntlm-server-1` MS-CHAP authentication support is not established. Runtime process-visibility, server-resolved principal handoff and isolated Samba domain tests remain separate gates.
 - No production authentication behavior is changed.
