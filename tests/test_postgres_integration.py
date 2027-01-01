@@ -2000,8 +2000,8 @@ def test_invoice_draft_issue_idempotency_and_immutability():
                 connection,
                 tenant_id=tenant_id,
                 subscriber_id=subscriber_id,
-                date_from=date(2026, 12, 1),
-                date_to=date(2026, 12, 31),
+                date_from=date.today() - timedelta(days=1),
+                date_to=date.today() + timedelta(days=1),
                 limit=1,
                 offset=0,
             )
@@ -2222,7 +2222,9 @@ def test_payment_manual_gateway_idempotency_and_ledger_posting(monkeypatch):
                 payer_name="Payment Customer",
                 received_at=received_at,
             )
-            assert manual["payment_number"] == "PAY-2026-000001"
+            assert manual["payment_number"] == (
+                f"PAY-{received_at.astimezone(ZoneInfo('Asia/Dhaka')).year}-000001"
+            )
             assert manual["amount"] == Decimal("125.5000")
             replay = record_manual_payment(
                 connection,
@@ -4733,7 +4735,7 @@ def test_credit_notes_reduce_invoice_outstanding_and_serialize_with_allocations(
             aging = get_ar_aging_report(
                 connection,
                 tenant_id=tenant_id,
-                as_of=date(2026, 12, 31),
+                as_of=date.today() + timedelta(days=1),
                 limit=10,
             )
             assert aging["total"] == 1
