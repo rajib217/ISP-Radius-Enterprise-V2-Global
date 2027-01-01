@@ -10,8 +10,6 @@ import json
 import subprocess
 import sys
 
-import pytest
-
 
 MAX_REQUEST_BYTES = 4096
 EXPECTED_FIELDS = (
@@ -108,31 +106,31 @@ def test_newline_and_protocol_delimiter_in_identity_values_cannot_inject_fields(
     assert b"Password:" not in payload
 
 
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
+def test_invalid_field_values_fail_closed():
+    invalid_cases = (
         ("username", b""),
         ("domain", b""),
         ("challenge", b"short"),
         ("nt_response", b"short"),
-    ],
-)
-def test_invalid_field_values_fail_closed(field, value):
-    values = {
-        "username": b"alice",
-        "domain": b"A.LAB",
-        "challenge": b"12345678",
-        "nt_response": b"R" * 24,
-    }
-    values[field] = value
-
-    with pytest.raises(ValueError):
-        build_request(
-            username=values["username"],
-            domain=values["domain"],
-            challenge=values["challenge"],
-            nt_response=values["nt_response"],
-        )
+    )
+    for field, value in invalid_cases:
+        values = {
+            "username": b"alice",
+            "domain": b"A.LAB",
+            "challenge": b"12345678",
+            "nt_response": b"R" * 24,
+        }
+        values[field] = value
+        try:
+            build_request(
+                username=values["username"],
+                domain=values["domain"],
+                challenge=values["challenge"],
+                nt_response=values["nt_response"],
+            )
+        except ValueError:
+            continue
+        raise AssertionError(f"invalid {field} must fail closed")
 
 
 def test_mock_child_receives_protocol_on_stdin_not_in_process_arguments(tmp_path):
