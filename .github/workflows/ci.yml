@@ -60,6 +60,10 @@ jobs:
             freeradius freeradius-config freeradius-rest freeradius-utils samba-common-bin winbind
       - name: Validate native package set and active FreeRADIUS configuration
         run: bash scripts/test_ubuntu_24_04_radius_packages.sh
+      - name: Inspect exact FreeRADIUS source package and helper transport references
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dpkg-dev
+          bash scripts/inspect_freeradius_source_transport.sh
       - name: Export Ubuntu FreeRADIUS configuration directory
         run: |
           CONFIG_FILE="$(sudo find /etc/freeradius /etc/raddb -maxdepth 4 -type f -name radiusd.conf -print -quit 2>/dev/null)"
@@ -86,6 +90,13 @@ jobs:
         with:
           name: ubuntu-24.04-amd64-radius-package-inventory
           path: ${{ runner.temp }}/ubuntu-24.04-radius-package-inventory.txt
+          if-no-files-found: warn
+      - name: Upload exact FreeRADIUS source inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-24.04-freeradius-source-transport-inspection
+          path: ${{ runner.temp }}/freeradius-source-transport-inspection.txt
           if-no-files-found: warn
 
   frontend-quality:
