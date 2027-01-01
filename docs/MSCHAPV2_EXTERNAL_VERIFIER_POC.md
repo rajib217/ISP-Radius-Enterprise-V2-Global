@@ -216,7 +216,7 @@ This POC plan does not:
 
 ## 10. Next decision
 
-The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only. Samba AD is selected as the first non-production authority, with two independent synthetic domains and no trust. The tenant-safe mapping contract is specified in [Tenant-Safe External Principal Mapping Contract](EXTERNAL_PRINCIPAL_MAPPING_CONTRACT.md). Before runtime integration, obtain exact clean-host package/source evidence, prove the helper transport and server-resolved principal handoff, and complete the isolated two-domain test matrix. Until those inputs are recorded, runtime implementation would require guessing about package and identity behavior.
+The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only. Samba AD is selected as the first non-production authority, with two independent synthetic domains and no trust. The tenant-safe mapping contract is specified in [Tenant-Safe External Principal Mapping Contract](EXTERNAL_PRINCIPAL_MAPPING_CONTRACT.md). CI has now recorded exact Ubuntu FreeRADIUS 3.2.5 and Samba 4.19.5 package/source evidence, including the normal MS-CHAP authentication path, the distinct password-change path, helper input/output fields and the two-stage Base64-of-ASCII-hex encoding. The next step is runtime validation on a clean, isolated three-VM lab: prove helper behavior, process visibility, server-resolved principal handoff, tenant isolation, timeout handling and any required MPPE key behavior. The static source evidence does not authorize a production helper or enable MS-CHAPv2.
 
 
 ## Test-only stdio framing harness
