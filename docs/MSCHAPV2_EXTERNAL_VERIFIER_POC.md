@@ -217,3 +217,8 @@ This POC plan does not:
 ## 10. Next decision
 
 The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only. Samba AD is selected as the first non-production authority, with two independent synthetic domains and no trust. The tenant-safe mapping contract is specified in [Tenant-Safe External Principal Mapping Contract](EXTERNAL_PRINCIPAL_MAPPING_CONTRACT.md). Before runtime integration, obtain exact clean-host package/source evidence, prove the helper transport and server-resolved principal handoff, and complete the isolated two-domain test matrix. Until those inputs are recorded, runtime implementation would require guessing about package and identity behavior.
+
+
+## Test-only stdio framing harness
+
+`tests/test_ntlm_server_1_protocol_contract.py` validates the request envelope described by Samba's `ntlm-server-1` helper documentation. It Base64-encodes all dynamic fields, rejects malformed challenge/response lengths, tests newline injection and verifies that a mock child receives request data on stdin rather than command-line arguments. The harness is deliberately test-only: it does not implement RFC 2759 cryptography, parse real Samba authentication results, invoke winbind or enable a verifier. A successful unit test is not evidence of compatibility with the installed Samba package. The isolated three-VM lab remains mandatory.
