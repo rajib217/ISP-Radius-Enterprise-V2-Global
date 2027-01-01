@@ -638,19 +638,21 @@ Last updated: 2027-01-01
 - Frontend contract tests and `docs/FRONTEND_OPERATOR_GENERAL_LEDGER_V1.md` document the permission, tenant, accounting and read-only boundaries.
 
 
-## MS-CHAPv2 verifier investigation update (PR #152 merged; PR #153 in progress)
+## MS-CHAPv2 verifier investigation update (PR #153 merged)
 
 - Samba AD remains the selected first non-production authority. The isolated topology is three disposable VMs: two independent Samba AD DCs for synthetic tenants A and B, plus a separate Ubuntu Server 24.04 LTS amd64 RADIUS node. The two domains must have no trust relationship.
-- Corrected the lab runbook's VM count so it matches its three-node topology.
-- Public FreeRADIUS module documentation describes a conventional `ntlm_auth` command template that places username, challenge and NT response in command arguments. This is a security warning, not approval for use. Public/current documentation does not prove the exact Ubuntu Noble package's behavior or native support for Samba's `ntlm-server-1` stdio protocol.
-- PR #152 merged the corrected lab topology and transport security gate. The next PR adds a CI step that retrieves the exact FreeRADIUS source package matching the installed Ubuntu binary, records source archive checksums and Debian patch series, and indexes relevant `rlm_mschap` source references for review. This report does not prove native stdio support or approve a helper invocation.
-- Exact package source review must still be followed by process-visibility and server-resolved identity-handoff tests against the installed package. Stdio remains an adapter candidate only; do not claim native `rlm_mschap` support without package-matched proof.
+- PR #152 merged the corrected three-VM lab topology and helper-transport security gate.
+- PR #153 merged an Ubuntu 24.04 CI source-evidence workflow. The successful run retrieved the exact source package matching the installed binary: FreeRADIUS `3.2.5+dfsg-3~ubuntu24.04.4` on amd64. The source changelog version matched the binary package version. Samba/winbind packages in that run were `2:4.19.5+dfsg-4ubuntu9.12`.
+- CI preserved source archive SHA-256 checksums and the Debian patch series in the `ubuntu-24.04-freeradius-source-transport-inspection` artifact. This is evidence collection, not a compatibility verdict. The report is being expanded with contextual excerpts around helper execution and transport references, including Debian packaging patches.
+- Public FreeRADIUS module documentation describes a conventional `ntlm_auth` command template that places username, challenge and NT response in command arguments. This remains a security warning, not approval for use. Exact package source review and process-visibility testing are required before choosing any helper transport.
+- Exact package review must still be followed by process-visibility and server-resolved identity-handoff tests against the installed package. Stdio remains an adapter candidate only; do not claim native `rlm_mschap` support without package-matched proof.
 - No runtime authentication code, schema, FreeRADIUS production policy or credentials were changed. PAP/Argon2id remains the only production-enabled method; CHAP, MS-CHAPv2 and EAP methods remain disabled.
 
 
-## Exact FreeRADIUS source evidence collection (PR #153 in progress)
+## Exact FreeRADIUS source evidence collection (PR #153 merged)
 
-- CI now runs `scripts/inspect_freeradius_source_transport.sh` on Ubuntu 24.04 amd64 after installing the distribution package.
+- CI runs `scripts/inspect_freeradius_source_transport.sh` on Ubuntu 24.04 amd64 after installing the distribution package.
 - The script enables source repositories only on the ephemeral runner, downloads the exact source version matching the installed `freeradius` binary, verifies the source changelog version, and records the Debian patch series and archive SHA-256 checksums.
-- It emits a bounded source-reference index for manual review and uploads it as a CI artifact. The report explicitly does not claim native `ntlm-server-1` stdio support and does not approve a helper invocation.
-- Runtime process-visibility, principal handoff and isolated Samba domain tests remain separate gates. No production auth behavior is changed.
+- The successful PR #153 run confirmed binary/source version `3.2.5+dfsg-3~ubuntu24.04.4`; the source artifact is retained by the workflow for manual review. The next update adds contextual excerpts around helper execution and transport references, including Debian packaging patches.
+- The report does not prove native `ntlm-server-1` stdio support and does not approve a helper invocation. Runtime process-visibility, principal handoff and isolated Samba domain tests remain separate gates.
+- No production authentication behavior is changed.
