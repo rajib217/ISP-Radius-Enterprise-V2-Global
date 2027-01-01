@@ -39,7 +39,7 @@ Before provisioning either DC or joining any lab member:
 5. Run the repository's Ubuntu package validation script and preserve its output with secrets removed.
 6. Record the active FreeRADIUS configuration path and successful config-check output.
 
-CI package inventory is a baseline, not a production pin. The previously observed Noble versions were FreeRADIUS `3.2.5+dfsg-3~ubuntu24.04.3` and Samba/winbind `2:4.19.5+dfsg-4ubuntu9.8`; verify the actual clean host instead of assuming those versions remain available.
+CI package inventory is a baseline, not a production pin. PR #153 CI most recently installed FreeRADIUS `3.2.5+dfsg-3~ubuntu24.04.4` and Samba/winbind `2:4.19.5+dfsg-4ubuntu9.12` on Ubuntu 24.04 amd64, and retrieved the exact matching FreeRADIUS source package. These are observations from that CI run, not immutable pins or a promise that a clean host will resolve the same revisions. Verify the actual clean host and preserve its package/source evidence.
 
 ## 4. Synthetic directory fixture
 
