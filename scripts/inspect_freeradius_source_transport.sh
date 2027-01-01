@@ -80,8 +80,11 @@ SOURCE_VERSION="$(dpkg-parsechangelog -l "$SOURCE_DIR/debian/changelog" -S Versi
         \( -name '*.dsc' -o -name '*.orig.tar.*' -o -name '*.debian.tar.*' \) \
         -print0 | sort -z | xargs -0 -r sha256sum
     printf '\nRelevant source context (manual review evidence, not a verdict):\n'
-    grep -R -n -I -C 6 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1|radius_exec_program|radius_start_program|execvp|execve|execv|popen|fork|argv' \
-        "$SOURCE_DIR/src" "$SOURCE_DIR/doc" "$SOURCE_DIR/debian/patches" \
+    grep -n -I -C 8 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1|radius_exec_program|radius_start_program|execvp|execve|execv|popen|fork|argv' \
+        "$SOURCE_DIR/src/modules/rlm_mschap/rlm_mschap.c" \
+        "$SOURCE_DIR/src/main/exec.c" 2>/dev/null || true
+    grep -R -n -I -C 6 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1' \
+        "$SOURCE_DIR/doc" "$SOURCE_DIR/debian/patches" \
         2>/dev/null || true
     printf '\nSource-level transport observations (verify against the excerpts above):\n'
     printf 'Normal rlm_mschap AUTH_NTLMAUTH_EXEC verification calls radius_exec_program and expects NT_KEY output; the process executor parses the configured command into argv and launches it with execve. If a configured command template expands challenge/response values into arguments, those values are present in child argv. The separate ntlm-change-password-1 pipe path is for password changes, not ntlm-server-1 MS-CHAP verification.\n'

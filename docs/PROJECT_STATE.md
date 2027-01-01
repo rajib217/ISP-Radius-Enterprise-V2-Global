@@ -659,9 +659,15 @@ Last updated: 2027-01-01
 - No production authentication behavior is changed.
 
 
-## Test-only Samba helper framing contract (PR #158 in progress)
+## Test-only Samba helper framing contract (PR #158 merged)
 
 - Added `tests/test_ntlm_server_1_protocol_contract.py` as a test-only framing harness for the documented `ntlm-server-1` stdio request shape.
 - The harness uses Base64 for every dynamic field, enforces an 8-byte MS-CHAPv2 LANMAN challenge and 24-byte NT response, bounds the request, terminates with the protocol period, and tests newline-injection resistance.
 - A mock child-process test verifies that only the fixed helper-protocol selector is passed in argv while request data is delivered on stdin. It does not execute Samba, contact winbind, implement cryptography or enable any production authentication path.
 - Real Samba helper interoperability, exact output/exit semantics, timeout behavior and tenant-safe principal handoff remain isolated-lab gates. PAP/Argon2id remains the only production-enabled method.
+
+
+## Test-only helper failure-boundary coverage (PR #159 in progress)
+
+- Extends the mock harness to cover helper denial, unexpected exit codes and timeout behavior. The test runner returns only a boolean outcome and does not expose child stdout/stderr.
+- These are mock-process boundary tests only. They do not prove real Samba/winbind behavior or change production authentication.
