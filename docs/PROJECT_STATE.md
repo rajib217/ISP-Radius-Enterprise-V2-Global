@@ -636,3 +636,12 @@ Last updated: 2027-01-01
 - The workspace loads chart-of-accounts entries from the tenant-scoped trial-balance report, then reads the selected account's paginated journal activity and server-calculated opening, running and closing balances.
 - PDF, CSV and XLSX exports use the existing 500-line bounded backend endpoints. Journal references open immutable journal detail with all debit/credit lines and reversal metadata.
 - Frontend contract tests and `docs/FRONTEND_OPERATOR_GENERAL_LEDGER_V1.md` document the permission, tenant, accounting and read-only boundaries.
+
+
+## MS-CHAPv2 verifier investigation update (PR #152 in progress)
+
+- Samba AD remains the selected first non-production authority. The isolated topology is three disposable VMs: two independent Samba AD DCs for synthetic tenants A and B, plus a separate Ubuntu Server 24.04 LTS amd64 RADIUS node. The two domains must have no trust relationship.
+- Corrected the lab runbook's VM count so it matches its three-node topology.
+- Public FreeRADIUS module documentation describes a conventional `ntlm_auth` command template that places username, challenge and NT response in command arguments. This is a security warning, not approval for use. Public/current documentation does not prove the exact Ubuntu Noble package's behavior or native support for Samba's `ntlm-server-1` stdio protocol.
+- The next evidence gate is exact source-package inspection plus process-visibility and identity-handoff tests against the installed package. Stdio remains an adapter candidate only; do not claim native `rlm_mschap` support without package-matched proof.
+- No runtime authentication code, schema, FreeRADIUS production policy or credentials were changed. PAP/Argon2id remains the only production-enabled method; CHAP, MS-CHAPv2 and EAP methods remain disabled.

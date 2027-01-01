@@ -136,6 +136,16 @@ Do not copy a generic upstream command template directly into production. FreeRA
 
 Samba also documents a stdio helper protocol named `ntlm-server-1`, with fields such as `Username`, `NT-Domain`, `LANMAN-Challenge` and `NT-Response`. Its documentation warns that user-controlled values containing newlines must be safely encoded. This is a candidate for a separately reviewed adapter only, not an assumption that FreeRADIUS `rlm_mschap` natively speaks that protocol.
 
+### Package-documentation finding: native transport remains unproven
+
+The published FreeRADIUS `rlm_mschap` module reference documents an `ntlm_auth` command template containing `--username`, `--challenge` and `--nt-response` arguments. That confirms the conventional configuration shape, but the live documentation is not a substitute for inspecting the exact Ubuntu Noble source package and installed binary. It does not document native consumption of Samba's `ntlm-server-1` stdin/stdout protocol.
+
+Consequently, the stdio protocol remains an adapter candidate, not a supported native `rlm_mschap` mode. The lab must obtain the exact source package corresponding to the installed FreeRADIUS package, inspect the module implementation and packaged examples, and then run a process-visibility test on the exact installed build. Until that evidence exists, no helper invocation is approved. Do not infer safety from a successful ordinary MS-CHAPv2 authentication test.
+
+The current public module reference also exposes username/domain-related expansions, so the lab must demonstrate that server-resolved identity is supplied independently of untrusted packet realm parsing. If that cannot be proved without modifying upstream behavior unsafely, stop the native-integration path.
+
+Reference for the documented command template: https://www.networkradius.org/doc/current/raddb/mods-available/mschap.html
+
 ## 5. Isolation and operational controls
 
 - Dedicated lab VM/network and synthetic domain only.
@@ -204,4 +214,4 @@ This POC plan does not:
 
 ## 10. Next decision
 
-The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only. The tenant-safe mapping contract is now specified in [Tenant-Safe External Principal Mapping Contract](EXTERNAL_PRINCIPAL_MAPPING_CONTRACT.md), including tenant-exclusive authority ownership and the two-tenant synthetic acceptance fixture. Before writing runtime integration code, select the external authority type (Samba AD or Windows AD), validate the clean Ubuntu target-host package set, and prove the mapped-principal handoff with synthetic tenants. Until those inputs are recorded, runtime implementation would require guessing about identity authority and package behavior.
+The initial OS decision is recorded: Ubuntu Server 24.04 LTS (Noble), amd64 only. Samba AD is selected as the first non-production authority, with two independent synthetic domains and no trust. The tenant-safe mapping contract is specified in [Tenant-Safe External Principal Mapping Contract](EXTERNAL_PRINCIPAL_MAPPING_CONTRACT.md). Before runtime integration, obtain exact clean-host package/source evidence, prove the helper transport and server-resolved principal handoff, and complete the isolated two-domain test matrix. Until those inputs are recorded, runtime implementation would require guessing about package and identity behavior.
