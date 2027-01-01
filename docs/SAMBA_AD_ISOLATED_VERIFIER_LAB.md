@@ -62,6 +62,7 @@ Before writing an adapter or changing FreeRADIUS configuration:
 3. Determine exactly how the module supplies username, domain, challenge and response to the helper.
 4. Determine whether the native module can consume a server-resolved canonical principal independently of packet-derived realm/username parsing.
 5. Inspect the exact helper invocation transport. Reject a command-line design that exposes `--challenge` or `--nt-response` in process arguments. Prefer a proven stdio `ntlm-server-1` flow with strict Base64 framing for user-controlled fields; do not assume the native module supports it without a package-matched test.
+6. Run `scripts/inspect_freeradius_source_transport.sh` on the clean Ubuntu package host. It retrieves the exact source version matching the installed `freeradius` binary, records the Debian patch series and source archive checksums, and indexes relevant source references. Preserve the generated report as CI evidence. Manually inspect the source and patches; the index is not a compatibility verdict.
 7. Capture a sanitized process-visibility test showing that challenge/response values do not appear in `/proc/<pid>/cmdline`, process listings, logs or artifacts.
 8. Verify the helper's exit status, output format, timeout behavior, domain-unavailable behavior, locked/disabled-user behavior and concurrency limits.
 9. Use RFC 2759 known-answer vectors to validate the cryptographic test harness independently of the directory integration. Use a reviewed implementation or published vectors; do not create a custom production cryptographic implementation for this test.
@@ -69,7 +70,7 @@ Before writing an adapter or changing FreeRADIUS configuration:
 
 No shell command may be constructed from packet attributes. Do not interpolate `User-Name`, realm, NAS metadata or any packet field into a shell command. If native `rlm_mschap` cannot accept the server-resolved identity safely, stop. Design and review a narrowly scoped adapter with fixed executable path, argument separation, strict input validation, bounded output and process limits before implementation.
 
-Do not treat the public/current FreeRADIUS module documentation as proof of behavior in Ubuntu's packaged 3.2.5 build. Record the exact source package version, source diff/patch set, module configuration and sanitized test output. The conventional command template is a security warning, not an approved integration.
+Do not treat the public/current FreeRADIUS module documentation as proof of behavior in Ubuntu's packaged 3.2.5 build. Record the exact source package version, source archive checksums, Debian patch series, module configuration and sanitized test output. The conventional command template is a security warning, not an approved integration. The CI source-inspection report is an index for human review, not proof that native `rlm_mschap` supports stdio or that a helper invocation is safe.
 
 ## 6. Tenant-isolation acceptance sequence
 
