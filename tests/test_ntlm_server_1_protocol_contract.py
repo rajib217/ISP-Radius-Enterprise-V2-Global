@@ -1,8 +1,8 @@
 """Test-only framing contract for Samba ntlm-server-1.
 
 This file does not implement MS-CHAP cryptography, contact winbind, or enable
-any production authentication path. It validates only the documented stdio
-request envelope and a mock child's stdin/argv separation.
+any production authentication path. It validates request/response framing and
+mock process boundaries only.
 """
 
 import base64
@@ -111,6 +111,7 @@ def parse_response(payload: bytes) -> bool:
     if lanman_key is not None and re.fullmatch(r"[0-9A-Fa-f]{16}", lanman_key) is None:
         return False
     return True
+
 
 def test_request_uses_exact_fields_and_base64_for_every_dynamic_value():
     values = {
@@ -316,6 +317,7 @@ def test_mock_child_receives_protocol_on_stdin_not_in_process_arguments(tmp_path
     assert nt_response.hex() not in child_argv
 
 
+
 def test_response_requires_explicit_authenticated_yes_and_terminator():
     assert parse_response(b"Authenticated: Yes\n.\n") is True
     assert parse_response(b"Authenticated: No\nAuthentication-Error: denied\n.\n") is False
@@ -323,11 +325,13 @@ def test_response_requires_explicit_authenticated_yes_and_terminator():
     assert parse_response(b"Authenticated: Yes\n") is False
 
 
+
 def test_response_rejects_duplicate_or_ambiguous_verdicts():
     assert parse_response(b"Authenticated: Yes\nAuthenticated: No\n.\n") is False
     assert parse_response(b"Authenticated: Yes\nError: helper error\n.\n") is False
     assert parse_response(b"Authenticated: Yes\nAuthentication-Error: failed\n.\n") is False
     assert parse_response(b"Authenticated: Maybe\n.\n") is False
+
 
 
 def test_response_validates_optional_session_key_shapes_without_returning_key_material():
@@ -341,6 +345,7 @@ def test_response_validates_optional_session_key_shapes_without_returning_key_ma
     )
     assert parse_response(b"Authenticated: Yes\nUser-Session-Key: short\n.\n") is False
     assert parse_response(b"Authenticated: No\nUser-Session-Key: " + b"A" * 32 + b"\n.\n") is False
+
 
 
 def test_response_rejects_unknown_duplicate_and_oversized_fields():
