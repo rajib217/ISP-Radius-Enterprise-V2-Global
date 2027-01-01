@@ -38,10 +38,15 @@ def build_request(
     if not isinstance(nt_response, bytes) or len(nt_response) != 24:
         raise ValueError("MS-CHAPv2 NT response must be exactly 24 bytes")
 
-    values = (username, domain, challenge, nt_response)
+    wire_values = (
+        username,
+        domain,
+        challenge.hex().encode("ascii"),
+        nt_response.hex().encode("ascii"),
+    )
     lines = [
         field + b":: " + base64.b64encode(value)
-        for field, value in zip(EXPECTED_FIELDS, values, strict=True)
+        for field, value in zip(EXPECTED_FIELDS, wire_values, strict=True)
     ]
     payload = b"\n".join(lines) + b"\n.\n"
     if len(payload) > MAX_REQUEST_BYTES:
@@ -64,7 +69,16 @@ def parse_request(payload: bytes) -> dict[bytes, bytes]:
             raise ValueError("unexpected field name or encoding")
         if expected in decoded:
             raise ValueError("duplicate field")
-        decoded[expected] = base64.b64decode(line[len(prefix) :], validate=True)
+        value = base64.b64decode(line[len(prefix) :], validate=True)
+        if expected == b"LANMAN-Challenge":
+            if re.fullmatch(rb"[0-9A-Fa-f]{16}", value) is None:
+                raise ValueError("LANMAN challenge must be 16 ASCII hex characters")
+            value = bytes.fromhex(value.decode("ascii"))
+        elif expected == b"NT-Response":
+            if re.fullmatch(rb"[0-9A-Fa-f]{48}", value) is None:
+                raise ValueError("MS-CHAPv2 NT response must be 48 ASCII hex characters")
+            value = bytes.fromhex(value.decode("ascii"))
+        decoded[expected] = value
     return decoded
 
 
@@ -132,6 +146,52 @@ def test_request_uses_exact_fields_and_base64_for_every_dynamic_value():
     assert b"Tenant-ID:" not in payload
     assert b"Realm:" not in payload
 
+
+
+def test_challenge_and_nt_response_are_base64_encoded_ascii_hex_on_the_wire():
+    challenge = bytes.fromhex("0102030405060708")
+    nt_response = bytes.fromhex("AB" * 24)
+    payload = build_request(
+        username=b"alice",
+        domain=b"A.LAB",
+        challenge=challenge,
+        nt_response=nt_response,
+    )
+
+    challenge_wire = base64.b64encode(challenge.hex().encode("ascii"))
+    response_wire = base64.b64encode(nt_response.hex().encode("ascii"))
+    assert b"LANMAN-Challenge:: " + challenge_wire in payload
+    assert b"NT-Response:: " + response_wire in payload
+    assert b"LANMAN-Challenge:: " + base64.b64encode(challenge) not in payload
+    assert b"NT-Response:: " + base64.b64encode(nt_response) not in payload
+
+
+def test_request_parser_rejects_non_hex_or_wrong_length_wire_challenge_values():
+    valid = build_request(
+        username=b"alice",
+        domain=b"A.LAB",
+        challenge=b"12345678",
+        nt_response=b"R" * 24,
+    )
+    lines = valid.splitlines()
+    lines[2] = b"LANMAN-Challenge:: " + base64.b64encode(b"not-hex")
+    malformed_challenge = b"\\n".join(lines) + b"\\n"
+    try:
+        parse_request(malformed_challenge)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("malformed challenge hex must fail closed")
+
+    lines = valid.splitlines()
+    lines[3] = b"NT-Response:: " + base64.b64encode(b"AA")
+    malformed_response = b"\\n".join(lines) + b"\\n"
+    try:
+        parse_request(malformed_response)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("malformed NT response hex must fail closed")
 
 def test_newline_and_protocol_delimiter_in_identity_values_cannot_inject_fields():
     username = b"alice\nNT-Domain: B.LAB\nPassword: forbidden"
