@@ -10,7 +10,6 @@ import json
 import subprocess
 import sys
 
-
 MAX_REQUEST_BYTES = 4096
 EXPECTED_FIELDS = (
     b"Username",
