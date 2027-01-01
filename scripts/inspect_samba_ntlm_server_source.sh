@@ -36,8 +36,14 @@ SOURCE_VERSION="$(dpkg-parsechangelog -l "$SOURCE_DIR/debian/changelog" -S Versi
     if [[ -f "$SOURCE_DIR/debian/patches/series" ]]; then cat "$SOURCE_DIR/debian/patches/series"; else printf '(no debian/patches/series file)\n'; fi
     printf '\nSource archive checksums:\n'
     find "$WORK_DIR" -maxdepth 1 -type f \( -name '*.dsc' -o -name '*.orig.tar.*' -o -name '*.debian.tar.*' \) -print0 | sort -z | xargs -0 -r sha256sum
-    printf '\nntlm-server-1 and password-change implementation context (manual review evidence):\n'
-    grep -n -I -C 12 -E 'manage_ntlm_server_1_request|manage_ntlm_change_password_1_request|Authenticated:|User-Session-Key|LanMan-Session-Key|Request-User-Session-Key|Request-LanMan-Session-Key|NT_KEY|NT-Domain|Full-Username|LANMAN-Challenge|NT-Response|winbindd_privileged' "$NTLM_AUTH_SOURCE" 2>/dev/null || true
+    printf '\nComplete ntlm-server-1 handler (manual review evidence):\n'
+    awk '
+        /^static void manage_ntlm_server_1_request\(enum/ { in_handler = 1 }
+        in_handler { print }
+        /^static void manage_ntlm_change_password_1_request\(enum/ { if (in_handler) exit }
+    ' "$NTLM_AUTH_SOURCE"
+    printf '\nAdditional helper and privilege references:\n'
+    grep -n -I -C 8 -E 'winbindd_privileged|NTLM_SERVER_1|NTLM_CHANGE_PASSWORD_1' "$NTLM_AUTH_SOURCE" 2>/dev/null || true
     printf '\nInterpretation boundary:\n'
     printf 'This report indexes exact-version Samba source and Debian patches. It does not establish FreeRADIUS integration compatibility, tenant-safe principal mapping, runtime behavior, or production approval. Review request/response framing, exit status, key material and privilege checks, then verify them in the isolated two-domain lab.\n'
 } | tee "$OUTPUT_FILE"
