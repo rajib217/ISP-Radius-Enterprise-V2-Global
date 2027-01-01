@@ -60,8 +60,8 @@ SOURCE_VERSION="$(dpkg-parsechangelog -l "$SOURCE_DIR/debian/changelog" -S Versi
         \( -name '*.dsc' -o -name '*.orig.tar.*' -o -name '*.debian.tar.*' \) \
         -print0 | sort -z | xargs -0 -r sha256sum
     printf '\nRelevant source context (manual review evidence, not a verdict):\n'
-    grep -R -n -I -C 6 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1|execvp|popen|fork|execve|argv' \
-        "$SOURCE_DIR/src/modules/rlm_mschap" "$SOURCE_DIR/doc" "$SOURCE_DIR/debian/patches" \
+    grep -R -n -I -C 6 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1|radius_exec_program|radius_start_program|execvp|execve|execv|popen|fork|argv' \
+        "$SOURCE_DIR/src/modules/rlm_mschap" "$SOURCE_DIR/src/lib/util" "$SOURCE_DIR/doc" "$SOURCE_DIR/debian/patches" \
         2>/dev/null || true
     printf '\nInterpretation boundary:\n'
     printf 'This report indexes exact-version source evidence. It does not prove that rlm_mschap natively supports Samba ntlm-server-1 stdio, nor does it approve a helper invocation. Review source and package patches manually, then require runtime process-visibility and identity-handoff tests.\n'
