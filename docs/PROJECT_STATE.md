@@ -627,3 +627,12 @@ Last updated: 2026-12-21
 - Refund records display timestamp, amount, channel, external reference, reason, operator identifier and compensating journal identifier. Approval requests remain in the separate Refund approvals workspace.
 - Typed API models, frontend contract tests and `docs/FRONTEND_OPERATOR_REFUND_LEDGER_V1.md` document the read-only boundary.
 - No backend accounting or refund lifecycle behavior is changed.
+
+
+## Operator general ledger workspace
+
+- PR #147 merged the read-only operator refund ledger workspace.
+- Branch `feature/operator-general-ledger-workspace` adds the read-only `/general-ledger` account activity workspace and `/ledger/journals/{journal_id}` detail route.
+- The workspace loads chart-of-accounts entries from the tenant-scoped trial-balance report, then reads the selected account's paginated journal activity and server-calculated opening, running and closing balances.
+- PDF, CSV and XLSX exports use the existing 500-line bounded backend endpoints. Journal references open immutable journal detail with all debit/credit lines and reversal metadata.
+- Frontend contract tests and `docs/FRONTEND_OPERATOR_GENERAL_LEDGER_V1.md` document the permission, tenant, accounting and read-only boundaries.
