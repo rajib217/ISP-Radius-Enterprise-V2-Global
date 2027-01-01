@@ -704,3 +704,10 @@ Last updated: 2027-01-01
 - The handler returns an explicit `Authenticated: Yes/No`, optional error text, optional requested session keys and a period terminator. The test-only parser now requires a single explicit `Authenticated: Yes`, valid framing and known fields, validates optional key shapes without returning key bytes, and fails closed on malformed or ambiguous output.
 - Process exit status is transport/process lifecycle only, not the per-request authentication verdict. The test harness names now reflect that distinction.
 - No production helper client, credentials, schema, or authentication policy is implemented.
+
+
+## Samba ntlm-server-1 wire encoding correction (PR #164 in progress)
+
+- Exact Samba source shows `::` fields are Base64-decoded before `LANMAN-Challenge` and `NT-Response` are parsed as hexadecimal text.
+- The test-only request builder now sends Base64(ASCII-hex(challenge/response)), not Base64(raw binary). The strict parser verifies 8-byte challenge and 24-byte MS-CHAPv2 response after both decoding steps.
+- Added malformed hex and wrong-length tests. This corrects the mock protocol contract only; no production helper or authentication path is enabled.
