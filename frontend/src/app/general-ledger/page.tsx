@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Alert, Button, Chip, Input, Select, SelectItem } from "@heroui/react";
+import { Alert, Button, Chip } from "@heroui/react";
 import { OperatorSessionGate } from "../../components/operator-session-gate";
 import { OperatorAccountMenu } from "../../components/operator-account-menu";
 import { ThemeToggle } from "../../components/operator-theme-toggle";
@@ -144,11 +144,11 @@ function GeneralLedgerWorkspace() {
             <div className="grid gap-4 lg:grid-cols-[minmax(240px,1.5fr)_1fr_1fr_auto] lg:items-end">
               <div>
                 <label htmlFor="ledger-account-search" className="mb-2 block text-xs font-semibold text-base-content/65">Find account</label>
-                <Input id="ledger-account-search" aria-label="Find chart of accounts" placeholder="Search code, name, type or currency" value={search} onValueChange={setSearch} />
+                <input id="ledger-account-search" aria-label="Find chart of accounts" placeholder="Search code, name, type or currency" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-default-300 bg-surface px-3 py-2.5 text-sm" />
                 <label htmlFor="ledger-account" className="mb-2 mt-3 block text-xs font-semibold text-base-content/65">Chart of accounts</label>
-                <Select id="ledger-account" aria-label="Chart of accounts" selectedKey={selectedId || null} onSelectionChange={(key) => setSelectedId(key?.toString() ?? "")} isLoading={accountLoading} placeholder="Select an account">
-                  {filteredAccounts.map((account) => <SelectItem key={account.account_id} textValue={account.code + " · " + account.name}>{account.code} · {account.name} ({account.currency})</SelectItem>)}
-                </Select>
+                <select id="ledger-account" aria-label="Chart of accounts" value={selectedId} onChange={(event) => setSelectedId(event.target.value)} disabled={accountLoading || filteredAccounts.length === 0} className="w-full rounded-xl border border-default-300 bg-surface px-3 py-2.5 text-sm disabled:opacity-60">
+                  {filteredAccounts.map((account) => <option key={account.account_id} value={account.account_id}>{account.code} · {account.name} ({account.currency})</option>)}
+                </select>
               </div>
               <div><label htmlFor="ledger-date-from" className="mb-2 block text-xs font-semibold text-base-content/65">Date from</label><input id="ledger-date-from" type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} className="w-full rounded-xl border border-default-300 bg-surface px-3 py-2.5 text-sm" /></div>
               <div><label htmlFor="ledger-date-to" className="mb-2 block text-xs font-semibold text-base-content/65">Date to</label><input id="ledger-date-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} className="w-full rounded-xl border border-default-300 bg-surface px-3 py-2.5 text-sm" /></div>
