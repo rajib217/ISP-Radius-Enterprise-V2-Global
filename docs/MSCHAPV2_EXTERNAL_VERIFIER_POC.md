@@ -241,3 +241,20 @@ The manual source review establishes the following distinctions:
 **Conclusion:** exact Ubuntu 24.04 package source confirms the existing command-based authentication path is unsuitable when dynamic challenge/response values are interpolated into command arguments. The stdio password-change implementation cannot be repurposed or described as native `ntlm-server-1` authentication support. A separate fixed-protocol adapter or another supported integration design must be evaluated in the isolated lab. No adapter is approved or implemented by this source review.
 
 This is source-level evidence for the package version above, not a runtime Samba interoperability result. Repeat the inspection for every supported package build and retain its source checksum report.
+
+
+## 12. Exact Samba helper source review
+
+The Ubuntu 24.04 amd64 CI source artifact for PR #162 matched the installed `samba-common-bin` and `winbind` packages at `2:4.19.5+dfsg-4ubuntu9.12`. The package source registers `ntlm-server-1` and `ntlm-change-password-1` as separate helper handlers.
+
+The exact `manage_ntlm_server_1_request` implementation confirms:
+
+- It accepts `Username`, `NT-Domain`, `Full-Username`, `LANMAN-Challenge`, `LANMAN-Response`, `NT-Response`, and optional session-key request flags. It also accepts a plaintext `Password` field for legacy use. This project must never send that field.
+- A period line terminates one request. The helper emits an explicit `Authenticated: Yes` or `Authenticated: No` result and then a period response terminator. Error responses can include diagnostic text; callers must discard raw output and never log it.
+- The source validates an 8-byte LANMAN challenge and at least 24 bytes of NT response. The project adapter contract remains stricter for MS-CHAPv2: exactly 8 and 24 bytes respectively.
+- `User-Session-Key` and `LANMAN-Session-Key` are emitted only when requested and available. Do not request or persist these key values unless a separately approved MPPE requirement proves they are needed. Treat any returned key as secret material.
+- The helper clears request state after the period terminator. A caller must still serialize requests per helper process and verify exact packaged runtime behavior.
+
+The test-only response contract accepts only one explicit `Authenticated: Yes` status, a final period, known response fields and correctly shaped optional key values. It returns a boolean only and never returns diagnostic strings or key bytes. Process exit status is tested separately as a lifecycle result, not as an authentication verdict. This parser is not a production helper client and does not prove runtime interoperability.
+
+Official protocol reference: https://www.samba.org/samba/docs/current/man-html/ntlm_auth.1.html

@@ -690,8 +690,17 @@ Last updated: 2027-01-01
 - No production auth changes, helper runtime, schema changes or FreeRADIUS policy changes were made.
 
 
-## Exact Samba helper source inspection (PR #162 in progress)
+## Exact Samba helper source inspection (PR #162 merged)
 
 - CI retrieves the exact Ubuntu 24.04 amd64 Samba source matching installed `samba-common-bin` and `winbind` packages.
 - The report indexes both `manage_ntlm_server_1_request` and `manage_ntlm_change_password_1_request` from `source3/utils/ntlm_auth.c`, including response fields, helper termination, session-key requests and privileged winbind requirements.
 - Static source review is not runtime compatibility evidence. No adapter or production authentication path is implemented or enabled.
+
+
+## Exact Samba helper response contract (PR #163 in progress)
+
+- PR #162's Ubuntu 24.04 amd64 source artifact matched Samba binary/source version `2:4.19.5+dfsg-4ubuntu9.12`.
+- The exact source maps `ntlm-server-1` to a handler separate from `ntlm-change-password-1`. The normal handler accepts the documented challenge/response and identity fields, but also accepts a legacy plaintext `Password` field that this project must never send.
+- The handler returns an explicit `Authenticated: Yes/No`, optional error text, optional requested session keys and a period terminator. The test-only parser now requires a single explicit `Authenticated: Yes`, valid framing and known fields, validates optional key shapes without returning key bytes, and fails closed on malformed or ambiguous output.
+- Process exit status is transport/process lifecycle only, not the per-request authentication verdict. The test harness names now reflect that distinction.
+- No production helper client, credentials, schema, or authentication policy is implemented.
