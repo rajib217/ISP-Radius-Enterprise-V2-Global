@@ -82,8 +82,7 @@ SOURCE_VERSION="$(dpkg-parsechangelog -l "$SOURCE_DIR/debian/changelog" -S Versi
     printf '\nRelevant source context (manual review evidence, not a verdict):\n'
     grep -n -I -C 8 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1|radius_exec_program|radius_start_program|execvp|execve|execv|popen|fork|argv' \
         "$SOURCE_DIR/src/modules/rlm_mschap/rlm_mschap.c" \
-        "$SOURCE_DIR/src/main/exec.c" \
-        -- 2>/dev/null || true
+        "$SOURCE_DIR/src/main/exec.c" 2>/dev/null || true
     grep -R -n -I -C 6 -E 'ntlm_auth|nt-response|--challenge|ntlm-server-1' \
         "$SOURCE_DIR/doc" "$SOURCE_DIR/debian/patches" \
         2>/dev/null || true
