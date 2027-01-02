@@ -648,3 +648,10 @@ No phase is complete from documentation alone. Each phase requires code, automat
 - [x] Add authenticated journal detail route with immutable debit/credit lines and reversal metadata.
 - [x] Add frontend contract tests and workspace documentation.
 - [ ] Pass frontend lint, typecheck, tests and the full required GitHub Actions matrix on the final PR head.
+
+### MS-CHAPv2 isolated lab evidence collection
+- [x] Add a repeatable evidence template covering lab isolation, package/source versions, synthetic tenant mapping, helper process visibility, protocol correctness, fail-closed behavior, performance budgets, production boundary checks and teardown.
+- [ ] Execute the template only after the user confirms access to three disposable isolated VMs and the lab owner authorizes provisioning.
+- [ ] Complete runtime Samba helper interoperability and tenant-isolation gates before considering any production adapter design.
+- [ ] Keep PAP/Argon2id as the only production-enabled subscriber authentication method until separate production approval.
+- See docs/MSCHAPV2_LAB_EVIDENCE_TEMPLATE.md.
