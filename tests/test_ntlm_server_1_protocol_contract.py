@@ -412,3 +412,75 @@ def test_response_rejects_unknown_duplicate_and_oversized_fields():
     assert parse_response(b"Authenticated: Yes\nUser-Session-Key: " + b"A" * 32 + b"\nUser-Session-Key: " + b"B" * 32 + b"\n.\n") is False
     assert parse_response(b"Authenticated: Yes\n" + b"x" * (MAX_RESPONSE_BYTES + 1)) is False
     assert parse_response(b"Authenticated: Yes\n\xff\n.\n") is False
+
+
+def split_protocol_requests(payload: bytes) -> list[bytes]:
+    """Split a bounded stream into complete period-terminated test frames."""
+    if not isinstance(payload, bytes) or len(payload) > MAX_REQUEST_BYTES * 8:
+        raise ValueError("protocol stream exceeds size bound")
+    if not payload:
+        return []
+    lines = payload.splitlines(keepends=True)
+    frames = []
+    current = []
+    current_size = 0
+    for line in lines:
+        current.append(line)
+        current_size += len(line)
+        if current_size > MAX_REQUEST_BYTES:
+            raise ValueError("request frame exceeds size bound")
+        if line.rstrip(b"\\r\\n") == b".":
+            frame = b"".join(current)
+            parse_request(frame)
+            frames.append(frame)
+            current = []
+            current_size = 0
+    if current:
+        raise ValueError("protocol stream ends with an incomplete request")
+    return frames
+
+
+def test_protocol_stream_splits_two_complete_requests_without_cross_contamination():
+    first = build_request(
+        username=b"alice",
+        domain=b"A.LAB",
+        challenge=b"12345678",
+        nt_response=b"A" * 24,
+    )
+    second = build_request(
+        username=b"bob",
+        domain=b"B.LAB",
+        challenge=b"abcdefgh",
+        nt_response=b"B" * 24,
+    )
+
+    frames = split_protocol_requests(first + second)
+
+    assert frames == [first, second]
+    assert parse_request(frames[0])[b"Username"] == b"alice"
+    assert parse_request(frames[1])[b"Username"] == b"bob"
+    assert parse_request(frames[0])[b"NT-Domain"] == b"A.LAB"
+    assert parse_request(frames[1])[b"NT-Domain"] == b"B.LAB"
+
+
+def test_protocol_stream_rejects_incomplete_or_oversized_request():
+    request = build_request(
+        username=b"alice",
+        domain=b"A.LAB",
+        challenge=b"12345678",
+        nt_response=b"A" * 24,
+    )
+
+    try:
+        split_protocol_requests(request[:-3])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("incomplete request must fail closed")
+
+    try:
+        split_protocol_requests(request + b"x" * (MAX_REQUEST_BYTES * 8))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("oversized stream must fail closed")
