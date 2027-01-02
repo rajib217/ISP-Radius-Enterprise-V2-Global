@@ -719,3 +719,11 @@ Last updated: 2027-01-01
 - PR #164 corrected the request wire format: challenge and NT response are ASCII hex strings, then Base64-encoded for the `::` protocol fields. The test parser decodes Base64 then hex and enforces exactly 8 challenge bytes and 24 MS-CHAPv2 response bytes.
 - Latest CI after PR #164: 1001 Python tests passed, 5 warnings; Ruff passed; frontend quality, FreeRADIUS REST/PAP integration, and Ubuntu 24.04 package/source inspection all passed.
 - Source-level package evidence is complete for the inspected Ubuntu package versions. Runtime Samba/winbind interoperability, process visibility, session-key/MPPE requirements and tenant-safe principal handoff remain unverified lab gates. No production authentication changes have been made.
+
+## MS-CHAPv2 source/protocol gate status (PRs #161–#165 merged, 2027-01-02)
+
+- Exact Ubuntu 24.04 amd64 FreeRADIUS source review and exact Samba 4.19.5 source review are complete for the package versions recorded in the CI artifacts. These are static source findings, not runtime interoperability evidence.
+- Samba `ntlm-server-1` request framing is documented in the test-only contract: dynamic fields are Base64 encoded; challenge and NT response values use Base64(ASCII-hex(binary)); the MS-CHAPv2 boundary requires an 8-byte challenge and exactly 24-byte response. The legacy plaintext `Password` field is prohibited.
+- The test-only response parser requires one explicit `Authenticated: Yes` result and a final period terminator, rejects malformed/ambiguous output, and does not expose diagnostic text or session-key values. Process exit status is treated separately from the per-request verdict.
+- No production helper client, adapter, schema, API, credential field, FreeRADIUS policy or directory integration has been added. PAP/Argon2id remains the only production-enabled subscriber authentication method; CHAP, MS-CHAPv2 and EAP remain disabled.
+- The next MS-CHAPv2 gate is runtime validation in a disposable isolated three-VM lab (two independent synthetic Samba AD authorities and one clean Ubuntu Server 24.04 amd64 RADIUS node). Do not provision the lab on the user's WSL host or assume the lab exists. Until that gate is available, continue only safe documentation, static tests and non-production planning.
