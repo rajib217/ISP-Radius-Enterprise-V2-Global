@@ -429,7 +429,7 @@ def split_protocol_requests(payload: bytes) -> list[bytes]:
         current_size += len(line)
         if current_size > MAX_REQUEST_BYTES:
             raise ValueError("request frame exceeds size bound")
-        if line.rstrip(b"\\r\\n") == b".":
+        if line.rstrip(b"\r\n") == b".":
             frame = b"".join(current)
             parse_request(frame)
             frames.append(frame)
