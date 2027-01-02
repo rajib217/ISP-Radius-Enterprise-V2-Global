@@ -129,7 +129,7 @@ The successful Ubuntu 24.04 amd64 CI inspection recorded FreeRADIUS binary/sourc
 Do not treat the mock `ntlm-server-1` framing tests as proof that the packaged `rlm_mschap` can speak that protocol. The lab must evaluate a separate fixed-protocol adapter or another integration design, including process visibility, principal handoff, timeout and output validation. No command-line challenge/response invocation is approved.
 
 
-## 10. Exact Samba source inspection (PR #162 in progress)
+## 10. Exact Samba source inspection (PR #162 merged; follow-up protocol gates #163–#165 merged)
 
 The Ubuntu 24.04 CI package job now retrieves the exact source package matching installed `samba-common-bin` and `winbind` binaries. It records binary/source versions, Debian patch series, source archive SHA-256 checksums, and focused excerpts from `source3/utils/ntlm_auth.c` for both `manage_ntlm_server_1_request` and `manage_ntlm_change_password_1_request`. This is static package evidence only. Review accepted input fields, output framing, success/denial semantics, session-key behavior and privileged winbind access before accepting any adapter design.
 
